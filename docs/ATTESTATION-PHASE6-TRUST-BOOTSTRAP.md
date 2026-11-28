@@ -1,7 +1,8 @@
 # Phase 6 trust bootstrap — design note (delivery status updated 2026-11-27)
 
-**Status:** §3.1 (per-boot bound key) and §3.2 (registry anti-rollback) are
-**delivered** — see their inline delivery notes. §3.3–§3.5 remain design
+**Status:** §3.1 (per-boot bound key), §3.2 (registry anti-rollback) and §3.5
+(fail-closed invariants) are **delivered** — see their inline delivery notes.
+§3.3 (CoRIM/EAR) and §3.4 (relay/diversion resistance) remain design
 proposals. This note is not the live contract;
 [ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md) §3.4 is (v2 binding).
 
@@ -120,22 +121,24 @@ and rotates its mesh CA on every update so pre-update workloads can't talk to
 updated ones — worth mirroring for east-west
 ([EAST-WEST-ATTESTED-MTLS.md](./EAST-WEST-ATTESTED-MTLS.md)) key rotation.)
 
-**Delivery note (2026-11-27): code complete and enforced; pending the first
-chained publish.** The construction is implemented three times, byte-identical
+**Delivery note (2026-11-28): LIVE — chained registry published.** The
+construction is implemented three times, byte-identical
 and KAT-pinned across languages: publisher
 (`kubetee-website/scripts/build-tee-measurements-registry.py`), reference
 verifier (`kubetee-attestation-verifier/src/registry.rs`), and the gateway
-matcher (`litellm/.../kubetee_attestation.py`). Anti-rollback is now **enforced**
+matcher (`litellm/.../kubetee_attestation.py`). Anti-rollback is **enforced**
 in both the verifier's `verify()` entry point (chain + monotonic `--min-revision`
 floor, fail-closed on a chain-less registry) and the gateway matcher
 (`_load_registry`, downgrade-aware: a chain-less doc is tolerated until the
 first chained revision is accepted, then rejected as rollback;
-`KUBETEE_REGISTRY_MIN_REVISION` pins the floor across restarts). The one
-remaining step is the **first chained publish** (version 2 with `chain`) using
-the offline signing key — runbook:
-`kubetee-website/scripts/PUBLISH-REGISTRY-CHAINED.md`. Until that lands, the
-published registry is `version 1, chain ABSENT` and the enforce paths treat it
-as the pre-Phase-6 doc.
+`KUBETEE_REGISTRY_MIN_REVISION` pins the floor across restarts). The first
+chained publish landed with the genesis chain (version 2, `transition_hash
+095e5996…`) and the registry is now at **version 3** (`transition_hash
+d1af6b46…`, chained from v2) on
+`https://kubetee.ai/.well-known/tee-measurements-registry.json`. The rollback
+floor is tested end-to-end (`tests/anti_rollback.rs`,
+`test_registry_chain_enforce.py`); runbook:
+`kubetee-website/scripts/PUBLISH-REGISTRY-CHAINED.md`.
 
 ### 3.3 Reference values and results as standards (Veraison-shaped)
 
@@ -210,6 +213,13 @@ strongest first:
 
 ### 3.5 Verifier fail-closed invariants (regression-tested, CVE-shaped)
 
+**Delivery note (2026-11-28): complete.** All three fixtures below are
+implemented and passing in
+`kubetee-attestation-verifier/tests/phase6_failclosed.rs` (plus enforcement in
+`src/registry.rs`) and mirrored in the gateway matcher's
+`test_registry_matcher.py` / `test_registry_chain_enforce.py`. They are
+regression tests for the current verifier, not a new protocol element.
+
 EarlyAttestationBleed's three CVEs are failure *shapes* our verifier's hot
 paths share. Each gets an explicit reject-on-missing fixture in
 `kubetee-attestation-verifier` (and the gateway matcher):
@@ -248,9 +258,14 @@ paths share. Each gets an explicit reject-on-missing fixture in
 
 ## 5. Rollout shape (proposal only — no dates)
 
+**Progress (2026-11-28):** steps 1 (fail-closed fixtures), 3 (per-boot keygen +
+`REPORTDATA` binding, delivered as `kubetee.attestation.v2`) and the
+transition-hash chain half of step 5 (registry v3) are **done**. Steps 2, 4,
+and 6 plus the CoRIM twin / instance-identity half of step 5 remain open.
+
 1. Land the §3.5 fail-closed fixtures in `kubetee-attestation-verifier` and the
    gateway matcher first (no protocol change — hardens the current verifier
-   against the CVE-shaped regressions).
+   against the CVE-shaped regressions). *(done 2026-11-28)*
 2. Extend the backend/gateway evidence envelope with the RA-TLS `TEEAttestation`
    encoding (alongside the existing JSON — additive, both verifiable), still
    delivered post-handshake.

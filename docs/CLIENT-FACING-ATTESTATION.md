@@ -31,8 +31,12 @@ half.
 
 - An SNP report is not an Intel quote; Intel DCAP/ITA does not verify it (and
   vice versa).
-- It does not prove a new hardware keypair is generated for every boot — the
-  serving identity is retrieved after appraisal at start and can persist.
+- It does not prove a new **serving** keypair is generated for every boot. What
+  is proven per boot is the **evidence key**: `kubetee.attestation.v2` generates
+  an ephemeral P-256 key inside the guest at each boot and binds its public half
+  into the hardware-signed `report_data`, with `key_possession` proving the
+  guest holds the private half. The TLS **serving** key remains a KBS-released
+  key retrieved after appraisal at start, and can persist across restarts.
 - Reusable, KBS-released keys are not a zero-operator-trust claim; KBS
   administration and trusted storage remain in the trust boundary.
 - The proof-of-inference tier (`X-KubeTEE-Proof`) attaches the serving pod's
