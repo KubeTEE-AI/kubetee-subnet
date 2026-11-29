@@ -54,7 +54,7 @@ never end-to-end delivery. “Design” and “blocked” claim no implementatio
 | §3.3 Kimi reference values | CoRIM tags 501/506 + canonical CBOR RFC 8949; JSON registry remains normative | **Live, Kimi-only** CoRIM twin; broader coverage open | RVPS ingestion is bounded and inert to stock policy (namespaced URIs); multi-record ingest preparation is local and prepared-only (no live RVPS registration); **no general CoRIM matcher or Veraison SNP appraisal claimed** | **Live:** detached-signed Kimi CoRIM and human twin | Existing build/cross-checks; broader matcher coverage open | **Yes, bounded:** published Kimi artifacts; namespaced values are inert to stock policy |
 | §3.3 supplementary boot appraisal | Trustee v0.23.0 EAR draft-04 / AR4SI | **Live** boot-time EAR in full bundles; **not** request freshness | Client verifies AS JWS/JWKS independently | Supplement to evidence, not a registry replacement | Parse/display checks; uncommitted LiteLLM hardening is local-only | **Yes, supplementary:** optional full-bundle EAR |
 | §3.4 AMD `CHIP_ID` pin + custody | `kubetee.snp-instance-identities/1`; vendor-custody caveat | **Live signed publication v10** for the three gateway SNP replicas, captured from authenticated reports | **Live** Rust matching — all three replicas PASS | **Yes:** signed [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) v10, live SHA `ee0c5e80bdeddb74dc68758d4388552eba7d7cabfd97fe85d92fc158fec38700` | Active-only `revoked: []` is valid. `capture.report_sha256` is singular and records the first authenticated report; `observed_pod_identities` names all three verified pods. |
-| §3.4 RFC 9261 connection binding | RFC 9261 exported authenticators over **current connection state / negotiated TLS messages** | **Client core and gateway response contract implemented and tested; exporter seam analyzed and specified, not yet built** | `kubetee-ea` + verifier loopback/relay/replay tests pass; gateway emits `X-KubeTEE-Exported-Authenticator` / `X-KubeTEE-EA-Context` only for a complete minted binding | n/a | Granian 2.8.5 (rustls 0.23.46) exposes no exporter to ASGI; recommended seam is a Granian accept-path patch; per-connection plumbing + Python-visible minting still to build | **Partial:** no live connection-bound evidence yet |
+| §3.4 RFC 9261 connection binding | RFC 9261 exported authenticators over **current connection state / negotiated TLS messages** | **Deferred pending an upstream exporter seam; client core and gateway response contract implemented and tested** | `kubetee-ea` + verifier loopback/relay/replay tests pass; gateway emits `X-KubeTEE-Exported-Authenticator` / `X-KubeTEE-EA-Context` only for a complete minted binding | n/a | No live minting or custom frontend is deployed; resume with an upstream Granian exporter seam or a later LiteLLM Rust-forwarding TLS hook | **Deferred:** no live connection-bound evidence yet; current responses are unchanged |
 | §3.4 Silicon-LTK dual possession | EAT M2 proposal; requires enrolled hardware LTK and signing ABI | **Blocked / design** | No enrolled-hardware verifier | n/a | Not available until enrollment + ABI exist | **No**; current v2 single-key proof is not this |
 | Rollout step 2 RA-TLS `TEEAttestation` envelope | **Blocked by authoritative-format preflight** at pinned sources (§5 step 2); no SNP SIG schema/tag selected | Not implemented | Not implemented | No | No authoritative cross-TEE vector | **No encoding claimed** |
 
@@ -322,6 +322,25 @@ connection. Every option changes the measured guest composition, so
 before deployment. Building the fork is a base-image trust decision and stays
 human-approved.
 
+**Deferred (2026-11-29).** Do not build a custom TLS frontend at this stage. The
+safe request is upstream, not a full RFC 9261 implementation in LiteLLM: first ask
+Granian for an opt-in per-connection exporter seam, captured after the handshake
+and delivering only the two RFC 9261 exporter values to the application, with an
+explicit sensitive-material trust boundary. Granian PR #854 shows the accept-path
+pattern, but that PR exposes no key material and is unmerged. LiteLLM's stable
+Rust-forwarding path (v1.111.1) currently rejects Granian and public TLS listeners
+and uses plain TCP/HTTP/1 forwarding, so a native gateway request would be a larger
+follow-up for TLS termination, per-connection exporter propagation, guaranteed
+Python fallback for custom response hooks, and preserved `X-KubeTEE-*` headers.
+No upstream request is posted yet; issue text requires review before posting.
+
+This deferral is **not** a claim of live connection binding. Existing
+`kubetee-ea` codecs, exporter derivation, cross-connection relay/replay tests,
+verifier integration, and the gateway response contract remain merged and tested.
+The deployed gateway emits no EA headers unless a complete binding is supplied,
+so current behavior is unchanged. Resume when an upstream exporter interface or a
+reviewed custom-frontend decision is available.
+
 ### 3.5 Verifier fail-closed invariants (regression-tested, CVE-shaped)
 
 **Delivery note (2026-11-28): complete.** All three fixtures below are
@@ -382,17 +401,20 @@ paths share. Each gets an explicit reject-on-missing fixture in
    negotiated TLS messages and current connection state using exported
    authenticators; add cross-connection relay and diversion tests. *(client
    core, verifier checks, and the fail-closed gateway response contract are
-   implemented and tested; the exporter seam is analyzed and specified —
-   recommended a Granian accept-path patch — with per-connection plumbing and
-   Python-visible minting still to build, then a measured-guest recapture.)*
+   implemented and tested. Live minting is **deferred pending upstream** — first
+   a narrow Granian exporter-seam request, with LiteLLM Rust-forwarding as a
+   possible follow-up. No custom frontend or live headers are deployed.)*
 3. **TDX PIID pinning.** Define the TDX identity schema and derive PIID only from
    verified PCK collateral; implement an explicit absent-identity policy.
+   *(current work item. Local schema/policy/tests can proceed now; live TDX
+   capture and publication require verified Intel collateral.)*
 4. **Silicon-LTK dual possession.** After hardware LTK enrollment and a
    guest-accessible signing ABI exist, prove possession of both the per-boot
    evidence key and the enrolled hardware identity key.
 
-Items 1 and 2 can proceed independently. Item 3 waits for verified Intel
-collateral. Item 4 waits for hardware enrollment and the signing ABI.
+Item 3 is active. Item 4 waits for hardware enrollment and the signing ABI;
+item 2 waits for the upstream exporter seam. TDX live capture and publication
+wait for verified Intel collateral and are not implied by local schema/tests.
 
 ## 6. Rollout shape (proposal only — no dates)
 
