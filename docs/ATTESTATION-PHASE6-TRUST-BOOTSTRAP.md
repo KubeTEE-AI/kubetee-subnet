@@ -5,12 +5,38 @@ chained registry at **v3**, and §3.5's fail-closed invariants are **delivered**
 §3.3 is **partially delivered** (Kimi-only signed CoRIM and supplementary boot
 EAR). §3.4 remains **open design**. The website/Rust/LiteLLM work mentioned as
 local below is reviewed source implementation with conformance tests, not signed
-publication, deployment, or live read-back. The TDX PIID schema, policy and
-verifier are implemented locally. The gm-miner adapter authenticates Platform CA
-PIIDs for two genuine offline quote/collateral fixtures; fresh per-replica
-capture remains outstanding. Phase 6 as a whole is not complete.
-This note is not the live contract;
-[ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) §3.4 is (v2 binding).
+publication, deployment, or live read-back.
+
+**Verified public read-back (2026-11-29):** registry v3, the gateway SNP
+measurement document, the public Ed25519 key and the Kimi CoRIM/detached
+signature were fetched directly over TLS 1.3 with no redirects. Registry
+version/signature and chain self-consistency, the SNP signature, public-key
+pin/fingerprint and CoRIM detached signature were independently checked; a
+modified registry and modified CoRIM were rejected. The served registry bytes
+matched the protected v3 artifact. This authenticates those publications, **not**
+current per-replica quotes, exclusive machine custody, byte-reproducible builds
+or every model release.
+
+**Reviewed local work, not delivery:** the standalone Rust verifier now performs
+Intel quote/PCK authentication in-process; rejects ambiguous TDX evidence and
+active-record selection; verifies collateral over authenticated TLS 1.3 without
+redirects; and sanitizes human-readable output. Its genuine Intel singleton and
+fail-closed tests plus independent review passed **265 tests across 25
+harnesses**. The unique-active-match read-back tool passed **28 isolated
+tests**. These do **not** implement CC event-log/RTMR replay or canonical-list
+TDX InitData/MRCONFIGID verification; canonical-list evidence is explicitly
+reported as **SKIP** for that check. Website publisher/authenticated-floor and
+publication-generation hardening also remains local; no replacement v4 is signed
+or published. The gm-miner adapter authenticates Platform CA PIIDs for two
+genuine offline quote/collateral fixtures; fresh per-replica capture and a
+signed TDX PIID record remain outstanding. The AMD/v2 SayGM consumer remains
+open in upstream PR #430. Gateway OpenAPI comparison also remains unfinished.
+
+§3.6 (output-bound provenance through the SGLang keyed text watermark) is
+**design only**: the code is in the deployed fork revision but is not enabled on
+any backend. **Phase 6 as a whole is not complete.** This note is not the live
+contract; [ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) §3.4 is (v2
+binding).
 
 **Scope:** Phase 6 of the zero-operator-trust program — initially a **dedicated,
 per-boot in-guest evidence key with its public half bound into hardware-signed
@@ -57,11 +83,13 @@ merged; producer implementation alone is never end-to-end delivery. “Design”
 | §3.2 transition-hash anti-rollback | KubeTEE `kubetee.registry.transition/1`, chained registry document | **Live** website publisher | Rust verifier and gateway matcher | **Live v3**, Ed25519-signed, chained from v2 | `anti_rollback.rs`; registry chain-enforcement and KAT tests | **Yes:** v3 registry and enforcement |
 | §3.3 Kimi reference values | CoRIM tags 501/506 + canonical CBOR RFC 8949; JSON registry remains normative | **Live, Kimi-only** CoRIM twin; broader coverage open | RVPS ingestion is bounded and inert to stock policy (namespaced URIs); multi-record ingest preparation is local and prepared-only (no live RVPS registration); **no general CoRIM matcher or Veraison SNP appraisal claimed** | **Live:** detached-signed Kimi CoRIM and human twin | Existing build/cross-checks; broader matcher coverage open | **Yes, bounded:** published Kimi artifacts; namespaced values are inert to stock policy |
 | §3.3 supplementary boot appraisal | Trustee v0.23.0 EAR draft-04 / AR4SI | **Live** boot-time EAR in full bundles; **not** request freshness | Client verifies AS JWS/JWKS independently | Supplement to evidence, not a registry replacement | Parse/display checks; uncommitted LiteLLM hardening is local-only | **Yes, supplementary:** optional full-bundle EAR |
-| §3.4 AMD `CHIP_ID` pin + custody | `kubetee.snp-instance-identities/1`; vendor-custody caveat | **Live signed publication v10** for the three gateway SNP replicas, captured from authenticated reports | **Live** Rust matching — all three replicas PASS | **Yes:** signed [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) v10, live SHA `ee0c5e80bdeddb74dc68758d4388552eba7d7cabfd97fe85d92fc158fec38700` | Active-only `revoked: []` is valid. `capture.report_sha256` is singular and records the first authenticated report; `observed_pod_identities` names all three verified pods. |
-| §3.4 TDX PIID pin + custody | `kubetee.tdx-instance-identities/1`; caller-imported, post-verification Intel PCK collateral | Website schema and record normalization; **no production PIIDs** | Rust raw-quote binding and signed latest-registry identity policy; policy crate does not verify Intel itself. gm-miner adapter verifies and appraises the same Intel PCK path for existing genuine fixtures | **None:** no live signed TDX PIID record | 194 Rust + 98 website tests, including producer-to-Rust signed-record conformance and independent security review | **No:** live capture and read-back require actual verified Intel collateral |
+| §3.4 AMD `CHIP_ID` pin + custody | `kubetee.snp-instance-identities/1`; vendor-custody caveat | **Live signed publication v10** for the three gateway SNP replicas, captured from authenticated reports | **Live** Rust matching — all three replicas PASS | **Yes:** signed [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) v10, live SHA `ee0c5e80bdeddb74dc68758d4388552eba7d7cabfd97fe85d92fc158fec38700` | Active-only `revoked: []` is valid. `capture.report_sha256` is singular and records the first authenticated report; `observed_pod_identities` names all three verified pods. | **Yes:** per-replica read-back was established; the public v10 signature and key fingerprint were re-verified on 2026-11-29, without a fresh nonce mint in that read-back. |
+| §3.4 TDX PIID pin + custody | `kubetee.tdx-instance-identities/1`; caller-imported, post-verification Intel PCK collateral or the direct in-process Intel path below | Website schema and record normalization; **no production PIIDs** | Rust raw-quote binding and signed latest-registry identity policy, now with direct Intel quote/PCK authentication. gm-miner adapter authenticates the same path for existing genuine fixtures; standalone read-back requires exactly one active measurement match | **None:** no live signed TDX PIID record | Verifier **265/265**; read-back **28/28**; publisher **172 passed + 1 optional-fixture skip**, including producer/consumer and rollback tests. CC event-log replay and canonical-list configuration remain uncovered | **No:** fresh per-replica Intel collateral, signed TDX PIID publication and live read-back remain outstanding |
+| Direct TDX quote/PCK authentication, register and publication policy (local) | Intel DCAP/PCK chain; the six registry-selection registers from the authenticated quote; KubeTEE v2 binding and registry revision floors | Reviewed local Rust verifier, website publisher and standalone read-back; **not a production deployment** | Independent re-review: **READY for the reviewed local fixes only**, with redirect refusal, multiplicity rejection, output escaping and a genuine Intel singleton reproduced | The live v3 publication was unchanged. Publisher requires exact signed-registry bytes for authenticated manifest/floor decisions; no v4 is signed or published | 265 verifier tests and 28 read-back tests passed; Clippy/format/diff checks passed. 6/6 website mutation controls were reproduced in its focused review. **No CC event-log replay; canonical-list deployment configuration is SKIP** | **No:** no new signed generation, production capture, gateway rollout or full-bundle live read-back is claimed |
 | §3.4 RFC 9261 connection binding | RFC 9261 exported authenticators over **current connection state / negotiated TLS messages** | **Deferred pending an upstream exporter seam; client core and gateway response contract implemented and tested** | `kubetee-ea` + verifier loopback/relay/replay tests pass; gateway emits `X-KubeTEE-Exported-Authenticator` / `X-KubeTEE-EA-Context` only for a complete minted binding | n/a | No live minting or custom frontend is deployed; resume with an upstream Granian exporter seam or a later LiteLLM Rust-forwarding TLS hook | **Deferred:** no live connection-bound evidence yet; current responses are unchanged |
 | §3.4 Silicon-LTK dual possession | EAT M2 proposal; requires enrolled hardware LTK and signing ABI | **Blocked / design** | No enrolled-hardware verifier | n/a | Not available until enrollment + ABI exist | **No**; current v2 single-key proof is not this |
 | Rollout step 2 RA-TLS `TEEAttestation` envelope | **Blocked by authoritative-format preflight** at pinned sources (§5 step 2); no SNP SIG schema/tag selected | Not implemented | Not implemented | No | No authoritative cross-TEE vector | **No encoding claimed** |
+| §3.6 output-bound provenance (keyed text watermark) | SGLang Aaronson-Gumbel watermark; statistical test, no interoperable standard; also the EU AI Act Art. 50(2) marking layer | **Design.** Source present in fork commit `b25fafc964cd` (`--enable-watermark`, `--watermark-config`, `enforce_all`); enabled in no manifest, no key provisioned | Upstream standalone detector exists; no KubeTEE detector deployed | None | Upstream tests only; our launch configurations untested | **No** |
 
 ## 2. Candidate survey (2026-11-27)
 
@@ -207,6 +235,22 @@ implementation + tests**: prepared `RegisterReferenceValue` messages only —
 manifest/generation-pointer publication behavior and stricter LiteLLM EAR
 display parsing are likewise local, not deployments or new live URLs.
 
+**Publisher and reader safeguards (local, 2026-11-29):** the strict
+single-CoRIM path and generation replacements require the exact signed registry
+bytes, verify its signature and current records, and bind the authenticated
+version/transition floor to the generation. An unkeyed manifest, forged floor,
+missing/partial previous state, mismatched signed snapshot or malformed current
+record cannot authorize replacement. Exact prior manifest state and named
+artifacts are required on read and write; rollback restores the previous output
+on injected failures. The root registry itself uses a flushed/fsynced
+same-directory atomic rename. The focused publisher suite passed **34/34**,
+then **172 passed with one optional-fixture skip**; no live public artifact was
+changed. This is not a claim that independently fetched legacy HTTP sidecars
+are one atomically visible generation. The v4 candidate remains
+**unsigned/unpublished**, and live v3 remains the authoritative publication
+until independent review, fresh evidence gates, signing and live read-back are
+authorized and complete.
+
 **WG-document map (ietf-rats-wg, 2026-11) — each KubeTEE artifact has a
 standards-track home; adopt the mature ones now:**
 
@@ -271,11 +315,43 @@ authenticated report in the batch; `observed_pod_identities` names all three
 verified pods. The local TDX `kubetee.tdx-instance-identities/1` schema is defined
 in `kubetee-website/public/.well-known/tdx-instance-identities.schema.json` and
 enforced by the registry normalizer and `kubetee-attestation-verifier/src/tdx_identity.rs`.
-It consumes only caller-supplied **post-verification Intel PCK collateral**;
+The `tdx_identity` policy consumes **post-verification Intel PCK collateral**;
 a `verified: true` flag, host label, or unvalidated JSON cannot establish identity.
-The collateral is bound to the presented quote by
-`sha256(base64-decoded raw TDX quote bytes)` and to the signed record capture.
-This crate does **not** perform Intel DCAP or Trust Authority verification itself.
+Externally verified collateral is an explicit separate trust boundary. It is bound
+to the presented quote by `sha256(base64-decoded raw TDX quote bytes)` and to the
+signed record capture.
+
+**Standalone Intel authentication now implemented locally (2026-11-29).** The
+following supersedes this file's earlier statement that the verifier crate does
+not verify Intel itself. The current reviewed verifier verifies the Intel
+quote/PCK path in-process, reads the six registry-selection registers from the
+authenticated quote rather than operator-controlled JSON assertions, and accepts
+a legitimate Intel-authenticated singleton. It counts every recognized direct TDX
+alias and TEE-tagged collection member before deployment-configuration or
+collateral processing, rejects ambiguous evidence, and applies an ordinary
+TLS-1.3-only collateral client with redirects disabled. Output and failure
+metadata is escaped into one physical line. These improvements are local source
+changes, not a new Intel certificate authority or an Intel Trust Authority
+service.
+
+The independent re-review reproduced **265 passing tests across 25 harnesses**,
+a genuine Intel singleton control, ordinary collateral retrieval and the
+same-origin HTTPS redirect refusal, and returned **READY for the reviewed local
+fixes only**. It did not approve signing, publication, deployment or live
+identity capture. **Full TDX verification is not complete:** no CC event-log /
+RTMR replay is implemented by this verifier, and canonical-list TDX evidence
+reports an explicit **SKIP** for deployment configuration rather than falsely
+claiming an InitData/MRCONFIGID PASS. `UpToDate` is relative to the selected Intel
+collateral, not an independent latest-revocation or freshness proof. These gaps
+remain required before a full-bundle conformance claim; they are not a reason to
+weaken the normative client checks.
+
+The standalone read-back additionally requires exactly one active
+measurement-matching record before returning a selected name, even if duplicate
+records have identical identity/custody metadata. Both record orders reject, a
+single legitimate match still succeeds, and record/model/diagnostic text is
+escaped. The isolated suite passed **28/28**; this does not alter the shared
+verifier's ordinary `any-active-record` launch-class policy.
 
 **Verified Intel-PCK input implemented (2026-11-29, [gm-miner #4](https://github.com/KubeTEE-AI/gm-miner/pull/4) / `6f0dc68f`).**
 `gm-miner/attestd/src/tdx_pck_metadata.rs` retains the exact PCK chain selected
@@ -402,6 +478,111 @@ paths share. Each gets an explicit reject-on-missing fixture in
    `policy.rego` image gate MUST reject when zero records/rules match — never
    fall through.
 
+### 3.6 Output-bound provenance — SGLang keyed text watermark (design; not enabled)
+
+**Status (2026-11-29): design only.** Verified at source level in the deployed
+fork revision; enabled on no backend, no key provisioned, no detector deployed,
+not runtime-tested against our launch configurations.
+
+**Why it belongs here.** Every evidence tier we ship today is *adjacent* to the
+response: the hardware quote covers the guest, and `X-KubeTEE-Proof` is a
+gateway signature over the response digest. Nothing rooted in the backend guest
+covers the model-output tokens themselves
+([CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md) §1 and §3A).
+The SGLang watermark is the only mechanism in the stack that writes a signal
+*into the output tokens*, from inside the backend TDX guest, at token-selection
+time. The same mechanism is the machine-readable marking layer for EU AI Act
+Art. 50(2) (compliance plan Task 2.2), so one deployment serves both purposes.
+
+**What the code does** (KubeTEE fork `b25fafc964cd`,
+`python/sglang/srt/sampling/watermarking/`; upstream has since moved it behind
+an algorithm-neutral interface and added SynthID Text, read at `2800baa29705`).
+At each sampled position the engine computes the usual
+distribution `p` (after penalties, grammar mask, temperature, top-k/top-p/min-p),
+then replaces the random draw with a keyed deterministic choice:
+
+```text
+context_hash = H(last h token IDs)             # h = context window, default 4
+u_i          = H(key, context_hash, token i)   # uniform in (0,1)
+pick argmax over p_i > 0 of log(u_i) / p_i
+```
+
+Detection needs only the key and the token IDs (plus the tokenizer when starting
+from text); it does not load the model and needs no GPU. The result is a
+p-value, not a signature.
+
+**Where the watermark gets its information — and what follows.** It has exactly
+three inputs: the secret key, the preceding token IDs, and the distribution the
+engine was about to sample. The weights influence the output only through that
+distribution. **No weights digest, model name, image digest or quote enters the
+hash.** A positive detection therefore proves one thing: *these tokens were
+selected by something that held the key*. Any sampler holding the key — another
+model, a different engine, or a script with no model at all — produces text
+that detects identically. **The watermark does not certify which weights ran.**
+
+**What it can carry in our trust model.** The claim is a chain, and each link
+is only as strong as the measured surface behind it:
+
+1. `detect(text, K)` is positive → the tokens were selected by a holder of `K`.
+2. `K` exists only where the KBS released it → inside a guest that passed
+   appraisal for that release path.
+3. That guest's composition is whatever the release policy and the measured
+   launch inputs pin.
+
+**Link 3 is weak today.** Per
+[ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md):
+all backend models share one InitData (role `image-gen`, one MRCONFIGID) and
+identical `MRTD`/`RTMR1-3`; the registry matches any active record with no
+per-model or per-image pin; the measured agent policy sets
+`default CreateContainerRequest := true` (`nim/eastwest/initdata-imagegen.toml`,
+whose SHA-384 is the pinned MRCONFIGID), so no image or argument is pinned; and
+no weights digest is among the measured launch inputs. With the surface as it stands, an
+enabled watermark would support only: *"sampled inside a TDX guest of the
+`image-gen` class that received the key"* — not which container image, which
+launch flags, or which model.
+
+**Prerequisites before any "produced by model M" statement.** Each is a
+measurement change (new registry records):
+
+| # | Requirement | Why |
+|---|---|---|
+| P1 | Per-model watermark key **and** a per-model release identity the KBS can distinguish (per-model InitData role or claim) | Today every backend guest presents the same measured identity, so a per-model key path is separated only by what the pod spec asks for — operator-controlled |
+| P2 | Measured container pin: `tag@sha256` image and the launch arguments (`--enable-watermark`, `--watermark-config`, `enforce_all`) in the measured `policy.rego` (the gateway's `policy-litellm.rego` already pins its image this way) | Otherwise a guest of the right class can run another engine, or the same engine without the flags, and still receive the key |
+| P3 | Measured weights: a weights digest verified in-guest before key release or serving, bound into the measured inputs | Without it the chain ends at "the approved engine", not "the approved weights" |
+| P4 | Key custody in the KBS: generated and stored there, delivered through CDH to a guest-only file (mode 0600), never in a manifest or on the command line (upstream: inline JSON is visible in `/proc/*/cmdline`) | The key is the whole secret; KBS administration and storage stay in the TCB, as for every KBS-released key |
+| P5 | Detector inside an attested guest, key from the same KBS gate, returning a signed result (content hash, detector identity, timestamp) | The detector holds the key and can therefore forge; a verdict is only as trustworthy as the detector's own attestation |
+
+**Configuration notes (from the fork README at `b25fafc964cd`).**
+
+- `enforce_all` rejects an explicit opt-out, but a request that supplies its own
+  `watermark.key` still **replaces key A**. Use dual-key mode (`key_b`): key B
+  stays server-owned on every watermarked request. Decide at the gateway whether
+  client `watermark` fields are passed through or stripped.
+- Greedy requests (`temperature=0`, `top_k=1`) carry **no** mark.
+- Short and low-entropy outputs give weak statistical power; at most 4,096
+  contexts per request are marked.
+- Paraphrasing and translation erase the signal; re-tokenized text is weaker
+  than the server's own token IDs.
+- The hash is 32-bit MurmurHash3-derived with a 64-bit key. Upstream states it
+  is not a cryptographic PRF and that a key holder can both detect and forge.
+- Unsupported combinations fail closed at startup (upstream matrix: PD
+  disaggregation, custom logit processors, the embedded Rust API server,
+  non-CUDA devices; beam search per request). Our Granian mTLS transport and
+  per-model speculative settings have not been tested with the flag.
+
+**Client-keyed variant (candidate, unevaluated).** Because a request may carry
+its own key, a client could send key A, receive the token IDs
+(`return_token_ids`) and run the standalone detector itself, with no KubeTEE
+detector in the path. That would show the returned tokens were selected *after*
+the serving path learned the client's key — a freshness and non-substitution
+signal against anything that never saw the request. It still says nothing about
+weights, and it needs gateway pass-through of both fields, which is unchecked.
+
+**What may be claimed once enabled (and no more).** "Text returned by model M's
+endpoint carries a keyed statistical mark applied inside the backend guest;
+KubeTEE's attested detector can test a text for it." Statements about the
+specific image, flags or weights wait for P1–P3.
+
 ## 4. What this does not prove (additions to the client-facing list)
 
 - Per-boot key rotation proves key freshness per boot; a *live* guest can still
@@ -412,6 +593,22 @@ paths share. Each gets an explicit reject-on-missing fixture in
   SNP replicas; there is **no live TDX PIID publication** and no exclusive
   physical-instance guarantee. Local TDX implementation does not close this gap
   without verified collateral, signed publication and read-back.
+- **Direct Intel quote/PCK authentication is not full-bundle verification.** The
+  reviewed verifier does not replay a CC event log to RTMR0–3. Canonical-list
+  TDX deployment configuration is explicitly **SKIP**, not an unperformed PASS.
+  The exact full-bundle InitData TOML is delivered for the normative gateway and
+  backend forms, but that document is not a full Docker Compose, image, launch
+  flag, weights or gateway application-configuration attestation. Compact
+  inline envelopes do not carry it. These are coverage gaps in the local
+  verifier, not relaxed client/verifier obligations.
+- **A compact GPU summary is not public verification of the complete raw GPU
+  set.** The documented fresh composite binds the caller nonce in the CPU quote
+  and eight GPU SPDM frames. Only the compact summary + `evidence_digest` are
+  relayed publicly. Full GPU reports and certificate chains are available on the
+  authorized backend east-west evidence path; actual partner extraction and
+  verification of those bytes remains separate. The commitment does not attest
+  model weights or prove that a public caller independently checked all eight
+  reports.
 - CoRIM/EAR adoption is format-level; it does not import Veraison's (currently
   SNP-incomplete) appraisal as our verification path.
 - **A future machine-identity pin would reduce the candidate set from "any
@@ -427,6 +624,11 @@ paths share. Each gets an explicit reject-on-missing fixture in
   but it does reveal boot-time claim *shapes* to that caller. Rate-limited
   fresh-mint tiers bound expensive harvesting; public post-handshake delivery
   alone is not an information-disclosure defense.
+- **An output watermark (§3.6) is not proof of weights.** It identifies a
+  holder of the watermark key. It becomes evidence about the engine and the
+  model only through KBS key custody plus measured image, launch-argument and
+  weights pins that do not exist today (P1–P3). It is statistical, removable
+  by paraphrase, absent on greedy requests, and forgeable by any key holder.
 
 ## 5. Execution order (2026-11-29, current work queue)
 
@@ -444,22 +646,45 @@ paths share. Each gets an explicit reject-on-missing fixture in
    a narrow Granian exporter-seam request, with LiteLLM Rust-forwarding as a
    possible follow-up. No custom frontend or live headers are deployed.)*
 3. **TDX PIID pinning.** Define the TDX identity schema, accept PIID only from
-   post-verification PCK collateral, and implement an explicit absent-identity
-   policy. *(source implementation complete: schema, strict record and
-   collateral handling, raw-quote binding, signed latest-history selection,
-   active/revocation policy, explicit Processor CA `UNAVAILABLE`, and
-   cross-repository conformance tests passed independent review. Fresh TDX
-   replica capture, publication and read-back remain outstanding.)*
-4. **Silicon-LTK dual possession.** After hardware LTK enrollment and a
+   authenticated Intel/PCK input, and implement an explicit absent-identity
+   policy. *(source implementation includes strict record and collateral
+   handling, raw-quote binding, signed history selection, active/revocation
+   policy and explicit Processor CA `UNAVAILABLE`. Direct in-process Intel
+   quote/PCK authentication is now also locally implemented and independently
+   reviewed. Fresh TDX replica capture, signed publication and read-back remain
+   outstanding.)*
+4. **Complete evidence-bundle configuration, replay and publication tests.**
+   Implement CC event-log replay to RTMR0–3 and canonical-list TDX
+   InitData/MRCONFIGID verification in the standalone verifier; keep
+   canonical-list coverage reported as unverified until implemented. Prove the
+   production-shaped full bundle with a genuine singleton, never by inventing a
+   configuration digest or weakening acceptance. Finish the gateway head/base
+   OpenAPI comparison in the correct project interpreter. Verify a raw GPU SPDM
+   set's certificate chains, nonce echo and `evidence_digest` through the
+   authorized partner path. Complete independent source review of the publisher
+   hardening, then—only with authorization—sign/publish a generation and read
+   its exact bytes plus the client's authenticated floor. Local tests by
+   themselves do not close these operational gates.
+5. **Silicon-LTK dual possession.** After hardware LTK enrollment and a
    guest-accessible signing ABI exist, prove possession of both the per-boot
    evidence key and the enrolled hardware identity key.
+6. **Output watermark (§3.6).** Enable the SGLang keyed watermark with a
+   KBS-released key and `enforce_all` + dual-key on one canary backend; verify
+   detection on served token IDs and measure throughput; then stand up the
+   attested detector. *(design only. The Art. 50(2) marking duty needs just
+   this step. The "produced by model M" attestation claim additionally needs
+   P1–P3: per-model release identity, measured image and argument pin,
+   measured weights.)*
 
 Item 3's verified Intel-PCK input path is implemented and proved against
 existing genuine offline fixtures; its next gate is fresh vetted collateral for
 every relevant replica, identity publication and independent read-back. Item 4
-waits for hardware enrollment and the signing ABI; item 2 waits for the upstream
-exporter seam. Offline Platform CA proof does not imply current live identity,
-publication, or signed Processor CA absence verification.
+blocks a complete full-bundle conformance claim; the current passing local
+suites do not substitute for it. Item 5 waits for hardware enrollment and the
+signing ABI; item 2 waits for the upstream exporter seam. Offline Platform CA
+proof does not imply current live identity, publication, or signed Processor CA
+absence verification. The AMD/v2 SayGM consumer path remains an upstream review
+and deployment gate, not a merged rollout.
 
 ## 6. Rollout shape (proposal only — no dates)
 
@@ -518,6 +743,24 @@ is not complete.**
 
 ## 7. Sources (surveyed 2026-11-27 — verify before citing in the contract)
 
+- **Local implementation and read-back evidence (2026-11-29):** direct Intel
+  quote/PCK authentication and collateral retrieval are in
+  `kubetee-attestation-verifier/src/tdx_dcap.rs` and `tdx_collateral.rs`;
+  evidence selection/configuration coverage is in `registry.rs`; output escaping
+  is tested through the real CLI. Independent review reproduced **265 verifier
+  tests across 25 harnesses**, the genuine Intel singleton positive control,
+  ordinary collateral retrieval over TLS 1.3 and no redirect following, and
+  returned **READY for the reviewed local fixes only**. The read-back crate in
+  `gm-miner/tools/tdx-piid-readback` passed **28/28** isolated tests; website
+  publisher focused and complete suites passed **34/34** and **172 passed with
+  one optional-fixture skip**. These gates do not establish CC event-log replay,
+  canonical-list configuration coverage, a new signed generation, a gateway
+  rollout or live per-replica identity. The raw-GPU evidence contract remains
+  described by [ATTESTATION-SPEC-v2.md §3.2](./ATTESTATION-SPEC-v2.md), with full
+  reports restricted to the east-west evidence service; this local review did
+  not independently replay that partner extraction. Current-publication checks
+  were read-only HTTPS reads with source-pinned public key verification and
+  tampered-input negative controls, not signing or backend/model probing.
 - **EarlyAttestationBleed (the delivery-decision driver):** Sardar & Bu,
   [paper](https://www.researchgate.net/publication/414529199_EarlyAttestationBleed_Three_Critical-severity_Vulnerabilities_of_CVSS_90_in_Confidential_Computing);
   [IETF UFMRG announcement](https://mailarchive.ietf.org/arch/msg/ufmrg/ZQKdp07P4UeTushAC1q9eBBtp0s/)
@@ -591,3 +834,15 @@ is not complete.**
 - Certifier Framework (evaluated, passed):
   [repo](https://github.com/ccc-certifier-framework/certifier-framework-for-confidential-computing),
   [VMware overview](https://blogs.vmware.com/opensource/2022/12/08/confidential-computing-part-3-the-certifier-framework/).
+- Output watermark (§3.6, read 2026-11-29): KubeTEE fork source at
+  [`b25fafc964cd` `sampling/watermarking/`](https://github.com/KubeTEE-AI/sglang/tree/b25fafc964cda56ff7d8cf32f59a38f003a95abc/python/sglang/srt/sampling/watermarking)
+  (README, `config.py`, `detector.py`) and
+  [`examples/watermark/`](https://github.com/KubeTEE-AI/sglang/tree/b25fafc964cda56ff7d8cf32f59a38f003a95abc/examples/watermark)
+  (reference detection server); upstream operator guide
+  `docs/docs/advanced_features/text_watermarking.mdx` at `sgl-project/sglang`
+  `2800baa29705` (hash contract, compatibility matrix, benchmarks); upstream
+  origin PR [#37577](https://github.com/sgl-project/sglang/pull/37577).
+  Regulatory context: Commission Guidelines on Art. 50
+  ([C(2026) 7702](https://ec.europa.eu/newsroom/dae/redirection/document/131215))
+  and the [Code of Practice](https://ec.europa.eu/newsroom/dae/redirection/document/129555)
+  Section 1 (Sub-measure 1.1.2 watermark; Measure 2.1 detector).

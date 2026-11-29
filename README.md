@@ -491,7 +491,7 @@ Two things follow. First, an internal AI service or pipeline deployed in the Kub
 
 #### Inference providers and TEE fallbacks
 
-[sayGM (SN28)](https://saygm.com/) was connected to the KubeTEE LiteLLM gateway as an **inference provider** during Phase 0. The dated Oakland-era-era model names and buyer routes are historical, not the Phase 1 catalogue ([SN28-SAYGM.md](./docs/SN28-SAYGM.md)). Current provider relationships follow the retained external-miner backends.
+[sayGM (SN28)](https://saygm.com/) was connected to the KubeTEE LiteLLM gateway as an **inference provider** during Phase 0. The dated Oakland-era-era model names and buyer routes are historical, not the Phase 1 catalogue. Current provider relationships follow the retained external-miner backends.
 
 **Primary:** external-miner-cluster TEE backends (Kata + NVIDIA CC). **Fallbacks** are other networks that already serve models **in TEE** — not plaintext public cloud:
 
@@ -513,7 +513,7 @@ LiteLLM router fallbacks ([docs](https://docs.litellm.ai/docs/proxy/reliability)
 
 The channel went live in **Phase 0** on **2026-08-19**: buyers used the OpenAI-compatible sayGM API and requests were forwarded to `llm.kubetee.ai` inside Intel TDX + NVIDIA CC. Those Oakland-era deployment paths and their buyer models were withdrawn; they are not current Phase 1 backends. In collaboration with sayGM, KubeTEE was the first to serve Ornith-1.5-397B worldwide on 2026-08-20.
 
-The historical integration and withdrawal details are in [SN28-SAYGM.md](./docs/SN28-SAYGM.md). A future channel may offer spare capacity on already-live external-miner clusters; that is utilization, not a reason to onboard capacity ahead of Factory demand.
+A future channel may offer spare capacity on already-live external-miner clusters; that is utilization, not a reason to onboard capacity ahead of Factory demand.
 
 ### Workflow Orchestration (Airflow & Metaflow)
 
@@ -626,7 +626,7 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 - [x] Owner staging cluster (Phase 0) — every node was TEE CC capable (H200/B200), with CC-off diagnostics available. Retired as a miner as Phase 1 begins (see [Phase 1 transition](#phase-1-transition))
 - [x] Kata guest debug **off** on the Phase 0 staging cluster — CoCo Trustee attests non-debug guests. This owner-specific diagnostic configuration is not carried into Phase 1 mining.
 - [x] [Attestation-gated TLS](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#2-attestation-gated-confidential-communication) on the served backend (Kata runtime deployed) — in-guest keypairs, certificates issued only against a valid TDX quote verified through Intel Trust Authority, ingress on TLS passthrough, termination inside the guest
-- [x] **SN28 (sayGM) idle-capacity channel + LiteLLM inference provider** — launched 2026-08-19 ([SN28-SAYGM.md](./docs/SN28-SAYGM.md)). Factory AI services kept priority and SN28 received spare headroom. Buyer offers included `z-ai/glm-5.2`, `z-ai/glm-5.3`, `ornith/ornith-1.5-397b`, and `xiaomi/mimo-v2.6-pro-ultraspeed`; these dated offers were withdrawn and are not the Phase 1 roster. **Ornith-1.5-397B** had first worldwide availability in collaboration with SN28 sayGM on 2026-08-20. Free window closed at 14,812,329,857 tokens.
+- [x] **SN28 (sayGM) idle-capacity channel + LiteLLM inference provider** — launched 2026-08-19. Factory AI services kept priority and SN28 received spare headroom. Buyer offers included `z-ai/glm-5.2`, `z-ai/glm-5.3`, `ornith/ornith-1.5-397b`, and `xiaomi/mimo-v2.6-pro-ultraspeed`; these dated offers were withdrawn and are not the Phase 1 roster. **Ornith-1.5-397B** had first worldwide availability in collaboration with SN28 sayGM on 2026-08-20. Free window closed at 14,812,329,857 tokens.
 - [x] **Remote miner-cluster backends on the gateway** — Phase 0 expanded beyond the owner staging miner to external production miner clusters serving Factory SKUs in TEE behind attested mTLS: image generation (2026-09-19) and video+audio generation (2026-09-21) both live end-to-end through `llm.kubetee.ai`, weights and prompts confined to attested guests. Spec + live-verification record: [EAST-WEST-ATTESTED-MTLS.md](./docs/EAST-WEST-ATTESTED-MTLS.md).
 - [ ] **Confidential model catalogue** — more TEE-served models on `llm.kubetee.ai` (and optionally extra SN28 SKUs). SN28 is a demand channel, **not** the exclusive path to public inference. Every model published in all three [serving configurations](#serving-configurations--every-service-requires-fast-inference) and billed at below-OpenRouter prices per token on the gateway (a demand channel, **not** an SN90 discounted reseller tier — see [Payment methods](#payment-methods)):
   - [x] **Kimi-K3.1-Pro** — served on an external-miner B300 cluster (`llm.kubetee.ai`)
@@ -638,7 +638,7 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
   - [x] **GLM-5.3** — deployed in Phase 0 on B200 nodes (RadixArk NVFP4, 2 replicas; NVIDIA NVFP4 + FP8 builds evaluated as fallbacks). Subsequently withdrawn
   - [x] **GLM-5.3-Flash** — H200 nodes (5 replicas 2026-10-16 burst canary); **withdrawn 2026-10-26**
   - [x] **Nemotron-3-Nano-Omni** — any-to-any multimodal **understanding** (text / image / video / audio → text, with reasoning + tool calling) evaluated on **1× H100** in Phase 0. Smoke- and load-tested (128 concurrent mixed-modality requests, 0% errors, ~50 tok/s per stream). **Evaluation-only** until the Nemotron commercial license grant is confirmed — not billed and not on SN28. [Nemotron-3-Nano-Omni Multimodal API](./docs/NEMOTRON-OMNI-MULTIMODAL-API.md)
-  - [x] **MiniMax-H3** — Phase 0 deployment on H200 nodes with joint video+audio generation in TEE through the gateway's OpenAI-compatible `/v1/videos` (create → poll → content), launched 2026-09-21. Combined-mode serving (`t2va`, `fl2va`, `ref2va`) added 2026-10-05. Artifacts remained in-guest memory only. API reference: [H3-VIDEO-GENERATION-API.md](./docs/H3-VIDEO-GENERATION-API.md). The MiniMax H3 Community License excludes the US/EU/UK/KR; the historical US service had **written US authorization from MiniMax** (see [SN28-SAYGM.md](./docs/SN28-SAYGM.md))
+  - [x] **MiniMax-H3** — Phase 0 deployment on H200 nodes with joint video+audio generation in TEE through the gateway's OpenAI-compatible `/v1/videos` (create → poll → content), launched 2026-09-21. Combined-mode serving (`t2va`, `fl2va`, `ref2va`) added 2026-10-05. Artifacts remained in-guest memory only. API reference: [H3-VIDEO-GENERATION-API.md](./docs/H3-VIDEO-GENERATION-API.md). The MiniMax H3 Community License excludes the US/EU/UK/KR; the historical US service had **written US authorization from MiniMax**
   - [x] **MiniMax-Music3 + MOSS-TTS** — music and speech generation evaluated through the gateway's TTS/music pass-throughs in Phase 0 (2026-10-08); not a current Phase 1 deployment
   - [ ] **SOTA embedding model**
   - [ ] **Rerank** — retrieval reranking models on the gateway `/rerank` endpoint
@@ -725,8 +725,6 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 - [East-West Attested mTLS](./docs/EAST-WEST-ATTESTED-MTLS.md) — the live spec for Trustee-issued gateway↔backend TLS
 - [H3 Video Generation API](./docs/H3-VIDEO-GENERATION-API.md) — MiniMax-H3 on `llm.kubetee.ai/v1/videos`: the official MiniMax guide by reference, plus our serving differences (protocol, fixed grid, billing, TTL)
 - [Nemotron-3-Nano-Omni Multimodal API](./docs/NEMOTRON-OMNI-MULTIMODAL-API.md) — any-to-any input (text / image / video / audio → text + tools + reasoning) on `llm.kubetee.ai`: request contract, the non-standard reasoning field, the thinking-budget trap, and the 1× H100 load envelope
-- [SN28 sayGM — idle-capacity channel](./docs/SN28-SAYGM.md) — live 2026-08-19; LiteLLM inference provider; TEE fallbacks (Chutes / Phala / Near AI); first worldwide Ornith-1.5-397B with SN28 (2026-08-20)
-- [SN28→SN90 Alpha Recycler](./docs/SN28-SN90-ALPHA-RECYCLE.md) — swap SN28 stake to SN90 Alpha and recycle
 - [Release & Versioning](./RELEASE-AND-VERSIONING.md) — semantic versioning scheme, image tag mapping, release procedure
 
 ### External Resources
@@ -742,7 +740,7 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 
 - **GitHub**: [KubeTEE-AI/kubetee-subnet](https://github.com/KubeTEE-AI/kubetee-subnet)
 - **Documentation**: [docs/](./docs/)
-- **sayGM (SN28)**: [saygm.com](https://saygm.com/) — LiteLLM inference provider + idle-capacity channel ([SN28-SAYGM.md](./docs/SN28-SAYGM.md)). Together we were the first to provide Ornith-1.5-397B worldwide.
+- **sayGM (SN28)**: [saygm.com](https://saygm.com/) — LiteLLM inference provider + idle-capacity channel. Together we were the first to provide Ornith-1.5-397B worldwide.
 - **Discord**: questions in the public channel, not DMs. **We never DM first.** Anyone in DMs claiming to be KubeTEE support, or pointing at a ticket server, is a scammer. Team members are listed in the pinned post.
 - **X (Twitter)**: [@KubeTEEAI](https://x.com/KubeTEEAI)
 
