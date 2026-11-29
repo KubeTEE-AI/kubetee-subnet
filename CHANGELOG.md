@@ -33,8 +33,34 @@ and versioning policy lives in
 
 ### Documentation
 
-- Attestation docs: Phase 6 trust-bootstrap note, spec + client-facing
-  contract reconciliation (pending review).
+- Attestation docs: Phase 6 rollout **step 6 contract reconciliation** —
+  `ATTESTATION-PHASE6-TRUST-BOOTSTRAP.md` (delivery matrix + blocked step 2),
+  `ATTESTATION-SPEC-v1.md`, `CLIENT-FACING-ATTESTATION.md`,
+  `EAST-WEST-ATTESTED-MTLS.md` and `ATTESTATION-REFERENCE-MEASURES-SGLANG.md`
+  now state the exact current contract: live v2 gateway per-boot **evidence-key**
+  binding and chained registry v3, with the KBS-released TLS serving identity,
+  backend per-boot evidence keys, RA-TLS `TEEAttestation` step 2 (blocked — no
+  authoritative SNP-capable CCC encoding; Intel-only tags/OID, c8s armTLS vendor
+  OID and gm-miner dstack are mutually incompatible), RFC 9261 / Silicon-LTK
+  binding, and AMD `CHIP_ID` pinning all explicitly **open**. Legacy v1
+  examples are labeled historical, stale LiteLLM release claims corrected to
+  `1.110.2-kubetee.8`, and duplicate section identifiers resolved. **This is
+  documentation completion of step 6 only** — it does not mark Phase 6 (or
+  steps 2/4) implemented, does not substitute for signed `CHIP_ID` publication,
+  deployment or live read-back, and does not claim zero-operator trust.
+- CoRIM reference values: safe multi-record CoRIM **set** publication
+  (schema `kubetee.tee-reference-values-set/1`, per-record generation bound to
+  one registry revision) and RVPS ingest **preparation** in
+  `scripts/build-tee-reference-values-corim.py` with
+  `tests/test_reference_values_ingest.py` (detached Ed25519 signature verified
+  before any message exists, sidecar digests, registry revision/transition-hash
+  binding, active-record coverage). AMD `CHIP_ID`/custody schema
+  (`active[]`/`revoked[]`/`capture`, separate `machine_custody`) and verifier
+  `CHIP_ID` matching are likewise local implementation + tests (website
+  publisher + Rust verifier). **All of this is local code and tests only**:
+  prepared `RegisterReferenceValue` messages (no live RVPS registration
+  performed or claimed), no signed production identity publication, no
+  deployment and no live read-back.
 
 ## [1.3.3] and earlier
 

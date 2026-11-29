@@ -21,8 +21,8 @@ half.
 | Claim | Evidence |
 |---|---|
 | The serving endpoint is a genuine AMD SNP confidential guest | Signed SNP report and ARK/ASK/VCEK chain, independently verified for the relevant processor generation. |
-| The evidence is fresh for this request | The report contains the hash of the caller's v1 nonce/keyset statement, not a reused fixed challenge. |
-| The same guest terminates the caller's TLS connection | The gateway signs the nonce with its serving key; you verify it against the leaf certificate of your own TLS session and compare that key with the keyset. |
+| The evidence is fresh for this request | The current **v2** report commits the caller nonce, keyset, per-boot evidence public key and context; `key_possession` verifies under that quote-bound key. The legacy v1 statement is not the current contract. |
+| The same guest terminates the caller's TLS connection | Separately from v2, the gateway signs the nonce with its **KBS-released TLS serving key**; you verify it against the leaf certificate of your own TLS session and compare that key with the keyset. |
 | The approved guest composition is running | Launch `MEASUREMENT`, `HOST_DATA`, guest policy and TCB compared with the independently signed reference registry. |
 | The SGLang backend runs the approved composition | The backend's measures (MRTD/RTMR0-3/MRCONFIGID) live as records in the signed registry [`tee-measurements-registry.json`](https://kubetee.ai/.well-known/tee-measurements-registry.json); the evidence is legitimate iff its registers match **any active record** for the same `tee`. |
 | Which serving replica minted the report | The endpoint's `pod` field and the TLS-session binding. A standalone request is load-balanced; it does not identify a separate chat request's replica. |
@@ -37,6 +37,16 @@ half.
   into the hardware-signed `report_data`, with `key_possession` proving the
   guest holds the private half. The TLS **serving** key remains a KBS-released
   key retrieved after appraisal at start, and can persist across restarts.
+  Backend per-boot evidence-key generation is also still open. The v2 single
+  evidence-key proof is binder-8 class, not EAT M2, RFC 9261, or complete
+  zero-operator trust.
+- There is **no deployed PIID/AMD `CHIP_ID` pin** yet, no exclusive physical
+  instance guarantee, and a genuine co-located relay remains possible. New
+  website/Rust identity and CoRIM-manifest behavior is local uncommitted
+  implementation + tests, not signed publication, deployment or live read-back.
+  Any future custody metadata remains vendor-supplied and in the TCB. The
+  Kimi-only CoRIM is a format twin, not Veraison SEV-SNP appraisal or a general
+  matcher; the signed JSON registry remains normative.
 - Reusable, KBS-released keys are not a zero-operator-trust claim; KBS
   administration and trusted storage remain in the trust boundary.
 - The proof-of-inference tier (`X-KubeTEE-Proof`) attaches the serving pod's
@@ -67,8 +77,11 @@ curl --fail-with-body \
 
 Save the response only with the original exact byte strings; a verifier uses
 `bindings.report_data_statement` exactly as received. The endpoint is public but
-exposes no keys or protected model inputs. Errors are fail-closed: a malformed
-nonce returns 400, inability to obtain evidence returns 502.
+exposes no keys or protected model inputs. **Public, unauthenticated
+post-handshake delivery does not imply receiver confidentiality**: the
+requesting caller can read the returned boot-time claim shapes. Errors are
+fail-closed: a malformed nonce returns 400, inability to obtain evidence returns
+502.
 
 ### Response shape
 
@@ -84,8 +97,9 @@ nonce returns 400, inability to obtain evidence returns 502.
 > contract and the exact verification steps are in
 > [ATTESTATION-SPEC-v1.md §3.4](./ATTESTATION-SPEC-v1.md#34-current-binding--kubeteeattestationv2-quote-bound-per-boot-key).
 
-The following is a **schema illustration**, not a real nonce, signature,
-certificate or verified report:
+The following is a **LEGACY v1 schema illustration retained only for old
+artifacts**, not a real nonce, signature, certificate, verified report, or the
+current response shape. Do not use it as a current-client verification target:
 
 ```json
 {
@@ -173,7 +187,7 @@ field). Both carry `initdata_toml` (verbatim), `initdata_sha384`, `algorithm`,
 `version`, `role`, `runtime_class`, `files`. The **compact inline envelope**
 (`X-KubeTEE-Backend-Evidence`, §4) is the exception: it does **not** carry
 `vm_config` — fetch the full bundle (its `…-Location`) to run the InitData check.
-Hash `initdata_toml` and compare to the quote field per §3.4 of
+Hash `initdata_toml` and compare to the quote field per §2.3 of
 [ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md).
 
 ---
@@ -216,10 +230,12 @@ OpenAI call.
 | `X-KubeTEE-Attestation-SNP` | Base64url(JSON) of exactly `evidence.snp`: native report plus certificate chain. Add required base64 padding, decode JSON, validate schema and field sizes. |
 | `X-KubeTEE-Attestation-SNP-Encoding` | `base64url-json`. |
 | `X-KubeTEE-Attestation-Report-Data` | Base64 of the 64-byte signed binding value. |
-| `X-KubeTEE-Report-Data-Input` | `kubetee.attestation.v1`. |
-| `X-KubeTEE-Binding-Statement` | Exact JCS statement to hash. |
-| `X-KubeTEE-Binding-Keyset-Digest` | Served digest of the keyset; independently recompute it from that keyset. |
-| `X-KubeTEE-TLS-Signature`, `X-KubeTEE-TLS-Signature-Alg`, `X-KubeTEE-TLS-Signature-Input` | TLS-key nonce signature, algorithm and signature-input convention. |
+| `X-KubeTEE-Report-Data-Input` | `kubetee.attestation.v2` on the current gateway; v1 is legacy-only. |
+| `X-KubeTEE-Binding-Version` | `kubetee.attestation.v2`; reject any downgrade. |
+| `X-KubeTEE-Binding-Statement` | Exact v2 JCS statement (`context` / `keyset_digest` / `nonce` / `pkix_pubkey_b64url` / `purpose`) to parse and re-derive. |
+| `X-KubeTEE-Binding-Keyset-Digest` | Served digest of the keyset; independently recompute it from that keyset, including `phase6_key_attestation`. |
+| `X-KubeTEE-Key-Possession-Input`, `…-Alg`, `…-Signature` | Inputs, algorithm (`quote_report_data` / `ecdsa-secp256r1-sha256`) and signature for the single **binder-8-class** v2 evidence-key proof over `report_data`. This is not EAT M2 or RFC 9261. |
+| `X-KubeTEE-TLS-Signature`, `X-KubeTEE-TLS-Signature-Alg`, `X-KubeTEE-TLS-Signature-Input` | **Separate** KBS-released TLS-serving-key nonce signature, algorithm and signature-input convention. |
 | `X-KubeTEE-TLS-Cert-SHA256` | SHA-256 of the serving leaf's DER, to match the caller's own TLS certificate. |
 | `X-KubeTEE-Backend`, `X-KubeTEE-Backend-Endpoint` | Routed model/backend identity. |
 | `X-KubeTEE-Backend-Attested` | `boot-time (Trustee EAR; east-west mTLS)` (evidence gap), `hardware-evidence (shared epoch cache)`, or `hardware-evidence (fresh cpu+gpu, nonce-bound)` (fresh `X-KubeTEE-Nonce` mint). The label states the **evidence boundary**, not that model-output bytes are signed. |
@@ -254,9 +270,11 @@ attested-hardware evidence.
 | `X-KubeTEE-Proof: 1` | Same proof-of-inference, anchored to a digest of your request instead of a nonce | none |
 
 **Which should I use?** Use `X-KubeTEE-Proof` for normal traffic — it is cheap,
-unlimited, and proves the response came from a specific attested TEE. Use
-`X-KubeTEE-Nonce` when you need the strongest freshness (a hardware quote minted
-just for you) — it is expensive, so it is limited to 1 per minute.
+unlimited, and gives a gateway-signed linkage between the response and the routed
+pod's attestation, trusting the gateway + east-west hop. It is not hardware proof
+of model-output bytes. Use `X-KubeTEE-Nonce` when you need the strongest
+freshness (a hardware quote minted just for you) — it is expensive, so it is
+limited to 1 per minute.
 
 The attestation on the proof tier is the **serving pod's own** evidence (each
 model row routes to its own pod), so two responses served by two different pods
@@ -277,6 +295,13 @@ algorithm, `X-KubeTEE-Proof-Signature-Alg`: `EdDSA`, `ES256` raw `r‖s`, or
 `RS256`). Verify the signature with the gateway's published key (the same one
 that matches your TLS session) — a runnable check is in §5. Hash the statement
 bytes as received; never re-serialize it.
+
+**Trust boundary:** the `X-KubeTEE-Proof` backend/response linkage explicitly
+trusts the gateway and its east-west mTLS hop. The gateway signature is not a
+TEE/hardware signature and there is **no proof that the hardware signed the
+model-output bytes**. `response-bound` proves that this gateway signed the
+served response bytes and evidence digest; it does not independently prove the
+backend generated them.
 
 If the gateway cannot sign, you get `X-KubeTEE-Proof-Error` and no signature —
 a proof is never fabricated.
@@ -317,9 +342,11 @@ its strict-mTLS `:8443` listener) returns a `{quote, cc_eventlog, keyset,
 bindings, tee_pubkey, signature}` envelope. The caller-facing contract relays it
 through **one response header**.
 
-**Request surface is one header.** Send `X-KubeTEE-Nonce` (64 lowercase hex) on
-`POST /v1/chat/completions` — the same header used for inline gateway evidence.
-No second evidence-request header, no pre-flight call, no per-request quote.
+**Request surface is one header.** Ordinary completions ride the cached epoch.
+For explicit fresh backend evidence, send `X-KubeTEE-Nonce` (64 lowercase hex)
+on `POST /v1/chat/completions` — the same header used for inline gateway
+evidence — to request the fresh CPU+8-GPU nonce mint. No second evidence-request
+header or pre-flight call is needed.
 
 **Response surface is one envelope.** `X-KubeTEE-Backend-Evidence` is
 base64url (no padding) of a self-describing JSON envelope; decode one blob and
@@ -406,13 +433,15 @@ to **1 per minute per API key** (exceeding it returns `429` with `Retry-After` a
 a self-documenting `use_instead` pointing at `X-KubeTEE-Proof: 1`). Without
 `X-KubeTEE-Nonce`, a completion rides the cached epoch quote.
 
-**Residual limit, stated honestly.** A hardware report carries no timestamp, and
-the serving keys are KBS-released rather than proved generated in-guest per boot
-(§1). The 5-minute window bounds freshness *in time*, not *per boot*: replay is
-defeated by `valid_until`, the client's clock and the per-request signature's
-nonce/counter binding (when the backend mints one), not by the report itself.
-Closing that last gap requires a keypair generated in-guest per boot and named
-in `report_data`. Not claimed until implemented.
+**Residual limit (backend).** A hardware report carries no timestamp. The
+backend epoch evidence-signing and TLS serving identities are not proved
+generated in-guest per boot, and **backend per-boot evidence-key generation
+remains open**. The gateway's dedicated v2 evidence key closes only the
+analogous gateway-side slice. The 5-minute ordinary cached-epoch window bounds
+freshness *in time*, not *per boot*: replay is bounded by `valid_until`, the
+client's clock and any optional caller signature's nonce/counter, not by the
+report itself. Use explicit `X-KubeTEE-Nonce` when a fresh caller-nonce mint is
+required; that does not alter these per-boot custody residuals.
 
 Also, the gateway is a relay here: the quote attests composition and freshness
 of the backend guest; the linkage to a given completion is the east-west mTLS
@@ -498,21 +527,57 @@ to CoCo, Trustee or KBS is needed to consume this contract.
    session, so an out-of-TEE terminator with any other certificate is detected
   (trust-boundary detail:
    [ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md) §4).
-5. **Binding.** Compute:
+5. **Current v2 binding and evidence-key possession.** Require v2 in
+   `spec_version`, `bindings.version`, `report_data_input` and statement
+   `purpose`; derive the binding and verify its mandatory single-key
+   `key_possession` (binder-8 class):
 
    ```python
-   expected = hashlib.sha256(
-       payload["bindings"]["report_data_statement"].encode("utf-8")
-   ).digest() + bytes(32)
-   actual = bytes(
-       payload["evidence"]["snp"]["attestation_report"]["report_data"]
+   import base64, hashlib, json
+   V2 = "kubetee.attestation.v2"
+   TAG = b"kubetee.attestation.v2/ReportDataForKeyWithContext"
+   assert payload["spec_version"] == payload["report_data_input"] == V2
+   assert payload["bindings"]["version"] == V2
+   statement = payload["bindings"]["report_data_statement"]
+   fields = json.loads(statement)
+   assert set(fields) == {"context", "keyset_digest", "nonce",
+                          "pkix_pubkey_b64url", "purpose"}
+   assert fields["purpose"] == V2
+   assert fields["nonce"] == caller_nonce_hex == payload["nonce"]
+   canonical = json.dumps(fields, sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=False).encode("utf-8")
+   assert statement.encode("utf-8") == canonical  # exact served JCS bytes
+
+   def jcs(value):
+       return json.dumps(value, sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=False).encode("utf-8")
+   digest = "sha256:" + hashlib.sha256(jcs(payload["keyset"])).hexdigest()
+   assert fields["keyset_digest"] == payload["bindings"]["keyset_digest"] == digest
+   p6 = [e for e in payload["keyset"]["phase6_key_attestation"]
+         if e["domain"] == "llm.kubetee.ai" and e["purpose"] == V2]
+   assert len(p6) == 1 and p6[0]["pkix_pubkey_b64url"] == fields["pkix_pubkey_b64url"]
+   pkix = base64.urlsafe_b64decode(
+       fields["pkix_pubkey_b64url"] + "=" * (-len(fields["pkix_pubkey_b64url"]) % 4)
    )
+   frame = lambda b: len(b).to_bytes(8, "big") + b
+   expected = hashlib.sha384(
+       TAG + frame(pkix) + frame(bytes.fromhex(caller_nonce_hex))
+       + frame(fields["context"].encode("utf-8"))
+   ).digest() + bytes(16)
+   actual = bytes(payload["evidence"]["snp"]["attestation_report"]["report_data"])
    assert actual == expected
+   kp = payload["key_possession"]
+   assert kp["input"] == "quote_report_data"
+   assert kp["alg"] == "ecdsa-secp256r1-sha256"
+   # VERIFY: ECDSA P-256/SHA-256, signature base64-decoded from kp["signature_b64"],
+   # over all 64 `actual` bytes under the DER-SPKI key in `pkix`.
    ```
 
-   This is deliberately a fragment, not a complete verifier. The report's
-   signature and provenance checks must precede acceptance; parsing a native
-   AMD report must not be replaced by slicing a different evidence format.
+   This is deliberately a fragment, not a complete verifier: the report's AMD
+   signature/provenance checks and that final ECDSA operation must precede
+   acceptance. The old SHA-256(statement) ‖ 32-zero-byte snippet is **legacy v1
+   only**, not an alternate current verification path. TLS possession below is
+   a separate check; this v2 proof is not RFC 9261 or EAT M2.
 6. **TLS possession.** Read the leaf directly from your TLS socket, hash its DER
    and SPKI, match the keyset plus `tls_cert_sha256`, and verify the nonce
    signature. The report signature, TLS signature and registry signature are

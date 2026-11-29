@@ -1,16 +1,20 @@
-# Phase 6 trust bootstrap — design note (delivery status updated 2026-11-27)
+# Phase 6 trust bootstrap — design note (delivery status updated 2026-11-29)
 
-**Status:** §3.1 (per-boot bound key), §3.2 (registry anti-rollback) and §3.5
-(fail-closed invariants) are **delivered** — see their inline delivery notes.
-§3.3 (CoRIM/EAR) and §3.4 (relay/diversion resistance) remain design
-proposals. This note is not the live contract;
+**Status:** §3.1's **dedicated gateway per-boot evidence-key slice**, §3.2's
+chained registry at **v3**, and §3.5's fail-closed invariants are **delivered**.
+§3.3 is **partially delivered** (Kimi-only signed CoRIM and supplementary boot
+EAR). §3.4 remains **open design**. The website/Rust/LiteLLM work mentioned as
+local below is uncommitted implementation with conformance tests, not signed
+publication, deployment, or live read-back. Phase 6 as a whole is not complete.
+This note is not the live contract;
 [ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md) §3.4 is (v2 binding).
 
-**Scope:** Phase 6 of the zero-operator-trust program — **per-boot in-guest TLS
-key generation with the public key bound into the attestation evidence** — and
-the trust story that follows from it. This note surveys the candidate upstream
-approaches, records which properties we want, and proposes a composed design.
-It supersedes no live behavior.
+**Scope:** Phase 6 of the zero-operator-trust program — initially a **dedicated,
+per-boot in-guest evidence key with its public half bound into hardware-signed
+evidence**, followed by registry, reference-value and instance-identity work.
+The KBS-released **TLS serving identity remains**; per-boot generation of that
+serving key is still open. This note surveys candidate upstream approaches and
+records the composed design without promoting local code to live behavior.
 
 ---
 
@@ -22,9 +26,10 @@ Phase 6 must bootstrap trust with **no new hidden trust anchor**:
    chains (AMD ARK→ASK→VCEK / Intel PCK chain) and **publicly auditable
    reference values** — a buyer re-running verification must not need to trust
    a KubeTEE-operated CA, key, or service at verification time.
-2. The serving key is **generated in the guest at each boot**, never persisted,
-   and its public half is bound into hardware-signed evidence
-   (`REPORTDATA = H(pubkey ‖ nonce)`).
+2. The dedicated evidence key is **generated in the guest at each boot**, never
+   persisted, and its public half is bound into hardware-signed evidence
+   (`REPORTDATA = H(pubkey ‖ nonce)`). Separately replacing the KBS-released TLS
+   serving identity with a per-boot generated key remains future work.
 3. The wire format is **standardized** where an interoperable standard exists,
    so third-party verifiers can consume our evidence without KubeTEE-specific
    code.
@@ -35,24 +40,49 @@ Anything that introduces a long-lived signing key held outside a TEE (an
 "admissions CA", "policy key", "coordinator root") fails bar 1 unless the
 relying party verifies it themselves end-to-end and the alternative is worse.
 
+### Delivery matrix (2026-11-29)
+
+“Live” requires the producer, independent verification, required signed
+publication, conformance evidence and live read-back appropriate to that row.
+“Local” is uncommitted code and tests only; producer implementation alone is
+never end-to-end delivery. “Design” and “blocked” claim no implementation.
+
+| Contract element | Normative standard / revision | Producer | Independent verifier | Signed publication | Conformance test | Live read-back |
+|---|---|---|---|---|---|---|
+| §3.1 gateway per-boot **evidence** key and possession | KubeTEE `kubetee.attestation.v2`; AMD SNP report v3–5; single-key binder-8, not EAT M2 | **Live** LiteLLM gateway; TLS serving key remains KBS-released | Rust reference verifier / native AMD checks; SayGM consumer PR #430 remains unmerged | **Live** signed SNP v2 record; keyset includes `phase6_key_attestation` | v2 KAT and phase-6 fail-closed tests | **Yes:** current v2 evidence and separate TLS possession |
+| §3.2 transition-hash anti-rollback | KubeTEE `kubetee.registry.transition/1`, chained registry document | **Live** website publisher | Rust verifier and gateway matcher | **Live v3**, Ed25519-signed, chained from v2 | `anti_rollback.rs`; registry chain-enforcement and KAT tests | **Yes:** v3 registry and enforcement |
+| §3.3 Kimi reference values | CoRIM tags 501/506 + canonical CBOR RFC 8949; JSON registry remains normative | **Live, Kimi-only** CoRIM twin; broader coverage open | RVPS ingestion is bounded and inert to stock policy (namespaced URIs); multi-record ingest preparation is local and prepared-only (no live RVPS registration); **no general CoRIM matcher or Veraison SNP appraisal claimed** | **Live:** detached-signed Kimi CoRIM and human twin | Existing build/cross-checks; broader matcher coverage open | **Yes, bounded:** published Kimi artifacts; namespaced values are inert to stock policy |
+| §3.3 supplementary boot appraisal | Trustee v0.23.0 EAR draft-04 / AR4SI | **Live** boot-time EAR in full bundles; **not** request freshness | Client verifies AS JWS/JWKS independently | Supplement to evidence, not a registry replacement | Parse/display checks; uncommitted LiteLLM hardening is local-only | **Yes, supplementary:** optional full-bundle EAR |
+| §3.4 AMD `CHIP_ID` pin + custody | Local `kubetee.snp-instance-identities/1` proposal; vendor-custody caveat | **Local, uncommitted** authenticated-report publisher capture | **Local, uncommitted** Rust matching tests; not a deployed independent result | **No signed `CHIP_ID` publication**; active-only initial record may omit revocation history but must carry `active[]`, `revoked[]`, `capture`, separate `machine_custody` | Website and Rust conformance suites exist locally; execution is not deployment evidence | **No:** no signed deployment or live identity read-back |
+| §3.4 RFC 9261 connection binding | RFC 9261 exported authenticators over **current connection state / negotiated TLS messages** | **Open design** | No current-connection verifier | n/a | Required but absent | **No** |
+| §3.4 Silicon-LTK dual possession | EAT M2 proposal; requires enrolled hardware LTK and signing ABI | **Blocked / design** | No enrolled-hardware verifier | n/a | Not available until enrollment + ABI exist | **No**; current v2 single-key proof is not this |
+| Rollout step 2 RA-TLS `TEEAttestation` envelope | **Blocked by authoritative-format preflight** at pinned sources (§5 step 2); no SNP SIG schema/tag selected | Not implemented | Not implemented | No | No authoritative cross-TEE vector | **No encoding claimed** |
+
 ## 2. Candidate survey (2026-11-27)
 
 | Approach | Trust anchor | Key binding | Standardized? | Verdict |
 |---|---|---|---|---|
-| **Interoperable RA-TLS** (Gramine RA-TLS, RATS-TLS, Open Enclave Attested TLS; CCC Attestation SIG harmonization) | Hardware chain + reference values only — cert is self-signed and its signature is *irrelevant* | `REPORTDATA = SHA-384(pubkey ‖ nonce)`, evidence in a standard X.509 extension (`TEEAttestation`, DICE AA v1.1-tagged CBOR, IANA-registered tags) | Yes — the SIG merged the OIDs/evidence format across implementations | **Adopt the binding + encoding only.** The in-handshake delivery is the "early attestation" class hit by the EarlyAttestationBleed CVEs (§3.1) — deliver post-handshake instead |
+| **Interoperable RA-TLS** (Gramine RA-TLS, RATS-TLS, Open Enclave Attested TLS; CCC Attestation SIG harmonization) | Hardware chain + reference values; certificate binding alone does not solve relay/diversion | Project proposals bind a certificate SPKI through evidence; **our pinned-source preflight found no usable merged SNP+TDX encoding contract** (§5 step 2) | **Not for our SNP+TDX use at the pinned revisions** — Intel-only SIG proposal and fixtures; RATS-TLS SNP tag is project-specific | **Blocked pending an authoritative format; do not implement an invented encoding.** Any eventual in-handshake delivery is also the EarlyAttestationBleed class (§3.1), so delivery would remain post-handshake |
 | **Contrast** (Edgeless Systems) | User-verified Coordinator CA (CLI carries embedded reference values); manifest signed by a workload-owner key | Mesh certs carry attestation-derived X.509 extensions; `REPORTDATA = hash(pubkey ‖ nonce)` | No (project-specific) | **Borrow the manifest history design.** Note its early attestation carries `GHSA-m2qg-wrxv-h898` / `CVE-2026-100833` (9.6, policy no-match-accepts) and `CVE-2026-100835` (machine-ID); do not import its delivery or policy-generation paths |
 | **Veraison + CoRIM/EAR** (Linux Foundation) | Provisioned endorsements/reference values (CoRIM/CoMID — standard, signed, supply-chain-shaped) | n/a (it is a verifier, not a channel) | Yes — IETF RATS (RFC 9334, EAR, AR4SI, CoRIM) | **Adopt the reference-value and result formats** |
 | **Certifier Framework** (CCC) | **Domain policy key** — the Certifier Service holds the private half and signs Admissions Certificates | Attestation names the auth key; short-lived X.509 admissions cert thereafter | No (SDSI/SPKI policy language, project-specific) | **Pass** — centralizes trust in a KubeTEE-held key (fails bar 1); useful ideas (proof artifacts) already covered by our signed registry + offline verification |
-| Status quo (X-KubeTEE-Proof + signed registry) | Hardware chain + Ed25519-signed registry | Per-request statement signed by a KBS-released key — **not yet per-boot generated** | No (KubeTEE-specific headers) | Baseline to harden |
+| Current application-layer evidence (`X-KubeTEE-Proof`, v2 + signed registry) | Hardware chain + Ed25519-signed registry | Response signature uses the KBS-released serving identity; a **separate dedicated v2 evidence key is per-boot generated**; backend per-boot evidence-key generation remains open | No (KubeTEE-specific headers) | Baseline to harden into connection and hardware-identity binding |
 
-Support notes: RA-TLS implementations are uneven across TEEs — Gramine's
-`ra-tls` is SGX-oriented; RATS-TLS (Intel) covers TDX and heterogeneous
-handshakes; the interoperable format defines TDX and SEV-SNP evidence shapes
-(bare-metal SNP reports kept raw for offline verification — matching our
-existing discipline). Veraison's SEV-SNP scheme is **work in progress** (PSA,
-CCA, TPM, DICE implemented), so we adopt its *formats*, not its verifier, for
-SNP. Verify each support claim against the deployed release before use — per
-`coco-upstream-standards.mdc`, source snippets and blogs are hypotheses.
+Support notes: RA-TLS implementations are uneven across TEEs. At the pinned
+CCC revision the proposal and machine-readable interoperability fixtures are
+Intel-only (including SGX-v3): the CCC `TEEAttestation` evidence carries only
+the Intel tags `60000`/`60001`/`60002` under OID `2.23.133.5.4.9`, with no
+SEV-SNP schema/tag and no TDX machine-readable certificate fixture there. The
+only named `TEEAttestation` ASN.1 module found is the **c8s armTLS vendor
+contract** at OID `1.3.6.1.4.1.66378.1.1`, and gm-miner's dstack binding is a
+**third, mutually incompatible** scheme — three encodings, none SNP-capable for
+our use, is the opposite of an authoritative cross-TEE contract. RATS-TLS does
+contain an SNP tag, but it is that project's constant, not the claimed merged
+CCC SIG contract.
+Veraison's SEV-SNP scheme is **work in progress** (PSA, CCA, TPM, DICE
+implemented), so we adopt its *formats*, not its verifier, for SNP. Verify each
+support claim against the deployed release before use — source snippets and
+blogs are hypotheses, not encoding authority.
 
 ## 3. Proposed composition
 
@@ -60,7 +90,7 @@ Phase 6 = **per-boot bound key (post-handshake) + Contrast-style registry
 chain + CoRIM/EAR-shaped records + instance-identity pinning + fail-closed
 verifier invariants**:
 
-### 3.1 Per-boot key, hardware binding — delivered POST-handshake (the core)
+### 3.1 Dedicated gateway per-boot evidence key, hardware binding — delivered POST-handshake
 
 At guest boot, the attesting component generates an ephemeral keypair in TEE
 memory (never written to disk, never released by KBS), and mints evidence whose
@@ -76,7 +106,8 @@ application-layer** route (`/kubetee/evidence`, `X-KubeTEE-Proof` /
 **Delivery note (2026-11-27): LIVE as `kubetee.attestation.v2`.** The binding
 above is the deployed wire format (`bindings.report_data_statement` carries the
 JCS statement; `key_possession` proves ECDSA P-256 possession of the bound key
-over `report_data`). Normative contract + conformance:
+over `report_data`). That single evidence-key proof is **binder-8 class**, not
+EAT model M2 or a current-connection proof. Normative contract + conformance:
 [ATTESTATION-SPEC-v1.md §3.4](./ATTESTATION-SPEC-v1.md). The KBS-released
 serving identity is still the TLS terminator (the residual — see §4); the v2
 bound key is a dedicated per-boot evidence key, distinct from the TLS serving
@@ -91,16 +122,16 @@ has not authenticated (harvested for replay/relay), handshake-time evidence
 covers boot claims only, re-attestation needs post-handshake anyway, and it
 adds handshake latency/failure modes. Cocos AI migrated to post-handshake
 attestation; the remaining early-attestation implementations are documented as
-still vulnerable in `draft-intra-handshake-fail`. We keep the RA-TLS
-**evidence encoding** (`TEEAttestation`-shaped, standard tags) as an optional
-interchange format — binding and encoding are standard; delivery stays in the
+still vulnerable in `draft-intra-handshake-fail`. An optional RA-TLS-shaped
+interchange encoding is **blocked by the step-2 authoritative-format preflight**;
+no `TEEAttestation` SNP/TDX encoding is claimed or emitted. Delivery stays in the
 application layer where our nonce/rate-limit tiers already live.
 
 Consequences:
-- The KBS-released identity key retires from the serving path. What we
-  currently document as *"does not prove a new hardware keypair is generated
-  for every boot"* (CLIENT-FACING-ATTESTATION.md "what this does not prove")
-  becomes proven.
+- The KBS-released **TLS serving identity remains** on the serving path and can
+  persist across boots. Only the dedicated gateway **evidence** key is generated
+  per boot; the old client caveat is narrowed to serving and backend keys, not
+  deleted. Backend per-boot evidence-key generation remains open.
 - Post-handshake delivery keeps runtime claims and re-attestation possible
   (`X-KubeTEE-Nonce` mint-per-request already demonstrates this).
 - Binding hygiene: domain-separate the report-data derivation (the
@@ -159,6 +190,18 @@ floor is tested end-to-end (`tests/anti_rollback.rs`,
   v0.23.0 `appraisal` object already carries EAR draft-04 claims — keep them
   as the appraisal layer and align the verifier's result envelope).
 
+**Delivery note (2026-11-29): PARTIAL.** The detached-signed **Kimi-only**
+CoRIM and supplementary boot EAR exist; the JSON registry remains the
+normative matching contract. Broader model coverage, a general CoRIM matcher,
+and Veraison SEV-SNP appraisal are **not claimed**. Safe **multi-record CoRIM
+set** publication (per-record generation bound to one registry revision) and
+its RVPS ingest **preparation** (`kubetee-subnet/scripts/build-tee-reference-values-corim.py`
++ `tests/test_reference_values_ingest.py`) are **uncommitted local
+implementation + tests**: prepared `RegisterReferenceValue` messages only —
+**no live RVPS registration has been performed or is claimed**. The website
+manifest/generation-pointer publication behavior and stricter LiteLLM EAR
+display parsing are likewise local, not deployments or new live URLs.
+
 **WG-document map (ietf-rats-wg, 2026-11) — each KubeTEE artifact has a
 standards-track home; adopt the mature ones now:**
 
@@ -170,9 +213,9 @@ standards-track home; adopt the mature ones now:**
 | Registry discovery/retrieval | [`draft-ietf-rats-coserv`](https://github.com/ietf-rats-wg/draft-ietf-rats-coserv) | `.well-known` + CBOR query + semver; semver ordering is weaker than our signed hash chain — compose, don't replace |
 | Node location claims (per-region records) | [`geographicresult`](https://github.com/ietf-rats-wg/geographicresult) | Individual draft — AR4SI-shaped geographic results for sayGM buyers |
 | Multi-verifier story (bar 1) | [`draft-ietf-rats-multi-verifier`](https://github.com/ietf-rats-wg/draft-ietf-rats-multi-verifier) | Align terminology for buyer-side independent verification |
-| Flow naming (passport/background) | [`draft-ietf-rats-reference-interaction-models`](https://github.com/ietf-rats-wg/draft-ietf-rats-reference-interaction-models) | Name our flow per the taxonomy (fresh per-request evidence, RP-side appraisal) |
+| Flow naming (passport/background) | [`draft-ietf-rats-reference-interaction-models`](https://github.com/ietf-rats-wg/draft-ietf-rats-reference-interaction-models) | Name our flow per the taxonomy (RP-side appraisal; our freshness is tiered — cached epoch vs explicit nonce mint — not per-request) |
 
-### 3.4 Relay/diversion resistance (empirically exploited — the EAT taxonomy)
+### 3.4 Relay/diversion resistance — OPEN design (empirically exploited, EAT taxonomy)
 
 Fresh evidence + a bound key authenticates *a guest*, not *this machine*. The
 EarlyAttestationTschüss (EAT) analysis (§6) formally defines three failure
@@ -185,14 +228,17 @@ strongest first:
 
 - **Silicon-LTK binding (EAT's model M2 — the real fix):** proof of possession
   of **both** the evidence key and the host's hardware identity key (the
-  TPM/HSM-held LTK) in the exchange. EAT's ProVerif results: this defeats
+  TPM/HSM-held LTK) in the exchange. It requires **enrolled hardware plus a
+  defined signing ABI**; neither is deployed. EAT's ProVerif results: this defeats
   diversion where all single-key binders fail. Carry this into the east-west
   mesh handshake ([EAST-WEST-ATTESTED-MTLS.md](./EAST-WEST-ATTESTED-MTLS.md))
   and Phase 6's per-boot key exchange — the per-boot key alone (binder-8 class)
   does **not** survive the compound-authentication goal.
 - **Connection binding via RFC 9261 exported authenticators** for the
   buyer-facing evidence (the SEAT "standard attestation" direction): bind the
-  evidence to the *traffic secrets of that connection* (EAT binder 9, the only
+  evidence to the **negotiated TLS messages and current connection state** (not
+  to a cached report or a context string), deriving from that connection's
+  traffic secrets (EAT binder 9, the only
   mechanism reaching their binding level 2). This upgrades the current
   `X-KubeTEE-Proof` keyset statement — which is an application-layer binder —
   to a TLS-connection binder. Note EAT's argument that level 3 is likely
@@ -210,6 +256,16 @@ strongest first:
   how they are retired on hardware replacement/decommission/compromise (our
   answer: registry revocation + the §3.2 transition chain) — in the contract's
   threat model section.
+
+**Local identity implementation (not delivered end-to-end):** the uncommitted
+website publisher authenticates the AMD report before capturing its `CHIP_ID`,
+and the uncommitted Rust verifier tests active/revocation/custody matching.
+The proposed record uses `active[]`, `revoked[]`, and `capture`, with a separate
+`machine_custody`; an initial active-only record (`revoked: []`) is valid.
+There has been **no signed `CHIP_ID` publication, deployment or live pin
+read-back**. TDX PIID remains blocked on verified collateral and a fail-closed
+policy for absent identity. Custody remains vendor-supplied provenance, not an
+exclusive-physical-instance proof.
 
 ### 3.5 Verifier fail-closed invariants (regression-tested, CVE-shaped)
 
@@ -240,49 +296,76 @@ paths share. Each gets an explicit reject-on-missing fixture in
   be compromised after measurement — runtime policy and KBS release gates
   remain the containment story (unchanged).
 - A relayed handshake from a genuine co-located guest passes unless instance
-  identity is pinned (§3.4).
+  identity is pinned (§3.4). There is **no deployed PIID/`CHIP_ID` pin yet**, no
+  exclusive physical-instance guarantee, and the local pin work does not close
+  this co-located-relay gap.
 - CoRIM/EAR adoption is format-level; it does not import Veraison's (currently
   SNP-incomplete) appraisal as our verification path.
-- **Machine-identity pinning reduces the attack surface from "any machine in
-  the world" to "the pinned machines", but KubeTEE remains in the TCB for
+- **A future machine-identity pin would reduce the candidate set from "any
+  machine in the world" to "the pinned machines", but KubeTEE remains in the TCB for
   machine custody** unless the buyer independently assesses ownership,
   protection, and compromise status of those machines (EAT §9.2's refutation
   applies to any vendor-supplied allowlist, including ours). The registry makes
   the allowlist auditable; it does not make the underlying custody
   independently verifiable.
-- Post-handshake evidence is **receiver-confidential only after the client
-  authenticates** — unlike early attestation it is not exposed pre-auth, but
-  the endpoint should document that evidence minted for an unauthenticated
-  caller reveals boot-time claim *shapes* (the information-disclosure half of
-  the EarlyAttestationBleed analysis); rate-limited tiers bound the harvest.
+- The standalone evidence endpoint is public and **unauthenticated after the
+  TLS handshake**; HTTPS does not make its response receiver-confidential from
+  the requesting caller. It exposes no private keys or protected model inputs,
+  but it does reveal boot-time claim *shapes* to that caller. Rate-limited
+  fresh-mint tiers bound expensive harvesting; public post-handshake delivery
+  alone is not an information-disclosure defense.
 
 ## 5. Rollout shape (proposal only — no dates)
 
-**Progress (2026-11-28):** steps 1 (fail-closed fixtures), 3 (per-boot keygen +
-`REPORTDATA` binding, delivered as `kubetee.attestation.v2`) and the
-transition-hash chain half of step 5 (registry v3) are **done**. Steps 2, 4,
-and 6 plus the CoRIM twin / instance-identity half of step 5 remain open.
+**Progress (2026-11-29):** step 1, the **dedicated gateway evidence-key** slice
+of step 3, and the transition-chain slice of step 5 (**live v3**) are done. The
+Kimi-only signed CoRIM already exists, but it is not broader delivery. New
+publisher/Rust/LiteLLM work is local implementation with conformance suites
+only, with no signed identity publication, deployment or live read-back. Step 2
+is **blocked**, step 4 is **open**, and step 6 is the contract revision being
+made now. **Overall Phase 6 is not complete.**
 
 1. Land the §3.5 fail-closed fixtures in `kubetee-attestation-verifier` and the
    gateway matcher first (no protocol change — hardens the current verifier
    against the CVE-shaped regressions). *(done 2026-11-28)*
-2. Extend the backend/gateway evidence envelope with the RA-TLS `TEEAttestation`
-   encoding (alongside the existing JSON — additive, both verifiable), still
-   delivered post-handshake.
-3. Land per-boot keygen + `REPORTDATA` binding in the shim/image line (GitHub
-   Actions build per `gh-only-image-builds.mdc`).
+2. **BLOCKED — authoritative-format preflight did not pass; not implemented.**
+   Do not extend the backend/gateway envelope with a guessed RA-TLS
+   `TEEAttestation` encoding. At CCC SIG commit
+   `9710d9ff798ded371d1dc04045f97e8a1bbccad0`, the proposal and
+   machine-readable interoperability certificates are Intel-only (SGX-v3
+   fixtures), with no SEV-SNP schema/tag and no TDX machine-readable
+   certificate fixture. RATS-TLS SNP tag `0x1a7504` at pinned
+   inclavare-containers/rats-tls commit
+   `4cbdc8f4b9e5d5b8f7ece8c1022a5d7891d08e41` is project-specific, not a merged
+   multi-TEE SIG contract. The named `TEEAttestation` ASN.1 is the **c8s
+   armTLS vendor contract** at OID `1.3.6.1.4.1.66378.1.1` (not a CCC SIG
+   artifact), and gm-miner's dstack binding is a third, mutually incompatible
+   scheme. CCC's own tags are Intel-only `60000`/`60001`/`60002` under OID
+   `2.23.133.5.4.9`. An authoritative cross-TEE format and fixtures must
+   exist before an additive post-handshake encoding can be specified.
+3. Land the dedicated gateway per-boot evidence-key generation + `REPORTDATA`
+   binding in the shim/image line (GitHub Actions build). *(live as v2; the
+   KBS-released TLS serving identity and backend per-boot generation are not
+   covered by this completion note.)*
 4. Upgrade connection binding: RFC 9261 exported-authenticator evidence
-   (binder-9 class) for the buyer-facing tier, and Silicon-LTK dual
-   proof-of-possession (EAT model M2) for the east-west mesh handshake (§3.4).
-5. Publish record v(next) with transition-hash chaining + CoRIM twin +
-   instance-identity fields (PIID / AMD `CHIP_ID`) + machine-custody
-   provenance; verifier learns the chain + machine checks (§3.4 caveat
-   applies).
-6. Update
+   (binder-9 class) using current connection state/negotiated TLS messages for
+   the buyer-facing tier, and Silicon-LTK dual proof-of-possession (EAT model
+   M2) after enrolled hardware and its signing ABI exist (§3.4). *(open)*
+5. Transition chaining is **done at live registry v3**. Kimi-only signed CoRIM
+   exists. The new website publisher and Rust AMD identity matcher are **local,
+   uncommitted implementation with conformance suites**: `active[]` + `revoked[]`
+   + `capture`, separate `machine_custody`, and a valid active-only initial
+   publication. No signed `CHIP_ID` publication, deployment or live read-back has occurred. TDX PIID
+   stays blocked on verified collateral and an absent-identity policy. The safe
+   multi-record CoRIM set publication and RVPS ingest preparation are also
+   local (prepared messages only — no live RVPS registration), not a live URL
+   or general matcher. Vendor custody remains in the TCB.
+6. Revise
    [ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md) /
-   [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md) as a
-   versioned contract revision with the retired "what this does not prove"
-   lines removed and §4's additions added.
+   [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md) to record the
+   exact current contract, narrowed residuals and local-vs-live boundaries.
+   *(documentation revision in this change; it does not mark Phase 6 complete
+   or substitute for signed publication, deployment and read-back.)*
 
 ## 6. Sources (surveyed 2026-11-27 — verify before citing in the contract)
 
@@ -334,12 +417,20 @@ and 6 plus the CoRIM twin / instance-identity half of step 5 remain open.
   [`draft-ietf-rats-multi-verifier`](https://github.com/ietf-rats-wg/draft-ietf-rats-multi-verifier),
   [`draft-ietf-rats-reference-interaction-models`](https://github.com/ietf-rats-wg/draft-ietf-rats-reference-interaction-models);
   published formats **RFC 9711 (EAT)** and **RFC 9999 (CMW)**.
-- Interoperable RA-TLS: CCC Attestation SIG `interoperable-ra-tls` project;
+- Interoperable RA-TLS preflight (**blocking sources, pinned 2026-11-29**):
+  [CCC SIG Intel SGX/TDX evidence proposal at `9710d9ff…`](https://github.com/CCC-Attestation/interoperable-ra-tls/blob/9710d9ff798ded371d1dc04045f97e8a1bbccad0/docs/Interoperable-RA-TLS-SGX-TDX-evidence-formats.md),
+  [its SGX-v3 certificate fixture at the same commit](https://github.com/CCC-Attestation/interoperable-ra-tls/blob/9710d9ff798ded371d1dc04045f97e8a1bbccad0/interoperability-tests/rats-tls-cert.pem),
+  and [the X.509 extension proposal at that commit](https://github.com/CCC-Attestation/interoperable-ra-tls/blob/9710d9ff798ded371d1dc04045f97e8a1bbccad0/docs/Interoperable-RA-TLS-cert-edvidence-formats.md).
+  The checked revision supplies no SEV-SNP schema/tag or TDX machine-readable
+  certificate fixture; its evidence tags are Intel-only `60000`/`60001`/`60002`
+  under OID `2.23.133.5.4.9`, the named `TEEAttestation` ASN.1 is the c8s
+  armTLS vendor contract at OID `1.3.6.1.4.1.66378.1.1`, and gm-miner's dstack
+  binding is a third mutually incompatible scheme. The blog
   [Unifying Remote Attestation Protocol Implementations](https://confidentialcomputing.io/2023/03/06/unifying-remote-attestation-protocol-implementations/)
-  (OIDs/evidence format aligned to DICE Attestation Architecture v1.1);
-  [Gramine `ra-tls`](https://github.com/gramineproject/gramine/blob/master/tools/sgx/ra-tls/ra_tls.h);
-  [RATS-TLS](https://github.com/intel/confidential-computing-zoo/blob/main/documents/readthedoc/docs/source/Solutions/rats-tls/index.md)
-  (heterogeneous TDX↔SGX handshakes).
+  is background, not a contract. RATS-TLS's
+  [`OCBR_TAG_EVIDENCE_SEV_SNP 0x1a7504` at `4cbdc8f4…`](https://github.com/inclavare-containers/rats-tls/blob/4cbdc8f4b9e5d5b8f7ece8c1022a5d7891d08e41/src/include/internal/dice.h)
+  is a project constant; it does not supply the missing merged SIG SNP+TDX
+  contract. No KubeTEE encoding is inferred from these sources.
 - Contrast: [service mesh / PKI](https://docs.edgeless.systems/contrast/architecture/components/service-mesh),
   [Coordinator + manifest history](https://docs.edgeless.systems/contrast/architecture/components/coordinator),
   [attestation](https://docs.edgeless.systems/contrast/architecture/attestation/overview),
