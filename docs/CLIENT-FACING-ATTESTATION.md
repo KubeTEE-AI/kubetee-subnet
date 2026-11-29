@@ -3,7 +3,7 @@
 How to fetch evidence from `llm.kubetee.ai`, verify it, and compare it against
 KubeTEE's published reference values. This is everything a client (Chutes,
 SayGM, or any consumer) needs. Protocol details are in
-[ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md) (partner contract) and the
+[ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) (partner contract) and the
 backend reference values are in
 [ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md).
 
@@ -96,7 +96,7 @@ fail-closed: a malformed nonce returns 400, inability to obtain evidence returns
 > `nonce` / `pkix_pubkey_b64url` / `purpose`), with
 > `report_data = SHA-384(tag ‖ framed(…)) ‖ 16 zero bytes`. The binding
 > contract and the exact verification steps are in
-> [ATTESTATION-SPEC-v1.md §3.4](./ATTESTATION-SPEC-v1.md#34-current-binding--kubeteeattestationv2-quote-bound-per-boot-key).
+> [ATTESTATION-SPEC-v2.md §3.4](./ATTESTATION-SPEC-v2.md#34-current-binding--kubeteeattestationv2-quote-bound-per-boot-key).
 
 The following is a **LEGACY v1 schema illustration retained only for old
 artifacts**, not a real nonce, signature, certificate, verified report, or the
@@ -189,7 +189,7 @@ field). Both carry `initdata_toml` (verbatim), `initdata_sha384`, `algorithm`,
 (`X-KubeTEE-Backend-Evidence`, §4) is the exception: it does **not** carry
 `vm_config` — fetch the full bundle (its `…-Location`) to run the InitData check.
 Hash `initdata_toml` and compare to the quote field per §2.3 of
-[ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md).
+[ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md).
 
 ---
 
@@ -504,7 +504,7 @@ Behavior to rely on:
 ## 5. Verification checklist
 
 The full rules and exact reference contracts are in
-[ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md) §6. Use any native SNP
+[ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) §6. Use any native SNP
 implementation — e.g. stock **`sev 7.1.0`** (its pure-Rust crypto backend;
 OpenSSL is not required) or an equivalent independent verifier. No patch
 to CoCo, Trustee or KBS is needed to consume this contract.
@@ -527,7 +527,7 @@ to CoCo, Trustee or KBS is needed to consume this contract.
    always compares the keyset/`tls_cert_sha256` against its **own** TLS
    session, so an out-of-TEE terminator with any other certificate is detected
   (trust-boundary detail:
-   [ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md) §4).
+   [ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) §4).
 5. **Current v2 binding and evidence-key possession.** Require v2 in
    `spec_version`, `bindings.version`, `report_data_input` and statement
    `purpose`; derive the binding and verify its mandatory single-key
@@ -587,7 +587,7 @@ to CoCo, Trustee or KBS is needed to consume this contract.
    `signature` member, and verify its Ed25519 signature using the separately
    published public key. **Before trusting any record**, verify the registry's
    anti-rollback `chain` (`content_hash` / `transition_hash` — see
-   [ATTESTATION-SPEC-v1.md §5](./ATTESTATION-SPEC-v1.md) "Registry
+   [ATTESTATION-SPEC-v2.md §5](./ATTESTATION-SPEC-v2.md) "Registry
    anti-rollback") and reject any `version` below your previously accepted
    floor. A chain-less or rolled-back registry must not be used to approve
    measurements (a stale pre-revocation registry has a valid signature — only
@@ -748,7 +748,7 @@ registry (Ed25519-signed; verification key via its `key_url`):
 | Document | Records | Human doc | Status |
 |---|---|---|---|
 | [`tee-measurements-registry.json`](https://kubetee.ai/.well-known/tee-measurements-registry.json) | **all backend records** (schema `kubetee.tee-measurements-registry/1`) — `nim-terminator` TDX records for Kimi-K3.1-Pro and MiMo-v2.6-Pro (per model × node), each with the six registers (`MRTD`/`MRCONFIGID`/`RTMR0-3`) captured from the booted guest's quote + CCEL replay | [ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md) | **Active** (signed) |
-| `litellm` (SNP gateway) | [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) | [ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md) §2–5 | **Active** (signed) |
+| `litellm` (SNP gateway) | [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) | [ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) §2–5 | **Active** (signed) |
 | `nim-terminator` **CoRIM twin** | [`tee-reference-values.cbor`](https://kubetee.ai/.well-known/tee-reference-values.cbor) (detached `.sig`, `.sha256`, human `.json`) | [ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md) §5 | **Active** (signed) — **Kimi record only**: the same six registers as a CoRIM (CBOR tag 501/506, SHA-384) for RVPS-based verifiers, with a detached Ed25519 `.sig` over the raw CBOR bytes |
 
 **One registry, match-any-active-record (no per-model pin).** You do not pin one

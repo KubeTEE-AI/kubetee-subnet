@@ -10,7 +10,7 @@ verifier are implemented locally. The gm-miner adapter authenticates Platform CA
 PIIDs for two genuine offline quote/collateral fixtures; fresh per-replica
 capture remains outstanding. Phase 6 as a whole is not complete.
 This note is not the live contract;
-[ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md) §3.4 is (v2 binding).
+[ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) §3.4 is (v2 binding).
 
 **Scope:** Phase 6 of the zero-operator-trust program — initially a **dedicated,
 per-boot in-guest evidence key with its public half bound into hardware-signed
@@ -113,7 +113,7 @@ above is the deployed wire format (`bindings.report_data_statement` carries the
 JCS statement; `key_possession` proves ECDSA P-256 possession of the bound key
 over `report_data`). That single evidence-key proof is **binder-8 class**, not
 EAT model M2 or a current-connection proof. Normative contract + conformance:
-[ATTESTATION-SPEC-v1.md §3.4](./ATTESTATION-SPEC-v1.md). The KBS-released
+[ATTESTATION-SPEC-v2.md §3.4](./ATTESTATION-SPEC-v2.md). The KBS-released
 serving identity is still the TLS terminator (the residual — see §4); the v2
 bound key is a dedicated per-boot evidence key, distinct from the TLS serving
 key.
@@ -510,7 +510,7 @@ is not complete.**
    preparation are local (prepared messages only — no live RVPS registration),
    not a live URL or general matcher. Vendor custody remains in the TCB.
 6. Revise
-   [ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md) /
+   [ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) /
    [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md) to record the
    exact current contract, narrowed residuals and local-vs-live boundaries.
    *(documentation revision in this change; it does not mark Phase 6 complete
