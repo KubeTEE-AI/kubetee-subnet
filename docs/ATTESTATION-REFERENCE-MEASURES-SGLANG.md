@@ -75,10 +75,10 @@ guest measurement. Per-record container provenance:
 
 RuntimeClass `kata-qemu-nvidia-gpu-tdx-runtime-rs` for both. Launch registers
 measure firmware + kernel + initrd + cmdline and **not** application code, so
-canary image rolls that change only app code keep the same registers. Full
-fork/branch/patch provenance, the transport source layout, the model-agnostic
-overlay base images and the guest's complete container set are in
-`docs/attestation-internal-technical-notes-2026-11-25.md` (root repo).
+canary image rolls that change only app code keep the same registers. Per-record
+fork/branch provenance is carried by the exact source commit, immutable image
+digest and CI links above. Those inputs support inspection of
+the release, not an independently reproduced byte-identical image digest.
 
 ---
 
@@ -106,14 +106,42 @@ All deployed backend records share one InitData (role `image-gen`, committing
 Recomputed from the annotation and confirmed byte-for-byte equal to the booted
 guests' quotes.
 
+**Delivery with full evidence bundles (2026-11-29):** the exact uncompressed
+TOML is also sent as `evidence.vm_config.initdata_toml` in the gateway SNP and
+backend TDX bundles. An independent verifier must recompute its SHA-384 and
+require equality with TDX `MRCONFIGID` (48 bytes) or SNP `host_data` (the 32-byte
+prefix). Thus the former "hash present, document absent" gap is addressed for
+these **full-bundle** forms. Compact inline envelopes omit `vm_config` and do
+not establish this configuration check; fetch a full bundle instead. The new
+standalone Rust verifier also does not yet verify canonical-list TDX deployment
+configuration, and reports **SKIP** rather than an unperformed PASS. This exact
+InitData document is not a NEAR-style full compose, per-image/launch-argument
+pin, weights commitment, or attestation of the gateway's application logging
+configuration; those remain separate claims, as §4 makes explicit.
+
+**Gateway request binding is separate from launch `host_data`.** A local
+recheck of the gateway SNP capture dated 2026-11-29 reproduced the exact
+[v2 `REPORT_DATA` derivation](./ATTESTATION-SPEC-v2.md#34-current-binding--kubeteeattestationv2-quote-bound-per-boot-key):
+`SHA-384(tag ‖ framed(pkix) ‖ framed(nonce) ‖ framed(context)) ‖ 16 zero bytes`
+matched the hardware report's full 64-byte `REPORT_DATA`. The 64-lowercase-hex
+caller nonce is **hex-decoded to 32 bytes before framing**; it is not a
+64-byte ASCII nonce or a bare `SHA-384(nonce)` construction. The request nonce,
+envelope nonce and canonical statement nonce agreed, and the JCS keyset digest
+agreed with `bindings.keyset_digest`. This construction check does not replace
+AMD certificate/report authentication, key-possession verification, the TLS
+session check, or backend GPU evidence checks; complete the full procedure in
+[§3.4 of the normative spec](./ATTESTATION-SPEC-v2.md#34-current-binding--kubeteeattestationv2-quote-bound-per-boot-key).
+
 ### 2.2 Measured agent policy
 
 The `policy.rego` inside InitData is **measured** — changing it changes
 MRCONFIGID, so enabling a denied capability is a measurement change a verifier
 would reject. The posture denies `ExecProcessRequest` and `WriteStreamRequest`
-(the host cannot exec into the guest or write to its processes) while allowing
-the standard container-lifecycle and read surface. The full request table is in
-`docs/attestation-internal-technical-notes-2026-11-25.md` (root repo).
+(the host cannot exec into the guest or write to a process's stdin) while allowing
+the standard container-lifecycle and read surface. Inspect the actual
+`policy.rego` in the measured InitData carried by a full evidence bundle and
+verify its digest, rather than relying on a prose restatement or a log-suppression
+label.
 
 ### 2.3 Guest composition
 
@@ -216,6 +244,18 @@ independently verifies every raw GPU report.
 
 Not claimed:
 
+- **Complete coverage by the newly reviewed standalone verifier.** Its direct
+  Intel quote/PCK authentication, six-register selection, multiplicity rejection
+  and escaped read-back are locally implemented and tested (**265 verifier tests
+  and 28 isolated read-back tests**). That work does not implement CC
+  event-log/RTMR replay or canonical-list TDX deployment-configuration
+  verification. Canonical-list deployment configuration is **SKIP**, not a full
+  deployment PASS. Producer/gm-side event-log replay described above is a
+  separate required gate from standalone Intel/PCK verification.
+- **Public delivery of the complete raw GPU reports.** The compact summary and
+  `evidence_digest` are public; the full GPU reports and certificate chains are
+  on the authorized east-west evidence service. Independent partner extraction
+  and verification of the full raw set remains a separate acceptance gate.
 - **Byte-identical reproducible digest** from a third party's own build.
   Transitive dependency resolution at build time (only one requirements file is
   fully hash-locked) and build-timestamp normalization (`SOURCE_DATE_EPOCH` /
@@ -229,6 +269,14 @@ Not claimed:
   captured from the hardware quote and cross-checked via the CCEL replay + the
   report-data binding, but no Intel TDX `tdx-measure`-equivalent recompute has
   run (that tool has no TDX MRTD mode).
+- **Model identity.** The registers and InitData above are shared across
+  models, the measured agent policy sets `default CreateContainerRequest := true`
+  (no image or argument pin), and no weights digest is a measured launch input.
+  A record's `Model` column is a signed registry statement, not a measurement.
+- **Output marking.** The SGLang keyed text watermark is present in the fork
+  source at `b25fafc964cd` but is not enabled on any backend. Design,
+  prerequisites and limits:
+  [ATTESTATION-PHASE6-TRUST-BOOTSTRAP.md §3.6](./ATTESTATION-PHASE6-TRUST-BOOTSTRAP.md).
 
 ---
 
@@ -327,11 +375,17 @@ Compare the quote's `report_data` / `mr_config_id` against the record's
 The CoRIM's detached signature is a **publication integrity artifact** (same
 offline key as the JSON records); verify it offline before ingesting if you want
 supply-chain assurance. Trustee v0.23.0's RVPS CoRIM extractor does not verify
-CoRIM signatures itself. The build, the byte-reproducible generator
-(`kubetee-subnet/scripts/build-tee-reference-values-corim.py`), and the Trustee
-RVPS ingestion mechanics (the standard gRPC `RegisterReferenceValue` call) are
-documented in `docs/attestation-internal-technical-notes-2026-11-25.md` (root
-repo).
+CoRIM signatures itself.
+
+The byte-reproducible generator is
+[`scripts/build-tee-reference-values-corim.py`](../scripts/build-tee-reference-values-corim.py).
+Its prepared-message conformance is covered by
+[`tests/test_reference_values_ingest.py`](../tests/test_reference_values_ingest.py),
+including detached-signature verification, canonical records, registry-revision
+binding and RVPS message preparation. Those APIs and tests alone do **not**
+establish a live registration. A consumer performing a live
+`RegisterReferenceValue` operation still needs explicit authorization, the
+registry signature/floor checks, and read-back of the exact registered values.
 
 ---
 
@@ -357,5 +411,16 @@ before trusting a record signature:
 | SPKI (DER, base64url) | `MCowBQYDK2VwAyEAFekS2fBdTq91Xe6IIUoGWot_ig7uybpX9vhO5WN_1Wc` |
 | SPKI SHA-256 | `sha256:046b732aa6bb0695a15c00af9d58d64661e5e27ec3d169851ea77dc0bbf6f530` |
 
-The full gate checklist and its status are in
-`docs/attestation-internal-technical-notes-2026-11-25.md` (root repo).
+
+**Public signature/read-back evidence (2026-11-29).** The backend registry was
+fetched from its live HTTPS URL over TLS 1.3 with no redirects as **v3**, with
+SHA-256 `74cc3066ebfe0dab31368dcc69b825e81994fbee42355c5ad3585d8244b19055`.
+The bytes match the protected artifact. Its Ed25519 signature and content /
+transition hashes verified against the pinned key above. The separately served
+SNP measurements and Kimi CoRIM/detached signature also verified against that
+same key and published key fingerprint; modified registry and CoRIM inputs were
+rejected. This is proof of the currently served reference publications, not a
+fresh capture of the present GPU/CPU reports, a signed TDX PIID record, a general
+CoRIM match, a new signed v4 or a third-party byte-identical rebuild. Website
+publication-floor and multi-record-generation hardening remains local and must
+complete its own final review before any authorized replacement.

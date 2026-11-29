@@ -783,8 +783,42 @@ this checklist is in [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.
 | Are measurements publicly available? | **Yes.** The signed registry (authoritative backend allowlist), the SNP record, the CoRIM twin, schema and independent Ed25519 public key are live at the links in §5. |
 | Are all gateway instances exactly the released image? | The deployment pins the exact image and measured policy; all captured replicas passed independent SNP verification. Each session still requires its own possession check. |
 | Does this establish zero-operator trust? | **No.** Trustee/KBS release authority, protected administration/storage, infrastructure control and reusable identities remain explicit trust boundaries. |
+| Is the served model's identity (image, flags, weights) attested? | **No.** Backend launch registers and InitData are shared across models; the measured agent policy does not pin the serving image or arguments; no weights digest is measured. |
+| Is the model output itself marked or bound to the backend guest? | **No.** A KBS-keyed SGLang text watermark is designed ([Phase 6 §3.6](./ATTESTATION-PHASE6-TRUST-BOOTSTRAP.md)) but not enabled. When enabled it identifies a holder of the watermark key; it is not a weights or model proof. |
 
 Further boundaries are normative, not optional cautions:
+
+- **Quote/PCK authentication is not, by itself, full-bundle conformance.** The
+  locally reviewed standalone verifier now verifies the Intel quote/PCK path
+  in-process and derives the six registry-selection registers from authenticated
+  claims. It does not yet replay CC event logs to RTMR0–3. Canonical-list TDX
+  deployment configuration is explicitly reported as **SKIP** rather than as an
+  unperformed PASS. Full evidence bundles still require Intel authentication,
+  CC event-log replay, the exact `initdata_toml` digest comparison, signed
+  registry/floor validation and the applicable binding check. Local Intel/PCK
+  and ambiguity-rejection tests do not relax those client obligations.
+- **InitData is a bounded deployment document.** On the full gateway SNP and
+  backend TDX bundles, the exact uncompressed TOML is provided as
+  `evidence.vm_config.initdata_toml`; hash it and compare it as specified in
+  §2.3. The compact inline envelope omits it. That document is not a
+  NEAR-style full compose, a serving-image or launch-argument pin, a weights
+  commitment, or a guarantee that the LiteLLM application's logging
+  configuration is measured. Canonical-list configuration coverage remains an
+  implementation gate in the standalone verifier, not an alternate accepted
+  digest-only representation.
+- **GPU evidence has separate freshness and availability surfaces.** The
+  documented fresh nonce mint binds the caller in the CPU quote and each of the
+  eight GPU SPDM `GET_MEASUREMENTS` frames. The public response carries only a
+  compact summary + `evidence_digest`; the complete GPU reports and certificate
+  chains are fetched separately through the authorized backend east-west-mTLS
+  evidence service. A compact public summary alone does not independently
+  authenticate every raw GPU report. An authorized partner read-back of that
+  full set remains distinct from the public protocol claim.
+- The locally reviewed exact-registry-byte/floor and publication-generation
+  safeguards are preparation, not approval for a new deployment or
+  publication. The live signed registry remains **v3**; no replacement v4 has
+  been signed or published. Separate legacy HTTP compatibility sidecars must
+  not be described as one atomically visible generation.
 
 - Launch measurement and boot appraisal do not rule out **runtime compromise**
   after measurement. The measured policy and KBS release gate are containment,
