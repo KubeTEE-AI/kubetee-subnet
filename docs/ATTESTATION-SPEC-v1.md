@@ -1,14 +1,15 @@
 # KubeTEE attestation specification — `kubetee.attestation.v1` (legacy) + `kubetee.attestation.v2` (current)
 
-> **Scope as of 2026-11-27.** The gateway serves the **`kubetee.attestation.v2`
+> **Scope as of 2026-11-29.** The gateway serves the **`kubetee.attestation.v2`
 > quote-bound key binding** (§3.4) as its current request binding; the `v1`
 > `keyset_digest ‖ zero-tail` binding documented in §3 is the **legacy** form,
 > retained here for existing clients and for historical continuity of this
-> contract. New integrators verify **v2**. Both bindings share the same evidence
-> framing (§1), measurement composition (§2), keyset (§4) and published records
-> (§5); they differ only in what `report_data` commits (§3.4 vs §3) and the
-> possession proof. "v1" in this document's title and prose refers to the legacy
-> binding version, not to this document's revision.
+> contract. New gateway integrators verify **v2**. The bindings share the
+> evidence framing (§1) and measurement composition (§2); v2 adds the §3.4
+> keyset member and dedicated-key possession proof. The backend epoch/fresh
+> construction in §3 remains the distinct backend contract. "v1" in this
+> document's title refers to the legacy gateway binding and that backend
+> construction, not to this document's revision.
 
 **Deployment described:** KubeTEE's public gateway at `https://llm.kubetee.ai`
 on the Subnet-Owner-controlled `kubetee` cluster — three **AMD SEV-SNP** Kata
@@ -73,8 +74,8 @@ party's independent hardware appraisal.
 | SNP report field | Contract |
 |---|---|
 | `measurement` | 48-byte SHA-384 launch measurement covering the declared guest composition. Compare against the independent published reference, not a value supplied only by the serving guest. |
-| `host_data` | 32-byte prefix of the SHA-384 digest of the exact **uncompressed InitData TOML**. Kata 4.4 computes that digest and truncates it to 32 bytes for `HOST_DATA`. It is not a SHA-256 digest. The document itself is served verbatim as `evidence.vm_config.initdata_toml`, so the verifier recomputes this digest from the served bytes (§3.4). |
-| `report_data` | The exact 64-byte v1 request binding defined in §3. |
+| `host_data` | 32-byte prefix of the SHA-384 digest of the exact **uncompressed InitData TOML**. Kata 4.4 computes that digest and truncates it to 32 bytes for `HOST_DATA`. It is not a SHA-256 digest. The document itself is served verbatim as `evidence.vm_config.initdata_toml`, so the verifier recomputes this digest from the served bytes (§2.3). |
+| `report_data` | The exact 64-byte **current v2** request binding defined in §3.4. The v1 construction in §3 applies only to retained legacy artifacts. |
 | `policy` | Require `debug_allowed=false`, `migrate_ma_allowed=false`, the documented guest ABI/policy, VMPL0 and report version 3–5. |
 | `tcb` | Validate the AMD VCEK chip/TCB relationship and approve the reported platform TCB independently. A TLS success is not TCB verification. |
 | `cert_chain` | Cryptographically validate ARK/ASK/VCEK by certificate roles, AMD roots and processor generation. CoCo's `cert_type` strings are serialization labels, not trust decisions. |
@@ -115,7 +116,7 @@ rejects. The deployed posture denies `ExecProcessRequest` and
 `WriteStreamRequest` (the host cannot exec into the guest or write to its
 processes) while allowing the standard container-lifecycle and read surface.
 
-### 3.4 Deployment configuration (InitData) delivery
+### 2.3 Deployment configuration (InitData) delivery
 
 The **exact, uncompressed InitData TOML document** is served verbatim inside
 `evidence.vm_config.initdata_toml` on the **full evidence bundles** — the
@@ -161,10 +162,12 @@ Rules:
 
 ---
 
-## 3. Request binding — `kubetee.attestation.v1` (legacy)
+## 3. Request binding — legacy gateway v1 and backend epoch/fresh v1
 
-> The **current** request binding is §3.4 (`kubetee.attestation.v2`). This
-> section is the legacy form.
+> The **current gateway** request binding is §3.4
+> (`kubetee.attestation.v2`). The gateway portions below are **legacy-only**.
+> The backend epoch/fresh construction remains the current demonstrated backend
+> contract; it is not promoted to the gateway's v2 per-boot-key construction.
 
 Both evidence formats use one 64-byte `report_data` convention whose **head**
 is always the statement digest and whose **tail** is form-dependent:
@@ -198,7 +201,7 @@ carries the exact string to hash — do not substitute or reserialize it.
   canonicalization, written as `sha256:<hex>`.
 - `purpose` is the literal `kubetee.attestation.v1`.
 
-**Conformance vector.** For fixture keyset:
+**Legacy v1 conformance vector (not the current gateway).** For fixture keyset:
 
 ```json
 {"not_after":"2030-01-01T00:00:00Z","subject":"kubetee.attestation.v1/test-vector","tls_public_keys":[{"domain":"llm.kubetee.ai","spki_sha256":"0000000000000000000000000000000000000000000000000000000000000000"}]}
@@ -265,11 +268,13 @@ uncacheable — and rate-limited to **1 per minute per API key** (`429` with
 opt-in header, `X-KubeTEE-Proof`, is the unlimited proof-of-inference tier
 (§3.3). Ordinary completions ride the cached epoch.
 
-**Residual limit.** A hardware report carries no timestamp, and serving keys are
-KBS-released rather than proved generated in-guest per boot (§4). The epoch
-window bounds freshness in time, not per boot. Closing that gap requires a
-keypair generated in-guest per boot and named in `report_data`; it is not
-claimed until implemented.
+**Residual limit (backend).** A hardware report carries no timestamp, and this
+section's backend per-epoch evidence signing key is not a per-boot-generated
+construction. The gateway's separate dedicated v2 evidence
+key closes only the analogous gateway-side slice (§3.4); a backend per-boot
+evidence key named in the backend quote remains open. The gateway TLS serving
+identity also remains KBS-released (§4). The epoch window bounds freshness in
+time, not per boot.
 
 ### 3.3 Proof statement — `kubetee.proof.v1` (gateway signature over response)
 
@@ -295,11 +300,14 @@ received. `request_anchor` is
 routed-pod evidence bytes (per-row cache — each LiteLLM row surfaces its own
 pod's evidence, not a gateway-global blob).
 
-The chain of trust is `gateway-sig(response+nonce+evidence) → evidence(quote) →
-backend-L2(quote+nonce)`. This is **not** a quote whose `REPORTDATA` is the
-response hash: silicon cannot sign arbitrary post-hoc data and the gateway
-assembles the response. The algorithm is reported, not assumed (`EdDSA`, `ES256`
-raw `r‖s`, or `RS256`), and verifying it is a **separate trust operation** from
+The chain is `gateway-sig(response+nonce+evidence) → evidence(quote) →
+backend-L2(quote+nonce)`. Linking the routed backend evidence to a completion
+**explicitly trusts the gateway and its east-west mTLS hop**. This is **not** a
+quote whose `REPORTDATA` covers model-output bytes, nor hardware proof that the
+backend generated those bytes: the gateway assembles the response, and its
+response-bound signature covers the served bytes only. The algorithm is
+reported, not assumed (`EdDSA`, `ES256` raw `r‖s`, or `RS256`), and verifying it
+is a **separate trust operation** from
 the hardware-report signature and the registry signature. Signature verification
 is fail-closed: no key ⇒ `X-KubeTEE-Proof-Error` and no signature. Full header
 set and a runnable check are in
@@ -309,9 +317,10 @@ set and a runnable check are in
 
 **This is the binding the gateway serves today** (`spec_version` and
 `bindings.version` are both `kubetee.attestation.v2`). It replaces the §3
-`keyset_digest ‖ tail` binding with a **per-boot, in-guest generated** evidence
-key bound into the hardware report — which also closes the §3.2 "Residual
-limit" (a keypair generated in-guest per boot and named in `report_data`).
+`keyset_digest ‖ tail` binding with a **per-boot, in-guest generated** dedicated
+evidence key bound into the hardware report. This closes only the **gateway-side
+analogue** of the §3.2 residual: the backend per-boot evidence-key slice remains
+open, as does per-boot generation of the separate TLS serving identity.
 
 **Construction.** The AMD `report_data` (64 bytes at `0x0050..0x0090`) is:
 
@@ -364,8 +373,8 @@ convention for its intended use — not a claim that it terminates the TLS
 session. Both keys are committed under the one `keyset_digest`, so the
 statement commits them together.
 
-**Key possession (EAT model M2 style).** The response carries
-`key_possession`:
+**Key possession (single v2 evidence-key proof; binder-8 class, NOT EAT model
+M2).** The response carries `key_possession`:
 
 ```json
 {"input":"quote_report_data","alg":"ecdsa-secp256r1-sha256","signature_b64":"<base64(DER ECDSA P-256/SHA-256)>"}
@@ -373,7 +382,10 @@ statement commits them together.
 
 The signature is over the report's **64-byte `report_data` verbatim**, made by
 the per-boot private half, and verified under the `pkix` bound into that same
-`report_data`. This proves the served key's holder saw the report contents.
+`report_data`. This proves the served key's holder saw the report contents; it
+does not prove possession of a host Silicon-LTK or bind the evidence to the
+current TLS connection. The current connection uses **v2 plus separate TLS
+possession** (§6 steps 6–7), not RFC 9261.
 
 **Required verification (in addition to §6's evidence checks).** Fail closed —
 any mismatch is a reject:
@@ -416,9 +428,20 @@ The gateway endpoint serves this keyset shape:
   "not_after": "RFC3339 timestamp",
   "tls_public_keys": [{"spki_sha256": "hex:64", "domain": "llm.kubetee.ai"}],
   "signing_keys": [],
-  "e2ee_keys": []
+  "e2ee_keys": [],
+  "phase6_key_attestation": [{
+    "domain": "llm.kubetee.ai",
+    "key_type": "tls-ephemeral",
+    "pkix_pubkey_b64url": "base64url(DER SPKI)",
+    "purpose": "kubetee.attestation.v2"
+  }]
 }
 ```
+
+The current keyset **includes `phase6_key_attestation`**. Its entry and the v2
+statement must match as specified in §3.4; the retained `subject` v1 label is
+not a protocol downgrade. Examples labeled legacy without this member apply
+only to historical v1 artifacts, never to the current gateway.
 
 The SPKI digest is SHA-256 of the TLS leaf certificate's DER
 SubjectPublicKeyInfo. The same serving key signs the nonce for
@@ -431,7 +454,7 @@ connection**, never a certificate supplied only inside a response.
 | Gateway east-west identity | `kubetee_bootstrap` retrieves the approved CA and gateway leaf over CDH loopback into container-local `/run/kubetee-eastwest`. Startup fails closed if unavailable. This path is not a declared pod-shared host-visible volume. | Protected by guest/policy custody and role-scoped key release, not a claim that privileged KBS administrators cannot access escrowed identity material. |
 | Kimi/MiMo backend identities | A measured CDH-fetch init container inside each backend Kata CVM retrieves its role-specific cert/key, CA and HF resource into disk-backed `emptyDir: {}` `/certs`. On the Granian frontend the measured SGLang process reads `/certs` and terminates strict mTLS directly; on the legacy frontend an in-CVM HAProxy container reads `/certs` and fronts loopback SGLang. | The volume is in-sandbox guest storage, not a mounted ordinary Kubernetes TLS Secret, and not Memory tmpfs. The backend key is released to an appraised guest, not proved generated only inside it. |
 | Backend per-epoch evidence key (`tee-pubkey`) | Ed25519 key held by the backend guest; public half committed in the epoch statement's `keyset_digest` and therefore bound into the hardware `report_data`. Distinct from the backend TLS key and from all gateway keys. | Proves caller-binding of a relayed envelope; it does not sign model-output bytes. |
-| Gateway per-boot evidence key (v2 `tls-ephemeral`) | **Generated in-guest per boot** (not KBS-released), per §3.4: its `pkix` is bound into the gateway SNP `report_data` and named in `keyset.phase6_key_attestation`. Its `key_possession` signature is over the report's `report_data`. | Distinct from the TLS serving key (its SPKI is not `tls_public_keys[0]`). Generated in-guest per boot and named in `report_data` — this is the zero-operator step the §3.2 residual limit named as missing for v1. |
+| Gateway per-boot evidence key (v2 `tls-ephemeral`) | **Generated in-guest per boot** (not KBS-released), per §3.4: its `pkix` is bound into the gateway SNP `report_data` and named in `keyset.phase6_key_attestation`. Its `key_possession` signature is over the report's `report_data`. | Distinct from the TLS serving key (its SPKI is not `tls_public_keys[0]`). Closes only the gateway dedicated-evidence-key slice of the old residual; it is binder-8 class, not EAT M2, and is not complete zero-operator trust. |
 | Measurement signing key | Offline Ed25519 private key. Only its public document is served over HTTPS; it is separate from the gateway keyset. | Compromise of that public document/HTTPS publication path is a distinct reference-distribution risk from compromise of a serving guest. |
 
 `signing_keys: []` is intentional for this deployment: the offline measurement
@@ -450,8 +473,12 @@ the session key, and a client compares them with its **own** TLS session
 cannot match a fresh nonce. The named residual: keys are KBS-released escrow,
 so the contract proves "this key is bound by a genuine measured-guest report",
 not "the private half exists only inside the guest" — a privileged
-Trustee/KBS storage administrator is inside the trust boundary (see §7), and
-in-guest-only key generation named in `report_data` is not implemented.
+Trustee/KBS storage administrator is inside the trust boundary (see §7).
+**Generation of new TLS serving identities in-guest per boot is not
+implemented**; the deployed dedicated gateway v2 evidence key does not retire
+the escrowed serving identity. Backend per-boot evidence-key generation is also
+open. These are deliberately narrower statements than the retired blanket
+"in-guest keygen is unimplemented" caveat.
 
 ---
 
@@ -468,6 +495,23 @@ The publication surface consists of these public documents at
 | [`tee-reference-values.cbor`](https://kubetee.ai/.well-known/tee-reference-values.cbor) (+ `.sig`, `.sha256`, human `.json`) | `kubetee.tee-reference-values/1` | CoRIM (IETF RATS) twin of one registry record for RVPS ingestion, with a detached Ed25519 signature over the raw CBOR. |
 | [`tee-measurements-signing-key-2026.json`](https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json) | — | Independently published Ed25519 public verification key. |
 | [`tee-measurements.schema.json`](https://kubetee.ai/.well-known/tee-measurements.schema.json) | — | Machine-readable schema for the record and its verification expectations. |
+
+**The signed JSON registry remains normative.** CoRIM is a bounded Kimi-only
+format twin, not a general matcher or an actual Veraison SEV-SNP appraisal. The
+currently deployed reference has **no PIID/AMD `CHIP_ID` pin**. Uncommitted
+website and Rust changes implement an AMD identity candidate with local
+conformance suites, using `active[]`, `revoked[]`, and `capture`, plus a
+separate `machine_custody`; an active-only initial record with `revoked: []` is
+valid in that local schema.
+There is **no signed `CHIP_ID` publication, deployment or live pin read-back**,
+and vendor custody remains a TCB caveat. TDX PIID stays blocked on verified
+collateral and an absent-identity policy. Safe multi-record CoRIM **set**
+publication and its RVPS ingest **preparation**
+(`kubetee-subnet/scripts/build-tee-reference-values-corim.py` +
+`tests/test_reference_values_ingest.py`), the website manifest/generation-pointer
+behavior, and the Rust `CHIP_ID` matching are likewise uncommitted local
+implementation + tests: prepared `RegisterReferenceValue` messages only — **no
+live RVPS registration** — and not a live publication URL.
 
 ### Registry matching policy
 
@@ -541,16 +585,16 @@ pre-revocation registry" hole: that stale doc has a valid Ed25519 signature
   **and the gateway matcher** (`litellm/.../kubetee_attestation.py`) — a shared
   known-answer vector pins the cross-language agreement.
 
-*Rollout status (2026-11-27).* Enforcement is live in both the reference
-verifier (`verify()` — chain + `--min-revision` floor, fail-closed) and the
-gateway matcher (`_load_registry` — downgrade-aware: a chain-less doc is
-tolerated as the pre-Phase-6 revision until the first chained one is accepted,
-then a chain-less doc is a rollback; `KUBETEE_REGISTRY_MIN_REVISION` pins the
-floor across gateway restarts). The **first chained publish** (`version 2` with
-`chain`) is the remaining step — runbook
-`kubetee-website/scripts/PUBLISH-REGISTRY-CHAINED.md`; until it lands, the
-published registry is `version 1, chain ABSENT` and is treated as the
-pre-Phase-6 doc.
+*Rollout status (2026-11-29): chained v3 is live.* Enforcement is live in both
+the reference verifier (`verify()` — chain + `--min-revision` floor,
+fail-closed) and the gateway matcher (`_load_registry` — downgrade-aware and
+`KUBETEE_REGISTRY_MIN_REVISION`-floored across restarts). The published registry
+is **version 3**, transition hash `d1af6b46…`, chained from the v2 genesis
+revision (v2 transition hash `095e5996…`); there is no pending first-chained-v1
+rollout. Historical chain-less documents explain matcher compatibility only;
+current verification must follow the chain and floor rules above. Cross-language
+KAT plus `tests/anti_rollback.rs` and `test_registry_chain_enforce.py` are the
+conformance checks.
 
 ### Provenance and signature
 
@@ -606,12 +650,12 @@ connection:
 4. Compare launch `MEASUREMENT`, `HOST_DATA`, TCB and guest policy with the
    signed registry record and the verifier's own policy. Validate the measured
    InitData/image composition and denied guest control operations.
-5. Recompute `SHA256(JCS(keyset))`, hash the exact statement bytes and check the
-   report's 64-byte `report_data` equals that digest followed by 32 zero bytes
-   (the **legacy** v1 gateway form — §3). For the current **v2** binding, run
-   the §3.4 checklist instead: `report_data = SHA-384(tag ‖ framed(pkix) ‖
-   framed(nonce) ‖ framed(context)) ‖ 16 zero bytes`, plus the `key_possession`
-   signature.
+5. Require the current **v2** binding and run the complete §3.4 checklist:
+   `report_data = SHA-384(tag ‖ framed(pkix) ‖ framed(nonce) ‖ framed(context))
+   ‖ 16 zero bytes`, plus the `key_possession` signature and the matching
+   `keyset.phase6_key_attestation` entry. The §3 SHA-256/statement-plus-zero-tail
+   procedure is **legacy-only**, for retained v1 artifacts; it is not an accepted
+   downgrade path for the current gateway.
 6. Require keyset validity, correct `llm.kubetee.ai` scope and match of the
    reported SPKI/certificate fingerprint to the caller's TLS session.
 7. Verify the nonce possession signature with the session certificate. This is
@@ -632,7 +676,7 @@ Accept backend evidence only after the TDX counterpart succeeds:
    composite form, §3.2). Check `MRCONFIGID` against the published InitData
    digest — and, since the InitData document is served verbatim in
    `evidence.vm_config.initdata_toml`, recompute `sha384(initdata_toml)` and
-   require it to equal `MRCONFIGID` exactly (§3.4).
+   require it to equal `MRCONFIGID` exactly (§2.3).
 4. Match the registers against the **signed registry** (any active record) —
    never against a value the serving guest supplies. **Before matching**, verify
    the registry's anti-rollback `chain` and reject any revision below your
@@ -658,11 +702,27 @@ this checklist is in [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.
 | Question | Current answer |
 |---|---|
 | Is the public TLS session inside the confidential gateway? | **Yes.** TLS passthrough reaches LiteLLM in the SNP guest; neither Traefik nor Cloudflare terminates the payload. |
-| Is client-to-gateway evidence fresh and nonce-bound? | **Yes.** The current connection receives an SNP report with the v1 statement binding and TLS possession. |
+| Is client-to-gateway evidence fresh and nonce-bound? | **Yes.** The current connection receives an SNP report with the **v2** dedicated evidence-key binding plus a **separate TLS possession** check; this is not RFC 9261 connection binding. |
 | Is backend evidence fresh? | **Yes, on two tiers.** `X-KubeTEE-Nonce` mints a fresh CPU + 8-GPU composite per caller nonce (rate-limited 1/min/key); `X-KubeTEE-Proof` returns the routed pod's cached evidence plus a gateway signature binding it to the response (unlimited). Without either header: one hardware quote per epoch (≤ 1 per 5 minutes per replica) with an optional per-request caller binding. |
 | Are measurements publicly available? | **Yes.** The signed registry (authoritative backend allowlist), the SNP record, the CoRIM twin, schema and independent Ed25519 public key are live at the links in §5. |
 | Are all gateway instances exactly the released image? | The deployment pins the exact image and measured policy; all captured replicas passed independent SNP verification. Each session still requires its own possession check. |
 | Does this establish zero-operator trust? | **No.** Trustee/KBS release authority, protected administration/storage, infrastructure control and reusable identities remain explicit trust boundaries. |
+
+Further boundaries are normative, not optional cautions:
+
+- Launch measurement and boot appraisal do not rule out **runtime compromise**
+  after measurement. The measured policy and KBS release gate are containment,
+  not proof that a live guest is uncompromised.
+- A genuine co-located guest can relay evidence. There is **no exclusive
+  physical-instance guarantee and no deployed PIID/AMD `CHIP_ID` pin**; the
+  local AMD pin implementation and its conformance suites are not signed,
+  deployed or live-verified.
+  Machine-custody metadata remains vendor-supplied and KubeTEE in that TCB.
+- The signed Kimi CoRIM is a **format twin**. It does not supply a general
+  matcher or actual Veraison SEV-SNP appraisal; the signed JSON registry is the
+  normative matching surface.
+- The public unauthenticated post-handshake evidence endpoint is visible to its
+  requester. HTTPS does not imply receiver confidentiality from that requester.
 
 This contract does not invent per-request GPU freshness beyond the deployed
 `X-KubeTEE-Nonce` composite (rate-limited, raw GPU reports fetched separately),

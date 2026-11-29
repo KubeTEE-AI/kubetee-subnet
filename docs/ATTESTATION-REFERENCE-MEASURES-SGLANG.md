@@ -205,6 +205,15 @@ Proven / in the measured surface:
 - The transport code itself is inside the attested image, built from our public
   fork at an exact commit by a public, SHA-pinned workflow.
 
+**Bounded delivered behavior (release `.8`, Phase 4b, 2026-11-27):** explicit
+`X-KubeTEE-Nonce` mints a fresh CPU quote + 8× GPU SPDM evidence bound to the
+caller nonce, rate-limited to 1/min/key. Ordinary completions use the cached
+epoch. The relayed public envelope carries the compact `gpu` summary +
+`evidence_digest`; the complete raw GPU set is available only on the backend's
+own east-west-mTLS evidence service. This is deployed CPU+8-GPU evidence, not an
+every-request mint promise or a claim that the compact summary alone
+independently verifies every raw GPU report.
+
 Not claimed:
 
 - **Byte-identical reproducible digest** from a third party's own build.
@@ -214,12 +223,8 @@ Not claimed:
   verify** is available (public source, digest-pinned bases, SHA-pinned
   workflow). We state bit-reproducibility only once a third-party rebuild
   actually matches.
-- Fresh per-request **GPU** evidence on the backend hop is **deployed** since
-  Phase 4b (2026-11-27): `X-KubeTEE-Nonce` mints a fresh CPU quote + 8× GPU
-  SPDM evidence per caller nonce (rate-limited 1/min/key); the shared epoch
-  quote remains the always-on freshness layer. The 8 raw GPU reports live on
-  the backend's own east-west-mTLS evidence service; the relayed envelope
-  carries a compact `gpu` summary + `evidence_digest` commitment.
+- Freshness is **ordinary cached epoch by default versus an explicitly requested
+  fresh nonce mint**; no stronger every-request freshness is asserted.
 - A bit-for-bit independent recomputation of `MRTD` from firmware inputs — it is
   captured from the hardware quote and cross-checked via the CCEL replay + the
   report-data binding, but no Intel TDX `tdx-measure`-equivalent recompute has
@@ -239,6 +244,20 @@ reference state.
   same `key_id` as the JSON records)
 - **Digest:** `/.well-known/tee-reference-values.cbor.sha256`
 - **Human twin + derived URIs:** `/.well-known/tee-reference-values.json`
+
+These four live artifacts are historical compatibility projections. The new
+manifest/generation-pointer reader and staged replacement behavior in
+`scripts/publish-tee-measurements.py` are **uncommitted local implementation +
+tests**, not a signed/live publication URL or a completed deployment. Safe
+**multi-record CoRIM set** publication (`kubetee-subnet/scripts/build-tee-reference-values-corim.py`,
+schema `kubetee.tee-reference-values-set/1`) and its RVPS ingest **preparation**
+(`kubetee-subnet/tests/test_reference_values_ingest.py` — detached-signature
+verification before any message exists, sidecar digests, registry-revision
+binding, active-record coverage) are likewise uncommitted local implementation
++ tests: prepared `RegisterReferenceValue` messages only — **no live RVPS
+registration has been performed or is claimed**. Live
+consumers must not infer one atomically visible generation from independent HTTP
+object reads.
 
 **Scope: the Kimi-K3.1-Pro record only.** The published CoRIM carries the
 `kimi-k3.1-pro` register set (its model class is `kubetee` /

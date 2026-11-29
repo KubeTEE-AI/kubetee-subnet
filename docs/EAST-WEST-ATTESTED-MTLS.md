@@ -45,8 +45,8 @@ inference engine.
 
 | Hop | Current implementation | Evidence contract |
 |---|---|---|
-| Client → gateway | Three SNP gateway replicas; immutable `1.110.2-kubetee.1` image and measured guest policy; Traefik passes TLS to LiteLLM. | Fresh AMD SNP report bound to the request statement plus TLS possession. The signed gateway measurement registry is public. |
-| Gateway → backend | Trustee-gated mTLS to the backend's public DNS hostname. The measured inference process (Granian frontend) or an in-CVM HAProxy (legacy frontend) presents the server identity and checks the gateway client certificate. | Backend platform appraisal occurs at boot before its identity is released. No fresh per-request GPU report is supplied to the client today. |
+| Client → gateway | Three SNP gateway replicas; immutable `1.110.2-kubetee.8` image and measured guest policy; Traefik passes TLS to LiteLLM. | Fresh AMD SNP report with the current **v2 dedicated evidence-key** binding plus **separate TLS possession**. The signed gateway measurement registry is public. |
+| Gateway → backend | Trustee-gated mTLS to the backend's public DNS hostname. The measured inference process (Granian frontend) or an in-CVM HAProxy (legacy frontend) presents the server identity and checks the gateway client certificate. | Backend platform appraisal occurs at boot before its identity is released. Release `.8` supplies cached-epoch evidence ordinarily and a fresh CPU+8-GPU composite only on explicit caller-nonce request (§6). |
 
 The SNP gateway and TDX backend measurements are independent. Neither type
 of report proves the other hop; an independent verifier must use the right
@@ -167,9 +167,10 @@ bundle; `X-KubeTEE-Nonce` adds inline evidence to a chat response.
 Gateway evidence includes:
 
 - native CoCo SNP report and certificate chain;
-- exact `kubetee.attestation.v1` statement and keyset;
+- exact current `kubetee.attestation.v2` statement and keyset, including
+  `phase6_key_attestation` and the dedicated evidence-key possession proof;
 - launch and InitData reference values in the independently signed registry;
-- nonce signature made with the TLS possession key;
+- a **separate** nonce signature made with the KBS-released TLS serving key;
 - optional boot Trustee appraisal.
 
 Backend headers report `X-KubeTEE-Backend-Attested` as one of three **evidence
@@ -189,11 +190,13 @@ one CPU TDX quote (caller nonce bound in `report_data`) plus 8× GPU SPDM
 set on the backend's own east-west-mTLS evidence service. The mint is
 rate-limited to 1 per minute per API key with a self-documenting `429` beyond.
 `X-KubeTEE-Proof` (unlimited) attaches the routed pod's cached evidence plus a
-gateway signature binding it to the response. Ordinary completions ride the
-shared cached epoch (one hardware quote per ≤5 min per replica). A measurement
-mismatch trips the circuit breaker (fail-closed, sticky: new verified routing is
-blocked client-side while KubeTEE alerts operators and never auto-kills a
-serving pod).
+gateway signature binding it to the response. Its backend linkage explicitly
+trusts this gateway and the east-west mTLS hop; the hardware does **not** sign
+model-output bytes and the signature does not independently prove the backend
+generated them. Ordinary completions ride the shared cached epoch (one hardware
+quote per ≤5 min per replica). A measurement mismatch trips the circuit breaker
+(fail-closed, sticky: new verified routing is blocked client-side while KubeTEE
+alerts operators and never auto-kills a serving pod).
 
 `signing_keys: []` is intentional in this deployment. The public
 measurement-signing key is obtained independently from the registry's
@@ -217,15 +220,21 @@ predecessor #419 was closed unmerged and superseded); that pull request is not
 a claim of an already-merged worker migration.
 
 Acceptance still requires native client verification rather than only a
-chat 200. Remaining hardening includes fresh in-guest-generated serving
-identities (the zero-operator step) and byte-reproducible builds. The
-per-backend fresh-evidence contract is deployed (Phase 4b + release `.8`).
+chat 200. The deployed gateway v2 evidence key closes only its dedicated
+gateway slice. Per-boot generation of the KBS-released **TLS serving
+identities**, backend per-boot evidence keys and byte-reproducible builds remain
+open; none of these is complete zero-operator trust. The per-backend
+fresh-evidence contract is deployed (Phase 4b + release `.8`). There is no
+exclusive physical-instance guarantee or deployed PIID/AMD `CHIP_ID` pin;
+co-located relay and vendor custody remain boundaries. Local website/Rust identity
+implementation and conformance suites are not signed, deployed or live-read-back.
 
-**Registry anti-rollback (Phase 6 §3.2) is implemented and enforced** in the
-gateway matcher and the reference verifier (chain + monotonic `version` floor);
-the first chained registry publish is pending (see
-[ATTESTATION-SPEC-v1.md §5](./ATTESTATION-SPEC-v1.md) "Registry anti-rollback").
-The general rule it embodies — *a verifier never accepts material older than the
+**Registry anti-rollback (Phase 6 §3.2) is live at chained v3.** The published
+registry is version 3 (transition hash `d1af6b46…`) chained from v2
+(`095e5996…`), and both the gateway matcher and reference verifier enforce the
+transition chain plus monotonic version floor (see
+[ATTESTATION-SPEC-v1.md §5](./ATTESTATION-SPEC-v1.md) "Registry anti-rollback");
+there is no pending first-chained-v1 publish. The general rule — *a verifier never accepts material older than the
 newest it has already trusted* — is the same one this doc recommends for the
 east-west mesh-CA rotation in §3: the measurement-registry floor delivers that
 for measurement approval today, and a chained mesh-CA history would deliver it
