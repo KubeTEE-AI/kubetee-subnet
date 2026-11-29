@@ -40,13 +40,14 @@ half.
   Backend per-boot evidence-key generation is also still open. The v2 single
   evidence-key proof is binder-8 class, not EAT M2, RFC 9261, or complete
   zero-operator trust.
-- There is **no deployed PIID/AMD `CHIP_ID` pin** yet, no exclusive physical
-  instance guarantee, and a genuine co-located relay remains possible. New
-  website/Rust identity and CoRIM-manifest behavior is local uncommitted
-  implementation + tests, not signed publication, deployment or live read-back.
-  Any future custody metadata remains vendor-supplied and in the TCB. The
-  Kimi-only CoRIM is a format twin, not Veraison SEV-SNP appraisal or a general
-  matcher; the signed JSON registry remains normative.
+- The AMD `CHIP_ID` pin is live for the three gateway SNP replicas
+  (`tee-measurements.json` v10, signed and read back), but there is **no
+  deployed TDX PIID pin** and no exclusive physical-instance guarantee. The
+  singular `capture.report_sha256` records the first authenticated report while
+  `observed_pod_identities` names all three verified pods. Custody metadata
+  remains vendor-supplied and in the TCB. The Kimi-only CoRIM is a format twin,
+  not Veraison SEV-SNP appraisal or a general matcher; the signed JSON registry
+  remains normative.
 - Reusable, KBS-released keys are not a zero-operator-trust claim; KBS
   administration and trusted storage remain in the trust boundary.
 - The proof-of-inference tier (`X-KubeTEE-Proof`) attaches the serving pod's

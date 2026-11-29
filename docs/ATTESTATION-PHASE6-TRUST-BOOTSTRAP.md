@@ -53,7 +53,7 @@ never end-to-end delivery. “Design” and “blocked” claim no implementatio
 | §3.2 transition-hash anti-rollback | KubeTEE `kubetee.registry.transition/1`, chained registry document | **Live** website publisher | Rust verifier and gateway matcher | **Live v3**, Ed25519-signed, chained from v2 | `anti_rollback.rs`; registry chain-enforcement and KAT tests | **Yes:** v3 registry and enforcement |
 | §3.3 Kimi reference values | CoRIM tags 501/506 + canonical CBOR RFC 8949; JSON registry remains normative | **Live, Kimi-only** CoRIM twin; broader coverage open | RVPS ingestion is bounded and inert to stock policy (namespaced URIs); multi-record ingest preparation is local and prepared-only (no live RVPS registration); **no general CoRIM matcher or Veraison SNP appraisal claimed** | **Live:** detached-signed Kimi CoRIM and human twin | Existing build/cross-checks; broader matcher coverage open | **Yes, bounded:** published Kimi artifacts; namespaced values are inert to stock policy |
 | §3.3 supplementary boot appraisal | Trustee v0.23.0 EAR draft-04 / AR4SI | **Live** boot-time EAR in full bundles; **not** request freshness | Client verifies AS JWS/JWKS independently | Supplement to evidence, not a registry replacement | Parse/display checks; uncommitted LiteLLM hardening is local-only | **Yes, supplementary:** optional full-bundle EAR |
-| §3.4 AMD `CHIP_ID` pin + custody | Local `kubetee.snp-instance-identities/1` proposal; vendor-custody caveat | **Local, uncommitted** authenticated-report publisher capture | **Local, uncommitted** Rust matching tests; not a deployed independent result | **No signed `CHIP_ID` publication**; active-only initial record may omit revocation history but must carry `active[]`, `revoked[]`, `capture`, separate `machine_custody` | Website and Rust conformance suites exist locally; execution is not deployment evidence | **No:** no signed deployment or live identity read-back |
+| §3.4 AMD `CHIP_ID` pin + custody | `kubetee.snp-instance-identities/1`; vendor-custody caveat | **Live signed publication v10** for the three gateway SNP replicas, captured from authenticated reports | **Live** Rust matching — all three replicas PASS | **Yes:** signed [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) v10, live SHA `ee0c5e80bdeddb74dc68758d4388552eba7d7cabfd97fe85d92fc158fec38700` | Active-only `revoked: []` is valid. `capture.report_sha256` is singular and records the first authenticated report; `observed_pod_identities` names all three verified pods. |
 | §3.4 RFC 9261 connection binding | RFC 9261 exported authenticators over **current connection state / negotiated TLS messages** | **Open design** | No current-connection verifier | n/a | Required but absent | **No** |
 | §3.4 Silicon-LTK dual possession | EAT M2 proposal; requires enrolled hardware LTK and signing ABI | **Blocked / design** | No enrolled-hardware verifier | n/a | Not available until enrollment + ABI exist | **No**; current v2 single-key proof is not this |
 | Rollout step 2 RA-TLS `TEEAttestation` envelope | **Blocked by authoritative-format preflight** at pinned sources (§5 step 2); no SNP SIG schema/tag selected | Not implemented | Not implemented | No | No authoritative cross-TEE vector | **No encoding claimed** |
@@ -257,13 +257,13 @@ strongest first:
   answer: registry revocation + the §3.2 transition chain) — in the contract's
   threat model section.
 
-**Local identity implementation (not delivered end-to-end):** the uncommitted
-website publisher authenticates the AMD report before capturing its `CHIP_ID`,
-and the uncommitted Rust verifier tests active/revocation/custody matching.
-The proposed record uses `active[]`, `revoked[]`, and `capture`, with a separate
-`machine_custody`; an initial active-only record (`revoked: []`) is valid.
-There has been **no signed `CHIP_ID` publication, deployment or live pin
-read-back**. TDX PIID remains blocked on verified collateral and a fail-closed
+**Live identity publication (2026-11-29):** the website publisher authenticates
+each AMD report before extracting its `CHIP_ID`, and the Rust verifier enforces
+active/revocation/custody matching. `tee-measurements.json` **v10** is signed and
+live at `.well-known`, with all three gateway SNP replicas in `active[]` and
+`revoked: []`. The singular `capture.report_sha256` records the first
+authenticated report in the batch; `observed_pod_identities` names all three
+verified pods. TDX PIID remains blocked on verified collateral and a fail-closed
 policy for absent identity. Custody remains vendor-supplied provenance, not an
 exclusive-physical-instance proof.
 
@@ -315,15 +315,34 @@ paths share. Each gets an explicit reject-on-missing fixture in
   fresh-mint tiers bound expensive harvesting; public post-handshake delivery
   alone is not an information-disclosure defense.
 
-## 5. Rollout shape (proposal only — no dates)
+## 5. Execution order (2026-11-29, current work queue)
+
+1. **Live signed AMD `CHIP_ID` machine-identity publication.** Capture only
+   authenticated SNP reports, publish `active[]` + `revoked[]` + `capture` with
+   separate `machine_custody`, sign the record, and prove independent live
+   read-back. *(done 2026-11-29: `tee-measurements.json` v10, three active
+   gateway identities, live read-back verified; singular capture limitation is
+   documented above.)*
+2. **RFC 9261 connection binding.** Bind the buyer-facing evidence to the
+   negotiated TLS messages and current connection state using exported
+   authenticators; add cross-connection relay and diversion tests.
+3. **TDX PIID pinning.** Define the TDX identity schema and derive PIID only from
+   verified PCK collateral; implement an explicit absent-identity policy.
+4. **Silicon-LTK dual possession.** After hardware LTK enrollment and a
+   guest-accessible signing ABI exist, prove possession of both the per-boot
+   evidence key and the enrolled hardware identity key.
+
+Items 1 and 2 can proceed independently. Item 3 waits for verified Intel
+collateral. Item 4 waits for hardware enrollment and the signing ABI.
+
+## 6. Rollout shape (proposal only — no dates)
 
 **Progress (2026-11-29):** step 1, the **dedicated gateway evidence-key** slice
-of step 3, and the transition-chain slice of step 5 (**live v3**) are done. The
-Kimi-only signed CoRIM already exists, but it is not broader delivery. New
-publisher/Rust/LiteLLM work is local implementation with conformance suites
-only, with no signed identity publication, deployment or live read-back. Step 2
-is **blocked**, step 4 is **open**, and step 6 is the contract revision being
-made now. **Overall Phase 6 is not complete.**
+of step 3, the transition-chain slice of step 5 (**live v3**), and the AMD
+`CHIP_ID` machine-identity publication are done. The Kimi-only signed CoRIM
+exists, but it is not broader delivery. Step 2 is **blocked**, step 4 is
+**open**, and step 6 is the contract revision being made now. **Overall Phase 6
+is not complete.**
 
 1. Land the §3.5 fail-closed fixtures in `kubetee-attestation-verifier` and the
    gateway matcher first (no protocol change — hardens the current verifier
@@ -352,14 +371,15 @@ made now. **Overall Phase 6 is not complete.**
    the buyer-facing tier, and Silicon-LTK dual proof-of-possession (EAT model
    M2) after enrolled hardware and its signing ABI exist (§3.4). *(open)*
 5. Transition chaining is **done at live registry v3**. Kimi-only signed CoRIM
-   exists. The new website publisher and Rust AMD identity matcher are **local,
-   uncommitted implementation with conformance suites**: `active[]` + `revoked[]`
-   + `capture`, separate `machine_custody`, and a valid active-only initial
-   publication. No signed `CHIP_ID` publication, deployment or live read-back has occurred. TDX PIID
-   stays blocked on verified collateral and an absent-identity policy. The safe
-   multi-record CoRIM set publication and RVPS ingest preparation are also
-   local (prepared messages only — no live RVPS registration), not a live URL
-   or general matcher. Vendor custody remains in the TCB.
+   exists. The signed AMD `CHIP_ID` publication is **live** as
+   `tee-measurements.json` v10 (`active[]` + `revoked: []` + `capture`, separate
+   `machine_custody`), with all three gateway replicas verified by the Rust
+   matcher and independent live read-back. The singular `capture.report_sha256`
+   records the first authenticated report; `observed_pod_identities` names all
+   three. TDX PIID stays blocked on verified collateral and an absent-identity
+   policy. The safe multi-record CoRIM set publication and RVPS ingest
+   preparation are local (prepared messages only — no live RVPS registration),
+   not a live URL or general matcher. Vendor custody remains in the TCB.
 6. Revise
    [ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md) /
    [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md) to record the
@@ -367,7 +387,7 @@ made now. **Overall Phase 6 is not complete.**
    *(documentation revision in this change; it does not mark Phase 6 complete
    or substitute for signed publication, deployment and read-back.)*
 
-## 6. Sources (surveyed 2026-11-27 — verify before citing in the contract)
+## 7. Sources (surveyed 2026-11-27 — verify before citing in the contract)
 
 - **EarlyAttestationBleed (the delivery-decision driver):** Sardar & Bu,
   [paper](https://www.researchgate.net/publication/414529199_EarlyAttestationBleed_Three_Critical-severity_Vulnerabilities_of_CVSS_90_in_Confidential_Computing);
