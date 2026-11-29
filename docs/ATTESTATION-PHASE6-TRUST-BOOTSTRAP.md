@@ -54,7 +54,7 @@ never end-to-end delivery. “Design” and “blocked” claim no implementatio
 | §3.3 Kimi reference values | CoRIM tags 501/506 + canonical CBOR RFC 8949; JSON registry remains normative | **Live, Kimi-only** CoRIM twin; broader coverage open | RVPS ingestion is bounded and inert to stock policy (namespaced URIs); multi-record ingest preparation is local and prepared-only (no live RVPS registration); **no general CoRIM matcher or Veraison SNP appraisal claimed** | **Live:** detached-signed Kimi CoRIM and human twin | Existing build/cross-checks; broader matcher coverage open | **Yes, bounded:** published Kimi artifacts; namespaced values are inert to stock policy |
 | §3.3 supplementary boot appraisal | Trustee v0.23.0 EAR draft-04 / AR4SI | **Live** boot-time EAR in full bundles; **not** request freshness | Client verifies AS JWS/JWKS independently | Supplement to evidence, not a registry replacement | Parse/display checks; uncommitted LiteLLM hardening is local-only | **Yes, supplementary:** optional full-bundle EAR |
 | §3.4 AMD `CHIP_ID` pin + custody | `kubetee.snp-instance-identities/1`; vendor-custody caveat | **Live signed publication v10** for the three gateway SNP replicas, captured from authenticated reports | **Live** Rust matching — all three replicas PASS | **Yes:** signed [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) v10, live SHA `ee0c5e80bdeddb74dc68758d4388552eba7d7cabfd97fe85d92fc158fec38700` | Active-only `revoked: []` is valid. `capture.report_sha256` is singular and records the first authenticated report; `observed_pod_identities` names all three verified pods. |
-| §3.4 RFC 9261 connection binding | RFC 9261 exported authenticators over **current connection state / negotiated TLS messages** | **Client core and gateway response contract implemented and tested; live exporter minting blocked at Granian/rustls** | `kubetee-ea` + verifier loopback/relay/replay tests pass; gateway emits `X-KubeTEE-Exported-Authenticator` / `X-KubeTEE-EA-Context` only for a complete minted binding | n/a | rustls exposes only RFC 5705/8446 exporters (`rustls#876`); Granian/rustls plumbing still needs an exporter seam | **Partial:** no live connection-bound evidence yet |
+| §3.4 RFC 9261 connection binding | RFC 9261 exported authenticators over **current connection state / negotiated TLS messages** | **Client core and gateway response contract implemented and tested; exporter seam analyzed and specified, not yet built** | `kubetee-ea` + verifier loopback/relay/replay tests pass; gateway emits `X-KubeTEE-Exported-Authenticator` / `X-KubeTEE-EA-Context` only for a complete minted binding | n/a | Granian 2.8.5 (rustls 0.23.46) exposes no exporter to ASGI; recommended seam is a Granian accept-path patch; per-connection plumbing + Python-visible minting still to build | **Partial:** no live connection-bound evidence yet |
 | §3.4 Silicon-LTK dual possession | EAT M2 proposal; requires enrolled hardware LTK and signing ABI | **Blocked / design** | No enrolled-hardware verifier | n/a | Not available until enrollment + ABI exist | **No**; current v2 single-key proof is not this |
 | Rollout step 2 RA-TLS `TEEAttestation` envelope | **Blocked by authoritative-format preflight** at pinned sources (§5 step 2); no SNP SIG schema/tag selected | Not implemented | Not implemented | No | No authoritative cross-TEE vector | **No encoding claimed** |
 
@@ -280,10 +280,47 @@ gateway response contract are now implemented and tested: the shared Rust
 spontaneous server authenticator against the current v2 `report_data_statement`,
 with cross-connection relay and context-replay regressions. The gateway emits
 `X-KubeTEE-Exported-Authenticator` and `X-KubeTEE-EA-Context` only when a
-complete minted binding is supplied. The live gateway header still requires a
-Granian exporter patch or an in-guest Rust TLS frontend; either changes the
-measured guest composition and must re-capture `tee-measurements.json` before
-deployment.
+complete minted binding is supplied.
+
+**Exporter seam (analyzed 2026-11-29, not yet built).** Two facts narrow the
+problem. Granian is pinned at **2.8.5** (`uv.lock`), whose TLS stack is rustls
+**0.23.46** — the same rustls version `kubetee-ea` builds against, so exporter
+outputs are byte-compatible across the two stacks. And the raw TLS handshake
+transcript hash is not needed: RFC 9261's "Handshake Context" is the exporter
+output, and `kubetee-ea` hashes `Handshake Context ‖ request ‖ Certificate`
+itself. What is missing is only the per-connection exporter call.
+
+Granian 2.8.5's ASGI scope exposes no TLS state, exporter, or transport handle
+(only `http.response.pathsend` and `websocket.http.response` extensions), so a
+pure ASGI seam does not exist and the choice is between three code changes.
+**Recommended: patch Granian** — derive the two exporter values once per
+connection in the TLS accept path and thread them into the request extensions,
+then the scope. One TLS stack, one hop, HTTP/2 and websockets untouched. Cost: a
+maintained Granian fork compiled in the image pipeline and rebased on every
+Granian bump. Alternatives: an in-guest tokio-rustls frontend (no vendor fork,
+but a second process owns the public port and must replicate SNI/ALPN/h2/
+websocket pass-through) and a Python terminator (rejected — CPython 3.13 has no
+`export_keying_material`, so it needs a ctypes/OpenSSL binding and a second RFC
+9261 codec implementation).
+
+Two gaps are common to every option and are the real remaining work:
+
+1. **No producer exists** for `kubetee_connection_binding` — only the consumer
+   at `kubetee_attestation.py`. The scope/headers -> `litellm_call_info` ->
+   hook plumbing must be built (`litellm/proxy/utils.py`
+   `_build_litellm_call_info`).
+2. **Minting is Rust-only.** `kubetee_ea.py` validates and emits headers; the
+   message codecs and `mint_server_authenticator` live in `kubetee-ea`. Either
+   expose them via a pyo3 wheel or re-implement them in Python pinned to the
+   `kubetee-ea/tests/rfc9261_core.rs` vectors.
+
+Per-connection state is mandatory: HTTP/2 and keep-alive multiplex many requests
+over one TLS connection, so the exporter pair, a `certificate_request_context`
+uniqueness counter (RFC 9261 §5.2), and mint-once semantics must be threaded per
+connection. Every option changes the measured guest composition, so
+`tee-measurements.json` and the measured policy/InitData pins must be re-captured
+before deployment. Building the fork is a base-image trust decision and stays
+human-approved.
 
 ### 3.5 Verifier fail-closed invariants (regression-tested, CVE-shaped)
 
@@ -345,8 +382,9 @@ paths share. Each gets an explicit reject-on-missing fixture in
    negotiated TLS messages and current connection state using exported
    authenticators; add cross-connection relay and diversion tests. *(client
    core, verifier checks, and the fail-closed gateway response contract are
-   implemented and tested; live minting still needs the Granian/rustls exporter
-   seam and a measured-guest recapture.)*
+   implemented and tested; the exporter seam is analyzed and specified —
+   recommended a Granian accept-path patch — with per-connection plumbing and
+   Python-visible minting still to build, then a measured-guest recapture.)*
 3. **TDX PIID pinning.** Define the TDX identity schema and derive PIID only from
    verified PCK collateral; implement an explicit absent-identity policy.
 4. **Silicon-LTK dual possession.** After hardware LTK enrollment and a
