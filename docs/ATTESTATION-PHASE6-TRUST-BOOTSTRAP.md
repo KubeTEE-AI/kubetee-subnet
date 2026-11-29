@@ -54,7 +54,7 @@ never end-to-end delivery. “Design” and “blocked” claim no implementatio
 | §3.3 Kimi reference values | CoRIM tags 501/506 + canonical CBOR RFC 8949; JSON registry remains normative | **Live, Kimi-only** CoRIM twin; broader coverage open | RVPS ingestion is bounded and inert to stock policy (namespaced URIs); multi-record ingest preparation is local and prepared-only (no live RVPS registration); **no general CoRIM matcher or Veraison SNP appraisal claimed** | **Live:** detached-signed Kimi CoRIM and human twin | Existing build/cross-checks; broader matcher coverage open | **Yes, bounded:** published Kimi artifacts; namespaced values are inert to stock policy |
 | §3.3 supplementary boot appraisal | Trustee v0.23.0 EAR draft-04 / AR4SI | **Live** boot-time EAR in full bundles; **not** request freshness | Client verifies AS JWS/JWKS independently | Supplement to evidence, not a registry replacement | Parse/display checks; uncommitted LiteLLM hardening is local-only | **Yes, supplementary:** optional full-bundle EAR |
 | §3.4 AMD `CHIP_ID` pin + custody | `kubetee.snp-instance-identities/1`; vendor-custody caveat | **Live signed publication v10** for the three gateway SNP replicas, captured from authenticated reports | **Live** Rust matching — all three replicas PASS | **Yes:** signed [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) v10, live SHA `ee0c5e80bdeddb74dc68758d4388552eba7d7cabfd97fe85d92fc158fec38700` | Active-only `revoked: []` is valid. `capture.report_sha256` is singular and records the first authenticated report; `observed_pod_identities` names all three verified pods. |
-| §3.4 RFC 9261 connection binding | RFC 9261 exported authenticators over **current connection state / negotiated TLS messages** | **Open design** | No current-connection verifier | n/a | Required but absent | **No** |
+| §3.4 RFC 9261 connection binding | RFC 9261 exported authenticators over **current connection state / negotiated TLS messages** | **Discovery complete; implementation blocked at the TLS API and server plumbing** | No current-connection verifier; smallest slice is the Rust `kubetee-ea` crate + loopback harness | n/a | Required but absent; rustls only exposes RFC 5705/8446 exporters (`rustls#876`) | **No** |
 | §3.4 Silicon-LTK dual possession | EAT M2 proposal; requires enrolled hardware LTK and signing ABI | **Blocked / design** | No enrolled-hardware verifier | n/a | Not available until enrollment + ABI exist | **No**; current v2 single-key proof is not this |
 | Rollout step 2 RA-TLS `TEEAttestation` envelope | **Blocked by authoritative-format preflight** at pinned sources (§5 step 2); no SNP SIG schema/tag selected | Not implemented | Not implemented | No | No authoritative cross-TEE vector | **No encoding claimed** |
 
@@ -267,6 +267,21 @@ verified pods. TDX PIID remains blocked on verified collateral and a fail-closed
 policy for absent identity. Custody remains vendor-supplied provenance, not an
 exclusive-physical-instance proof.
 
+**RFC 9261 discovery (2026-11-29).** The buyer-facing TLS terminates inside the
+SNP Kata guest at Granian/rustls on `:4000`; Traefik is TLS passthrough and
+Cloudflare is DNS-only. The verifier clients are also rustls
+(`gm-miner`/`kubetee-attestation-verifier`). None of these stacks exposes RFC
+9261 exported authenticators — rustls only exposes RFC 5705/8446
+`export_keying_material` (`rustls#876`), and the only known open-source EA
+implementation is the WIP `tls-attestation/attestation-exported-authenticators`
+Rust-on-rustls project. Therefore the smallest safe slice is **client-side
+first**: a shared Rust `kubetee-ea` crate plus a tokio-rustls loopback harness
+that mints and verifies a spontaneous server authenticator against the current
+v2 `report_data_statement`, with cross-connection relay and context-replay
+regressions. The live gateway header requires a Granian exporter patch or an
+in-guest Rust TLS frontend; either changes the measured guest composition and
+must re-capture `tee-measurements.json` before deployment.
+
 ### 3.5 Verifier fail-closed invariants (regression-tested, CVE-shaped)
 
 **Delivery note (2026-11-28): complete.** All three fixtures below are
@@ -325,7 +340,9 @@ paths share. Each gets an explicit reject-on-missing fixture in
    documented above.)*
 2. **RFC 9261 connection binding.** Bind the buyer-facing evidence to the
    negotiated TLS messages and current connection state using exported
-   authenticators; add cross-connection relay and diversion tests.
+   authenticators; add cross-connection relay and diversion tests. *(discovery
+   complete 2026-11-29; implementation blocked on TLS exported-authenticator
+   support and server-side exporter plumbing — see the RFC 9261 note below.)*
 3. **TDX PIID pinning.** Define the TDX identity schema and derive PIID only from
    verified PCK collateral; implement an explicit absent-identity policy.
 4. **Silicon-LTK dual possession.** After hardware LTK enrollment and a
