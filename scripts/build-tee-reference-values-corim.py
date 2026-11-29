@@ -114,7 +114,7 @@ REGISTRY_ARTIFACT_NAME = "tee-measurements-registry.json"
 REGISTRY_TRANSITION_TAG = b"kubetee.registry.transition/1"
 # Public raw Ed25519 x of the measurements signing key
 # `kubetee-measurements-2026-11-25` (public trust anchor, not a credential).
-REGISTRY_SIGNING_KEY_B64URL="FekS2fBdTq91Xe6IIUoGWot_ig7uybpX9vhO5WN_1Wc"
+REGISTRY_SIGNING_KEY_B64URL = "FekS2fBdTq91Xe6IIUoGWot_ig7uybpX9vhO5WN_1Wc"
 INGEST_REGISTER_ORDER = (
     ("mr_td", "mrtd"),
     ("rtmr_0", "rtmr0"),
@@ -258,7 +258,9 @@ def sign_detached(cbor_bytes: bytes, key: Path) -> bytes:
 
 def _jcs(obj) -> bytes:
     """RFC 8785 (JCS) bytes -- the serialization registry signatures cover."""
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    return json.dumps(
+        obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode()
 
 
 def _framed(part: bytes) -> bytes:
@@ -267,12 +269,16 @@ def _framed(part: bytes) -> bytes:
 
 def _b64d(value: str) -> bytes:
     normalized = value.replace("-", "+").replace("_", "/")
-    return base64.b64decode(normalized + "=" * (-len(normalized) % 4), validate=True)
+    return base64.b64decode(
+        normalized + "=" * (-len(normalized) % 4), validate=True
+    )
 
 
 def _hex32(value: object) -> bool:
-    return isinstance(value, str) and len(value) == 64 and all(
-        character in "0123456789abcdef" for character in value
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value)
     )
 
 
@@ -287,11 +293,18 @@ def verify_detached_signature(
     itself or an unsigned/tampered manifest could be registered.
     """
     if not isinstance(signature, bytes) or len(signature) != 64:
-        raise SystemExit("CoRIM detached Ed25519 signature must be exactly 64 bytes")
+        raise SystemExit(
+            "CoRIM detached Ed25519 signature must be exactly 64 bytes"
+        )
     if not isinstance(public_key, bytes) or len(public_key) != 32:
-        raise SystemExit("CoRIM verification key must be a raw 32-byte Ed25519 public key")
+        raise SystemExit(
+            "CoRIM verification key must be a raw 32-byte Ed25519 public key"
+        )
     try:
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+            Ed25519PublicKey,
+        )
+
         Ed25519PublicKey.from_public_bytes(public_key).verify(signature, corim)
     except SystemExit:
         raise
@@ -301,7 +314,9 @@ def verify_detached_signature(
         ) from exc
 
 
-def build_rvps_ingest_message(corim: bytes, record_id: str | None = None) -> dict:
+def build_rvps_ingest_message(
+    corim: bytes, record_id: str | None = None
+) -> dict:
     """One RVPS `RegisterReferenceValue` message (Trustee v0.23.0 rvps Message).
 
     Callers MUST have run `verify_detached_signature` on these exact bytes
@@ -328,7 +343,11 @@ def _set_record_names(record_id: str) -> dict:
 
 
 def _set_record_generation(
-    publication: dict, registry_bytes: bytes, record_id: str, corim: bytes, signature: bytes
+    publication: dict,
+    registry_bytes: bytes,
+    record_id: str,
+    corim: bytes,
+    signature: bytes,
 ) -> str:
     digest = hashlib.sha256()
     digest.update(SET_GENERATION_TAG)
@@ -358,16 +377,30 @@ def _set_generation(publication: dict, registry_bytes: bytes, items) -> str:
 
 def _publication_fields(publication: object) -> dict:
     if not isinstance(publication, dict) or set(publication) != {
-        "registry_version", "registry_transition_hash"
+        "registry_version",
+        "registry_transition_hash",
     }:
-        raise SystemExit("registry publication binding requires both version and transition_hash")
+        raise SystemExit(
+            "registry publication binding requires both version and transition_hash"
+        )
     version = publication["registry_version"]
     transition = publication["registry_transition_hash"]
-    if isinstance(version, bool) or not isinstance(version, int) or version < 1:
-        raise SystemExit("registry publication version must be a positive integer")
+    if (
+        isinstance(version, bool)
+        or not isinstance(version, int)
+        or version < 1
+    ):
+        raise SystemExit(
+            "registry publication version must be a positive integer"
+        )
     if not _hex32(transition):
-        raise SystemExit("registry transition_hash must be 64 lowercase hex characters")
-    return {"registry_version": version, "registry_transition_hash": transition}
+        raise SystemExit(
+            "registry transition_hash must be 64 lowercase hex characters"
+        )
+    return {
+        "registry_version": version,
+        "registry_transition_hash": transition,
+    }
 
 
 def verify_registry_document(
@@ -382,25 +415,43 @@ def verify_registry_document(
     if not isinstance(registry, dict):
         raise SystemExit("signed registry is required for CoRIM ingestion")
     version = registry.get("version")
-    if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+    if (
+        isinstance(version, bool)
+        or not isinstance(version, int)
+        or version < 1
+    ):
         raise SystemExit("registry version is required")
     chain = registry.get("chain")
     if not isinstance(chain, dict):
         raise SystemExit("registry chain is required")
-    publication = _publication_fields({
-        "registry_version": version,
-        "registry_transition_hash": chain.get("transition_hash"),
-    })
+    publication = _publication_fields(
+        {
+            "registry_version": version,
+            "registry_transition_hash": chain.get("transition_hash"),
+        }
+    )
     signature = registry.get("signature")
-    if not isinstance(signature, dict) or signature.get("alg", "").lower() != "ed25519":
+    if (
+        not isinstance(signature, dict)
+        or signature.get("alg", "").lower() != "ed25519"
+    ):
         raise SystemExit("registry Ed25519 signature is required")
     if verification_key is None:
         verification_key = _b64d(REGISTRY_SIGNING_KEY_B64URL)
     try:
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+            Ed25519PublicKey,
+        )
+
         Ed25519PublicKey.from_public_bytes(verification_key).verify(
             _b64d(signature.get("sig") or ""),
-            _jcs({key: value for key, value in registry.items() if key != "signature"}),
+            _jcs(
+                {
+                    key: value
+                    for key, value in registry.items()
+                    if key != "signature"
+                }
+            ),
         )
     except SystemExit:
         raise
@@ -411,10 +462,18 @@ def verify_registry_document(
     content_hash = chain.get("content_hash")
     previous_transition = chain.get("previous_transition_hash")
     if not _hex32(content_hash) or not _hex32(previous_transition):
-        raise SystemExit("registry chain content/previous hashes are malformed")
-    computed_content = hashlib.sha256(_jcs({
-        key: value for key, value in registry.items() if key not in {"signature", "chain"}
-    })).hexdigest()
+        raise SystemExit(
+            "registry chain content/previous hashes are malformed"
+        )
+    computed_content = hashlib.sha256(
+        _jcs(
+            {
+                key: value
+                for key, value in registry.items()
+                if key not in {"signature", "chain"}
+            }
+        )
+    ).hexdigest()
     if content_hash != computed_content:
         raise SystemExit("registry chain content_hash mismatch")
     preimage = (
@@ -422,7 +481,10 @@ def verify_registry_document(
         + _framed(str(content_hash).encode())
         + _framed(str(previous_transition).encode())
     )
-    if publication["registry_transition_hash"] != hashlib.sha256(preimage).hexdigest():
+    if (
+        publication["registry_transition_hash"]
+        != hashlib.sha256(preimage).hexdigest()
+    ):
         raise SystemExit("registry chain transition_hash mismatch")
     previous_version = chain.get("previous_version")
     if previous_version is not None and previous_version != version - 1:
@@ -471,10 +533,14 @@ def prepare_rvps_ingest(
     publication = _publication_fields(manifest.get("publication"))
     records = manifest.get("records")
     record_ids = manifest.get("record_ids")
-    if (not isinstance(records, dict)
-            or not isinstance(record_ids, list)
-            or sorted(records) != record_ids):
-        raise SystemExit("CoRIM set record_ids do not match the record entries")
+    if (
+        not isinstance(records, dict)
+        or not isinstance(record_ids, list)
+        or sorted(records) != record_ids
+    ):
+        raise SystemExit(
+            "CoRIM set record_ids do not match the record entries"
+        )
 
     resolved = {}
     for rid, entry in records.items():
@@ -482,33 +548,54 @@ def prepare_rvps_ingest(
             raise SystemExit(f"CoRIM set entry {rid} is malformed")
         names = _set_record_names(rid)
         pointers = entry.get("artifacts")
-        if not isinstance(pointers, dict) or set(pointers) != {"cbor", "signature", "sha256", "human"}:
-            raise SystemExit(f"CoRIM set entry {rid} artifact set is incomplete")
+        if not isinstance(pointers, dict) or set(pointers) != {
+            "cbor",
+            "signature",
+            "sha256",
+            "human",
+        }:
+            raise SystemExit(
+                f"CoRIM set entry {rid} artifact set is incomplete"
+            )
         data = {}
         for logical, pointer in pointers.items():
-            if (not isinstance(pointer, dict)
-                    or set(pointer) != {"name", "sha256", "bytes"}
-                    or pointer.get("name") != names[logical]
-                    or not _hex32(pointer.get("sha256"))
-                    or isinstance(pointer.get("bytes"), bool)
-                    or not isinstance(pointer.get("bytes"), int)):
-                raise SystemExit(f"CoRIM set entry {rid} {logical} pointer is malformed")
+            if (
+                not isinstance(pointer, dict)
+                or set(pointer) != {"name", "sha256", "bytes"}
+                or pointer.get("name") != names[logical]
+                or not _hex32(pointer.get("sha256"))
+                or isinstance(pointer.get("bytes"), bool)
+                or not isinstance(pointer.get("bytes"), int)
+            ):
+                raise SystemExit(
+                    f"CoRIM set entry {rid} {logical} pointer is malformed"
+                )
             try:
                 payload = (out_dir / names[logical]).read_bytes()
             except OSError as exc:
-                raise SystemExit(f"CoRIM set artifact {names[logical]} is missing") from exc
-            if (len(payload) != pointer["bytes"]
-                    or hashlib.sha256(payload).hexdigest() != pointer["sha256"]):
-                raise SystemExit(f"CoRIM set entry {rid} {logical} digest/length mismatch")
+                raise SystemExit(
+                    f"CoRIM set artifact {names[logical]} is missing"
+                ) from exc
+            if (
+                len(payload) != pointer["bytes"]
+                or hashlib.sha256(payload).hexdigest() != pointer["sha256"]
+            ):
+                raise SystemExit(
+                    f"CoRIM set entry {rid} {logical} digest/length mismatch"
+                )
             data[logical] = payload
         # THE ingestion gate: the detached signature must verify before any of
         # these bytes may become an RVPS message.
-        verify_detached_signature(data["cbor"], data["signature"], verification_key)
+        verify_detached_signature(
+            data["cbor"], data["signature"], verification_key
+        )
         expected_sha = (
             hashlib.sha256(data["cbor"]).hexdigest() + f"  {names['cbor']}\n"
         ).encode()
         if data["sha256"] != expected_sha:
-            raise SystemExit(f"CoRIM set entry {rid} stale sidecar digest mismatch")
+            raise SystemExit(
+                f"CoRIM set entry {rid} stale sidecar digest mismatch"
+            )
         human = json.loads(data["human"])
         resolved[rid] = {
             "corim": data["cbor"],
@@ -520,22 +607,29 @@ def prepare_rvps_ingest(
         }
 
     registry_pointer = manifest.get("registry")
-    if (not isinstance(registry_pointer, dict)
-            or set(registry_pointer) != {"name", "sha256", "bytes"}
-            or registry_pointer.get("name") != REGISTRY_ARTIFACT_NAME
-            or not _hex32(registry_pointer.get("sha256"))
-            or isinstance(registry_pointer.get("bytes"), bool)
-            or not isinstance(registry_pointer.get("bytes"), int)):
+    if (
+        not isinstance(registry_pointer, dict)
+        or set(registry_pointer) != {"name", "sha256", "bytes"}
+        or registry_pointer.get("name") != REGISTRY_ARTIFACT_NAME
+        or not _hex32(registry_pointer.get("sha256"))
+        or isinstance(registry_pointer.get("bytes"), bool)
+        or not isinstance(registry_pointer.get("bytes"), int)
+    ):
         raise SystemExit("CoRIM set registry pointer is malformed")
     registry_bytes = (out_dir / REGISTRY_ARTIFACT_NAME).read_bytes()
-    if (len(registry_bytes) != registry_pointer["bytes"]
-            or hashlib.sha256(registry_bytes).hexdigest() != registry_pointer["sha256"]):
+    if (
+        len(registry_bytes) != registry_pointer["bytes"]
+        or hashlib.sha256(registry_bytes).hexdigest()
+        != registry_pointer["sha256"]
+    ):
         raise SystemExit("CoRIM set registry artifact digest/length mismatch")
     if registry is None:
         try:
             registry = json.loads(registry_bytes)
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise SystemExit("CoRIM set registry artifact is not valid JSON") from exc
+            raise SystemExit(
+                "CoRIM set registry artifact is not valid JSON"
+            ) from exc
     if not isinstance(registry, dict):
         raise SystemExit("CoRIM set registry artifact is not valid JSON")
     registry_publication = verify_registry_document(
@@ -551,21 +645,31 @@ def prepare_rvps_ingest(
         human = resolved[rid]["human"]
         corim_meta = human.get("corim") or {}
         signature_meta = corim_meta.get("signature") or {}
-        if (human.get("publication") != publication
-                or corim_meta.get("sha256") != hashlib.sha256(resolved[rid]["corim"]).hexdigest()
-                or corim_meta.get("bytes") != len(resolved[rid]["corim"])
-                or signature_meta.get("alg") != "ed25519"
-                or signature_meta.get("sig") != base64.b64encode(resolved[rid]["signature"]).decode()):
-            raise SystemExit(f"CoRIM set entry {rid} human twin describes a different generation")
+        if (
+            human.get("publication") != publication
+            or corim_meta.get("sha256")
+            != hashlib.sha256(resolved[rid]["corim"]).hexdigest()
+            or corim_meta.get("bytes") != len(resolved[rid]["corim"])
+            or signature_meta.get("alg") != "ed25519"
+            or signature_meta.get("sig")
+            != base64.b64encode(resolved[rid]["signature"]).decode()
+        ):
+            raise SystemExit(
+                f"CoRIM set entry {rid} human twin describes a different generation"
+            )
 
     environment_seen = {}
     for rid in record_ids:
         target = resolved[rid]["target_environment"]
         if not isinstance(target, dict) or set(target) != {"class"}:
-            raise SystemExit(f"CoRIM set entry {rid} target environment is malformed")
+            raise SystemExit(
+                f"CoRIM set entry {rid} target environment is malformed"
+            )
         scoped = (target.get("class") or {}).get("model")
         if not isinstance(scoped, str) or not scoped:
-            raise SystemExit(f"CoRIM set entry {rid} target environment is malformed")
+            raise SystemExit(
+                f"CoRIM set entry {rid} target environment is malformed"
+            )
         if scoped in environment_seen:
             raise SystemExit(
                 f"duplicate target environment {scoped!r} for records "
@@ -595,25 +699,38 @@ def prepare_rvps_ingest(
             None,
         )
         if record is None:
-            raise SystemExit(f"coverage: no registry record for CoRIM set entry {rid}")
+            raise SystemExit(
+                f"coverage: no registry record for CoRIM set entry {rid}"
+            )
         target = resolved[rid]["target_environment"]["class"]
         expected_scoped = f"{record.get('model')}#{rid}"
         expected_uris = [
             f"{target.get('vendor')}/{expected_scoped}/{mkey}/digests"
             for mkey, _ in INGEST_REGISTER_ORDER
         ]
-        if target.get("model") != expected_scoped or resolved[rid]["uris"] != expected_uris:
-            raise SystemExit(f"CoRIM set entry {rid} target environment mismatch")
+        if (
+            target.get("model") != expected_scoped
+            or resolved[rid]["uris"] != expected_uris
+        ):
+            raise SystemExit(
+                f"CoRIM set entry {rid} target environment mismatch"
+            )
         expected_generation = _set_record_generation(
-            publication, registry_bytes, rid,
-            resolved[rid]["corim"], resolved[rid]["signature"],
+            publication,
+            registry_bytes,
+            rid,
+            resolved[rid]["corim"],
+            resolved[rid]["signature"],
         )
         if resolved[rid]["generation"] != expected_generation:
             raise SystemExit(f"CoRIM set entry {rid} generation mismatch")
     expected_set_generation = _set_generation(
         publication,
         registry_bytes,
-        [(rid, resolved[rid]["corim"], resolved[rid]["signature"]) for rid in record_ids],
+        [
+            (rid, resolved[rid]["corim"], resolved[rid]["signature"])
+            for rid in record_ids
+        ],
     )
     if manifest.get("generation") != expected_set_generation:
         raise SystemExit("CoRIM set generation mismatch")
@@ -639,10 +756,15 @@ def prepare_rvps_ingest(
         if _is_set_artifact_name(path.name) and path.name not in expected_names
     )
     if strays:
-        raise SystemExit(f"stale sidecar artifact(s) not in the set manifest: {strays}")
+        raise SystemExit(
+            f"stale sidecar artifact(s) not in the set manifest: {strays}"
+        )
 
     messages = [
-        dict(build_rvps_ingest_message(resolved[rid]["corim"], rid), uris=resolved[rid]["uris"])
+        dict(
+            build_rvps_ingest_message(resolved[rid]["corim"], rid),
+            uris=resolved[rid]["uris"],
+        )
         for rid in record_ids
     ]
     return {
@@ -666,7 +788,7 @@ def main() -> None:
         "--prepare-ingest",
         type=Path,
         help="verify a published CoRIM set and EMIT RVPS ingest messages "
-             "(fail closed; never contacts a live RVPS)",
+        "(fail closed; never contacts a live RVPS)",
     )
     ap.add_argument(
         "--verification-key",
@@ -686,19 +808,27 @@ def main() -> None:
         prepared = prepare_rvps_ingest(
             a.prepare_ingest, verification_key=verification_key
         )
-        payload = json.dumps(
-            {"messages": prepared["messages"], "note": prepared["note"]}, indent=2
-        ) + "\n"
+        payload = (
+            json.dumps(
+                {"messages": prepared["messages"], "note": prepared["note"]},
+                indent=2,
+            )
+            + "\n"
+        )
         if a.ingest_out:
             a.ingest_out.write_text(payload)
-            print(f"wrote {a.ingest_out} with {len(prepared['messages'])} prepared message(s)")
+            print(
+                f"wrote {a.ingest_out} with {len(prepared['messages'])} prepared message(s)"
+            )
         else:
             print(payload, end="")
         print(prepared["note"], file=sys.stderr)
         return
 
     if a.key is None or a.out_dir is None:
-        raise SystemExit("--key and --out-dir are required (or use --prepare-ingest)")
+        raise SystemExit(
+            "--key and --out-dir are required (or use --prepare-ingest)"
+        )
     key = a.key.expanduser().resolve(strict=True)
     a.out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -724,7 +854,10 @@ def main() -> None:
     # generator before its own detached signature has been verified against
     # the offline public identity (Trustee's RVPS extractor never checks).
     from cryptography.hazmat.primitives import serialization as _serialization
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey as _Pub
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+        Ed25519PublicKey as _Pub,
+    )
+
     _pub = _serialization.load_der_public_key(
         (key.parent / "signing-public.der").read_bytes()
     )

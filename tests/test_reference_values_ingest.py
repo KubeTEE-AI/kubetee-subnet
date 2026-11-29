@@ -16,6 +16,7 @@ synthetic test fixtures.
 NOTE: nothing here contacts a live RVPS. Prepared messages are output only;
 live RVPS registration is NOT implemented or claimed.
 """
+
 from __future__ import annotations
 
 import base64
@@ -29,10 +30,18 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-SUBNET_SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "build-tee-reference-values-corim.py"
-WEBSITE_ROOT = Path(__file__).resolve().parent.parent.parent / "kubetee-website"
+SUBNET_SCRIPT = (
+    Path(__file__).resolve().parent.parent
+    / "scripts"
+    / "build-tee-reference-values-corim.py"
+)
+WEBSITE_ROOT = (
+    Path(__file__).resolve().parent.parent.parent / "kubetee-website"
+)
 PUBLISHER_PATH = WEBSITE_ROOT / "scripts" / "publish-tee-measurements.py"
-REGISTRY_BUILDER_PATH = WEBSITE_ROOT / "scripts" / "build-tee-measurements-registry.py"
+REGISTRY_BUILDER_PATH = (
+    WEBSITE_ROOT / "scripts" / "build-tee-measurements-registry.py"
+)
 
 
 def load_module(name: str, path: Path):
@@ -45,7 +54,9 @@ def load_module(name: str, path: Path):
 
 ingest = load_module("reference_values_ingest", SUBNET_SCRIPT)
 publisher = load_module("ingest_set_publisher", PUBLISHER_PATH)
-registry_builder = load_module("ingest_registry_builder", REGISTRY_BUILDER_PATH)
+registry_builder = load_module(
+    "ingest_registry_builder", REGISTRY_BUILDER_PATH
+)
 
 # Synthetic test-only keys (never production identities or signing keys).
 PRIVATE_KEY = Ed25519PrivateKey.from_private_bytes(bytes(range(9, 41)))
@@ -62,7 +73,12 @@ PRIVATE_PEM = PRIVATE_KEY.private_bytes(
 REGISTER_KEYS = ("mrtd", "rtmr0", "rtmr1", "rtmr2", "rtmr3", "mrconfigid")
 
 
-def make_record(record_id: str, *, model: str = "xiaomi/mimo-v2.6-pro", status: str = "active") -> dict:
+def make_record(
+    record_id: str,
+    *,
+    model: str = "xiaomi/mimo-v2.6-pro",
+    status: str = "active",
+) -> dict:
     return {
         "id": record_id,
         "model": model,
@@ -71,7 +87,8 @@ def make_record(record_id: str, *, model: str = "xiaomi/mimo-v2.6-pro", status: 
         "runtime_class": "kata-qemu-nvidia-gpu-tdx",
         "image_ref": f"ghcr.io/kubetee-ai/sglang:test@sha256:{hashlib.sha256(record_id.encode()).hexdigest()}",
         "measurements": {
-            key: "hex:" + hashlib.sha384(f"{record_id}:{key}".encode()).hexdigest()
+            key: "hex:"
+            + hashlib.sha384(f"{record_id}:{key}".encode()).hexdigest()
             for key in REGISTER_KEYS
         },
         "initdata": {"sha384": "00" * 48},
@@ -96,7 +113,9 @@ def make_registry(records: list[dict]) -> tuple[dict, bytes]:
     return registry, registry_bytes
 
 
-def write_set(out_dir: Path, records: list[dict] | None = None) -> tuple[dict, dict, bytes]:
+def write_set(
+    out_dir: Path, records: list[dict] | None = None
+) -> tuple[dict, dict, bytes]:
     if records is None:
         records = [make_record("rec-a"), make_record("rec-b")]
     registry, registry_bytes = make_registry(records)
@@ -119,7 +138,9 @@ def prepare(out_dir: Path):
     )
 
 
-def test_messages_are_prepared_only_after_detached_signature_verification(tmp_path):
+def test_messages_are_prepared_only_after_detached_signature_verification(
+    tmp_path,
+):
     manifest, registry, registry_bytes = write_set(tmp_path)
     prepared = prepare(tmp_path)
     messages = prepared["messages"]
@@ -130,8 +151,16 @@ def test_messages_are_prepared_only_after_detached_signature_verification(tmp_pa
         assert message["type"] == "corim"
         payload = base64.b64decode(message["payload"])
         record_id = message["record_id"]
-        assert payload == (tmp_path / f"tee-reference-values-{record_id}.cbor").read_bytes()
-    assert "NOT registered" in prepared["note"] or "not registered" in prepared["note"].lower()
+        assert (
+            payload
+            == (
+                tmp_path / f"tee-reference-values-{record_id}.cbor"
+            ).read_bytes()
+        )
+    assert (
+        "NOT registered" in prepared["note"]
+        or "not registered" in prepared["note"].lower()
+    )
 
 
 def test_missing_detached_signature_never_yields_a_message(tmp_path):
@@ -151,14 +180,21 @@ def test_tampered_detached_signature_never_yields_a_message(tmp_path):
     # signature check can reject.
     manifest_path = tmp_path / publisher.SET_MANIFEST_NAME
     manifest = json.loads(manifest_path.read_text())
-    manifest["records"]["rec-a"]["artifacts"]["signature"].update({
-        "sha256": hashlib.sha256(bytes(bad)).hexdigest(),
-        "bytes": len(bad),
-    })
+    manifest["records"]["rec-a"]["artifacts"]["signature"].update(
+        {
+            "sha256": hashlib.sha256(bytes(bad)).hexdigest(),
+            "bytes": len(bad),
+        }
+    )
     registry_bytes = (tmp_path / "tee-measurements-registry.json").read_bytes()
-    manifest["records"]["rec-a"]["generation"] = publisher._set_record_generation(
-        manifest["publication"], registry_bytes, "rec-a",
-        (tmp_path / "tee-reference-values-rec-a.cbor").read_bytes(), bytes(bad),
+    manifest["records"]["rec-a"]["generation"] = (
+        publisher._set_record_generation(
+            manifest["publication"],
+            registry_bytes,
+            "rec-a",
+            (tmp_path / "tee-reference-values-rec-a.cbor").read_bytes(),
+            bytes(bad),
+        )
     )
     manifest["generation"] = publisher._set_generation(
         manifest["publication"],
@@ -167,7 +203,9 @@ def test_tampered_detached_signature_never_yields_a_message(tmp_path):
             (
                 rid,
                 (tmp_path / f"tee-reference-values-{rid}.cbor").read_bytes(),
-                (tmp_path / f"tee-reference-values-{rid}.cbor.sig").read_bytes(),
+                (
+                    tmp_path / f"tee-reference-values-{rid}.cbor.sig"
+                ).read_bytes(),
             )
             for rid in manifest["record_ids"]
         ],
@@ -197,7 +235,9 @@ def test_registry_revision_or_transition_mismatch_is_rejected(tmp_path):
             (
                 rid,
                 (tmp_path / f"tee-reference-values-{rid}.cbor").read_bytes(),
-                (tmp_path / f"tee-reference-values-{rid}.cbor.sig").read_bytes(),
+                (
+                    tmp_path / f"tee-reference-values-{rid}.cbor.sig"
+                ).read_bytes(),
             )
             for rid in manifest["record_ids"]
         ],
@@ -221,7 +261,9 @@ def test_incomplete_coverage_is_rejected_before_ingestion(tmp_path):
             (
                 rid,
                 (tmp_path / f"tee-reference-values-{rid}.cbor").read_bytes(),
-                (tmp_path / f"tee-reference-values-{rid}.cbor.sig").read_bytes(),
+                (
+                    tmp_path / f"tee-reference-values-{rid}.cbor.sig"
+                ).read_bytes(),
             )
             for rid in manifest["record_ids"]
         ],
@@ -238,13 +280,23 @@ def test_duplicate_target_environments_are_rejected_before_ingestion(tmp_path):
     manifest = json.loads(manifest_path.read_text())
     # Forge rec-b's target environment onto rec-a's -- RVPS would overwrite by
     # name; ingestion must refuse the clobber rather than register it.
-    manifest["records"]["rec-b"]["target_environment"] = manifest["records"]["rec-a"]["target_environment"]
+    manifest["records"]["rec-b"]["target_environment"] = manifest["records"][
+        "rec-a"
+    ]["target_environment"]
     manifest["records"]["rec-b"]["uris"] = manifest["records"]["rec-a"]["uris"]
     for rid in manifest["record_ids"]:
         corim = (tmp_path / f"tee-reference-values-{rid}.cbor").read_bytes()
-        signature = (tmp_path / f"tee-reference-values-{rid}.cbor.sig").read_bytes()
-        manifest["records"][rid]["generation"] = publisher._set_record_generation(
-            manifest["publication"], registry_bytes, rid, corim, signature,
+        signature = (
+            tmp_path / f"tee-reference-values-{rid}.cbor.sig"
+        ).read_bytes()
+        manifest["records"][rid]["generation"] = (
+            publisher._set_record_generation(
+                manifest["publication"],
+                registry_bytes,
+                rid,
+                corim,
+                signature,
+            )
         )
     manifest["generation"] = publisher._set_generation(
         manifest["publication"],
@@ -253,7 +305,9 @@ def test_duplicate_target_environments_are_rejected_before_ingestion(tmp_path):
             (
                 rid,
                 (tmp_path / f"tee-reference-values-{rid}.cbor").read_bytes(),
-                (tmp_path / f"tee-reference-values-{rid}.cbor.sig").read_bytes(),
+                (
+                    tmp_path / f"tee-reference-values-{rid}.cbor.sig"
+                ).read_bytes(),
             )
             for rid in manifest["record_ids"]
         ],
@@ -263,7 +317,9 @@ def test_duplicate_target_environments_are_rejected_before_ingestion(tmp_path):
         prepare(tmp_path)
 
 
-def test_removed_record_artifacts_reconcile_and_ingest_only_active_records(tmp_path):
+def test_removed_record_artifacts_reconcile_and_ingest_only_active_records(
+    tmp_path,
+):
     write_set(tmp_path, [make_record("rec-a"), make_record("rec-b")])
     write_set(tmp_path, [make_record("rec-a")])
     assert not (tmp_path / "tee-reference-values-rec-b.cbor").exists()
@@ -280,6 +336,7 @@ def test_removed_record_artifacts_reconcile_and_ingest_only_active_records(tmp_p
 # artifact, a stale sidecar digest, or an orphan/unreconciled set-shaped
 # artifact (e.g. a removed record's leftovers) all refuse to produce messages.
 # ---------------------------------------------------------------------------
+
 
 def test_ingest_missing_artifact_fails_closed(tmp_path):
     write_set(tmp_path)
@@ -310,7 +367,9 @@ def test_ingest_stale_removed_record_artifacts_fail_closed(tmp_path):
     write_set(tmp_path, [make_record("rec-a")])
     # An unreconciled artifact left behind by a removed record (e.g. a foreign
     # or interrupted writer) must be detected before ANY message is prepared.
-    (tmp_path / "tee-reference-values-rec-b.cbor").write_bytes(b"stale-leftover")
+    (tmp_path / "tee-reference-values-rec-b.cbor").write_bytes(
+        b"stale-leftover"
+    )
     with pytest.raises(SystemExit, match="stale sidecar"):
         prepare(tmp_path)
 
@@ -330,7 +389,9 @@ def test_ingest_accepts_the_combined_out_dir_sibling_manifests(tmp_path):
     """The combined publisher out-dir carries the single-record publication
     manifest (`tee-reference-values-publication.json`) next to the set. It is
     a legitimate sibling -- the orphan scan must not flag it."""
-    registry, registry_bytes = make_registry([make_record("rec-a"), make_record("rec-b")])
+    registry, registry_bytes = make_registry(
+        [make_record("rec-a"), make_record("rec-b")]
+    )
     write_set(tmp_path, [make_record("rec-a"), make_record("rec-b")])
     corim = b"single-record-corim-twin"
     publisher.write_corim_publication(
