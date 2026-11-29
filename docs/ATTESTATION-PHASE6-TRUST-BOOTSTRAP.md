@@ -6,8 +6,9 @@ chained registry at **v3**, and §3.5's fail-closed invariants are **delivered**
 EAR). §3.4 remains **open design**. The website/Rust/LiteLLM work mentioned as
 local below is reviewed source implementation with conformance tests, not signed
 publication, deployment, or live read-back. The TDX PIID schema, policy and
-verifier are implemented locally; live TDX PIID capture remains blocked on
-verified Intel collateral. Phase 6 as a whole is not complete.
+verifier are implemented locally. The gm-miner adapter authenticates Platform CA
+PIIDs for two genuine offline quote/collateral fixtures; fresh per-replica
+capture remains outstanding. Phase 6 as a whole is not complete.
 This note is not the live contract;
 [ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md) §3.4 is (v2 binding).
 
@@ -46,8 +47,9 @@ relying party verifies it themselves end-to-end and the alternative is worse.
 
 “Live” requires the producer, independent verification, required signed
 publication, conformance evidence and live read-back appropriate to that row.
-“Local” is uncommitted code and tests only; producer implementation alone is
-never end-to-end delivery. “Design” and “blocked” claim no implementation.
+“Local” is source implementation and tests alone, whether on a branch or
+merged; producer implementation alone is never end-to-end delivery. “Design” and
+“blocked” claim no implementation.
 
 | Contract element | Normative standard / revision | Producer | Independent verifier | Signed publication | Conformance test | Live read-back |
 |---|---|---|---|---|---|---|
@@ -56,7 +58,7 @@ never end-to-end delivery. “Design” and “blocked” claim no implementatio
 | §3.3 Kimi reference values | CoRIM tags 501/506 + canonical CBOR RFC 8949; JSON registry remains normative | **Live, Kimi-only** CoRIM twin; broader coverage open | RVPS ingestion is bounded and inert to stock policy (namespaced URIs); multi-record ingest preparation is local and prepared-only (no live RVPS registration); **no general CoRIM matcher or Veraison SNP appraisal claimed** | **Live:** detached-signed Kimi CoRIM and human twin | Existing build/cross-checks; broader matcher coverage open | **Yes, bounded:** published Kimi artifacts; namespaced values are inert to stock policy |
 | §3.3 supplementary boot appraisal | Trustee v0.23.0 EAR draft-04 / AR4SI | **Live** boot-time EAR in full bundles; **not** request freshness | Client verifies AS JWS/JWKS independently | Supplement to evidence, not a registry replacement | Parse/display checks; uncommitted LiteLLM hardening is local-only | **Yes, supplementary:** optional full-bundle EAR |
 | §3.4 AMD `CHIP_ID` pin + custody | `kubetee.snp-instance-identities/1`; vendor-custody caveat | **Live signed publication v10** for the three gateway SNP replicas, captured from authenticated reports | **Live** Rust matching — all three replicas PASS | **Yes:** signed [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) v10, live SHA `ee0c5e80bdeddb74dc68758d4388552eba7d7cabfd97fe85d92fc158fec38700` | Active-only `revoked: []` is valid. `capture.report_sha256` is singular and records the first authenticated report; `observed_pod_identities` names all three verified pods. |
-| §3.4 TDX PIID pin + custody | `kubetee.tdx-instance-identities/1`; caller-imported, post-verification Intel PCK collateral | Website schema and record normalization; **no production PIIDs** | Rust raw-quote binding and signed latest-registry identity policy; this crate does not verify Intel DCAP/Trust Authority itself | **None:** no live signed TDX PIID record | 194 Rust + 98 website tests, including producer-to-Rust signed-record conformance and independent security review | **No:** live capture and read-back require actual verified Intel collateral |
+| §3.4 TDX PIID pin + custody | `kubetee.tdx-instance-identities/1`; caller-imported, post-verification Intel PCK collateral | Website schema and record normalization; **no production PIIDs** | Rust raw-quote binding and signed latest-registry identity policy; policy crate does not verify Intel itself. gm-miner adapter verifies and appraises the same Intel PCK path for existing genuine fixtures | **None:** no live signed TDX PIID record | 194 Rust + 98 website tests, including producer-to-Rust signed-record conformance and independent security review | **No:** live capture and read-back require actual verified Intel collateral |
 | §3.4 RFC 9261 connection binding | RFC 9261 exported authenticators over **current connection state / negotiated TLS messages** | **Deferred pending an upstream exporter seam; client core and gateway response contract implemented and tested** | `kubetee-ea` + verifier loopback/relay/replay tests pass; gateway emits `X-KubeTEE-Exported-Authenticator` / `X-KubeTEE-EA-Context` only for a complete minted binding | n/a | No live minting or custom frontend is deployed; resume with an upstream Granian exporter seam or a later LiteLLM Rust-forwarding TLS hook | **Deferred:** no live connection-bound evidence yet; current responses are unchanged |
 | §3.4 Silicon-LTK dual possession | EAT M2 proposal; requires enrolled hardware LTK and signing ABI | **Blocked / design** | No enrolled-hardware verifier | n/a | Not available until enrollment + ABI exist | **No**; current v2 single-key proof is not this |
 | Rollout step 2 RA-TLS `TEEAttestation` envelope | **Blocked by authoritative-format preflight** at pinned sources (§5 step 2); no SNP SIG schema/tag selected | Not implemented | Not implemented | No | No authoritative cross-TEE vector | **No encoding claimed** |
@@ -275,6 +277,19 @@ The collateral is bound to the presented quote by
 `sha256(base64-decoded raw TDX quote bytes)` and to the signed record capture.
 This crate does **not** perform Intel DCAP or Trust Authority verification itself.
 
+**Verified Intel-PCK input implemented (2026-11-29, [gm-miner #4](https://github.com/KubeTEE-AI/gm-miner/pull/4) / `6f0dc68f`).**
+`gm-miner/attestd/src/tdx_pck_metadata.rs` retains the exact PCK chain selected
+by `dcap-qvl` 0.6.3, runs the existing quote signature-chain verification and
+`UpToDate`/debug-off appraisal, then returns only a private-field serializable
+metadata descriptor. It strictly classifies Platform/Processor CA, requires
+CA/PIID consistency, and hashes the exact verified quote. Both the genuine
+public DCAP sample and the historical KubeTEE quote plus collateral verify
+offline and produce a nonempty Platform CA PIID. Tampered quote or collateral
+exports no metadata. No production PIID value is hard-coded in new tests.
+The async live PCCS helper has not been exercised for fresh capture, and no
+genuine signed Processor CA vector exists for an end-to-end absence proof;
+that branch is covered only by explicitly synthetic classifier tests.
+
 The TDX policy requires an active, unrevoked PIID when `policy: "required"`.
 With `policy: "optional"`, verified Processor CA collateral whose platform
 certificate class has no PIID reports explicit `UNAVAILABLE` and no identity
@@ -286,8 +301,8 @@ Legacy absence is explicitly `UNPINNED`, not an identity PASS. All active
 measurement-matching records are considered order-independently; conflicting
 identity metadata or malformed records reject rather than selecting the first.
 The selected registry must be the verified latest history member by version,
-content and transition hash. TDX live capture, signed publication and read-back
-remain blocked on actual verified Intel collateral. Custody remains
+content and transition hash. Fresh current-replica Intel collateral, signed TDX
+PIID publication and live read-back remain outstanding. Custody remains
 vendor-supplied provenance, not an exclusive-physical-instance proof.
 
 **RFC 9261 discovery (2026-11-29).** The buyer-facing TLS terminates inside the
@@ -433,16 +448,18 @@ paths share. Each gets an explicit reject-on-missing fixture in
    policy. *(source implementation complete: schema, strict record and
    collateral handling, raw-quote binding, signed latest-history selection,
    active/revocation policy, explicit Processor CA `UNAVAILABLE`, and
-   cross-repository conformance tests passed independent review. Live TDX
-   capture and publication remain blocked on verified Intel collateral.)*
+   cross-repository conformance tests passed independent review. Fresh TDX
+   replica capture, publication and read-back remain outstanding.)*
 4. **Silicon-LTK dual possession.** After hardware LTK enrollment and a
    guest-accessible signing ABI exist, prove possession of both the per-boot
    evidence key and the enrolled hardware identity key.
 
-Item 3's next gate is live verified-Intel collateral ingestion, capture,
-publication and independent read-back. Item 4 waits for hardware enrollment and
-the signing ABI; item 2 waits for the upstream exporter seam. Source schema and
-tests do not imply live TDX identity or quote verification.
+Item 3's verified Intel-PCK input path is implemented and proved against
+existing genuine offline fixtures; its next gate is fresh vetted collateral for
+every relevant replica, identity publication and independent read-back. Item 4
+waits for hardware enrollment and the signing ABI; item 2 waits for the upstream
+exporter seam. Offline Platform CA proof does not imply current live identity,
+publication, or signed Processor CA absence verification.
 
 ## 6. Rollout shape (proposal only — no dates)
 
@@ -486,8 +503,9 @@ is not complete.**
    matcher and independent live read-back. The singular `capture.report_sha256`
    records the first authenticated report; `observed_pod_identities` names all
    three. The local TDX PIID contract and absent-identity policy are implemented
-   and independently reviewed; live TDX PIID remains blocked on verified Intel
-   collateral and subsequent capture, publication and read-back. The safe
+   and independently reviewed; the gm-miner adapter proves real Intel-verified
+   Platform CA metadata extraction offline, while fresh per-replica capture,
+   publication and read-back remain outstanding. The safe
    multi-record CoRIM set publication and RVPS ingest
    preparation are local (prepared messages only — no live RVPS registration),
    not a live URL or general matcher. Vendor custody remains in the TCB.

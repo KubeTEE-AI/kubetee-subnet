@@ -597,6 +597,16 @@ actual raw TDX quote bytes from evidence and requires:
 A collateral digest for another quote, missing/ambiguous raw quote bytes, or
 absent verified collateral fails closed when an identity policy is present.
 
+An external source for that typed collateral exists in
+`gm-miner/attestd/src/tdx_pck_metadata.rs`
+([gm-miner #4](https://github.com/KubeTEE-AI/gm-miner/pull/4), `6f0dc68f`). Its
+export is gated on the same `dcap-qvl` signature verification and appraisal used
+by the consumer path, then exact CA classification and PIID consistency checks.
+Genuine offline fixtures produce a nonempty Platform CA PIID; tampered inputs
+produce no metadata. This proves capture mechanics only: fresh per-replica
+capture and signed identity publication have not occurred, and no genuine
+signed Processor CA absence vector has been end-to-end tested.
+
 Ordering and lifecycle checks also fail closed before identity appraisal:
 
 1. Authenticate history and require the selected registry to be the verified
