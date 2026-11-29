@@ -498,20 +498,21 @@ The publication surface consists of these public documents at
 
 **The signed JSON registry remains normative.** CoRIM is a bounded Kimi-only
 format twin, not a general matcher or an actual Veraison SEV-SNP appraisal. The
-currently deployed reference has **no PIID/AMD `CHIP_ID` pin**. Uncommitted
-website and Rust changes implement an AMD identity candidate with local
-conformance suites, using `active[]`, `revoked[]`, and `capture`, plus a
-separate `machine_custody`; an active-only initial record with `revoked: []` is
-valid in that local schema.
-There is **no signed `CHIP_ID` publication, deployment or live pin read-back**,
-and vendor custody remains a TCB caveat. TDX PIID stays blocked on verified
+deployed SNP reference now carries a signed AMD `CHIP_ID` pin:
+[`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json)
+**v10** lists all three gateway replicas in `active[]` with `revoked: []`,
+separate `machine_custody`, and an authenticated-report `capture`. The singular
+`capture.report_sha256` records the first authenticated report in the batch;
+`observed_pod_identities` names all three verified pods. Live read-back passed
+the independent Rust verifier for every replica.
+Vendor custody remains a TCB caveat. TDX PIID stays blocked on verified
 collateral and an absent-identity policy. Safe multi-record CoRIM **set**
 publication and its RVPS ingest **preparation**
 (`kubetee-subnet/scripts/build-tee-reference-values-corim.py` +
 `tests/test_reference_values_ingest.py`), the website manifest/generation-pointer
-behavior, and the Rust `CHIP_ID` matching are likewise uncommitted local
-implementation + tests: prepared `RegisterReferenceValue` messages only — **no
-live RVPS registration** — and not a live publication URL.
+behavior, and the Rust `CHIP_ID` matching are implemented with conformance
+suites: prepared `RegisterReferenceValue` messages only — **no live RVPS
+registration** — and not a live publication URL.
 
 ### Registry matching policy
 
@@ -714,10 +715,9 @@ Further boundaries are normative, not optional cautions:
   after measurement. The measured policy and KBS release gate are containment,
   not proof that a live guest is uncompromised.
 - A genuine co-located guest can relay evidence. There is **no exclusive
-  physical-instance guarantee and no deployed PIID/AMD `CHIP_ID` pin**; the
-  local AMD pin implementation and its conformance suites are not signed,
-  deployed or live-verified.
-  Machine-custody metadata remains vendor-supplied and KubeTEE in that TCB.
+  physical-instance guarantee and no deployed TDX PIID pin**. The AMD `CHIP_ID`
+  pin is live for the three gateway SNP replicas (`tee-measurements.json` v10),
+  but machine-custody metadata remains vendor-supplied and KubeTEE in that TCB.
 - The signed Kimi CoRIM is a **format twin**. It does not supply a general
   matcher or actual Veraison SEV-SNP appraisal; the signed JSON registry is the
   normative matching surface.

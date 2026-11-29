@@ -245,15 +245,18 @@ reference state.
 - **Digest:** `/.well-known/tee-reference-values.cbor.sha256`
 - **Human twin + derived URIs:** `/.well-known/tee-reference-values.json`
 
-These four live artifacts are historical compatibility projections. The new
+These four live artifacts are historical compatibility projections. The SNP
+machine-identity publication is **live** in
+[`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json)
+v10 (three active gateway `CHIP_ID`s, signed, independently read back). The
 manifest/generation-pointer reader and staged replacement behavior in
-`scripts/publish-tee-measurements.py` are **uncommitted local implementation +
-tests**, not a signed/live publication URL or a completed deployment. Safe
-**multi-record CoRIM set** publication (`kubetee-subnet/scripts/build-tee-reference-values-corim.py`,
+`scripts/publish-tee-measurements.py` remain implementation + tests for the
+CoRIM publication path. Safe **multi-record CoRIM set** publication
+(`kubetee-subnet/scripts/build-tee-reference-values-corim.py`,
 schema `kubetee.tee-reference-values-set/1`) and its RVPS ingest **preparation**
 (`kubetee-subnet/tests/test_reference_values_ingest.py` — detached-signature
 verification before any message exists, sidecar digests, registry-revision
-binding, active-record coverage) are likewise uncommitted local implementation
+binding, active-record coverage) are likewise implementation
 + tests: prepared `RegisterReferenceValue` messages only — **no live RVPS
 registration has been performed or is claimed**. Live
 consumers must not infer one atomically visible generation from independent HTTP
