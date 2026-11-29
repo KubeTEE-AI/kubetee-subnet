@@ -505,8 +505,10 @@ separate `machine_custody`, and an authenticated-report `capture`. The singular
 `capture.report_sha256` records the first authenticated report in the batch;
 `observed_pod_identities` names all three verified pods. Live read-back passed
 the independent Rust verifier for every replica.
-Vendor custody remains a TCB caveat. TDX PIID stays blocked on verified
-collateral and an absent-identity policy. Safe multi-record CoRIM **set**
+Vendor custody remains a TCB caveat. The local TDX PIID contract and explicit
+Processor CA absent-identity policy are implemented with source conformance
+suites; **no live TDX PIID capture, signed publication or read-back exists**.
+Safe multi-record CoRIM **set**
 publication and its RVPS ingest **preparation**
 (`kubetee-subnet/scripts/build-tee-reference-values-corim.py` +
 `tests/test_reference_values_ingest.py`), the website manifest/generation-pointer
@@ -531,9 +533,12 @@ The registry's own `policy` block is authoritative:
 }
 ```
 
-Observed TDX evidence is legitimate iff its registers match **any** record with
-`status: "active"` and, when `valid_until` is set, `now <= valid_until`, for the
-same `tee`. There is no per-model or per-image pin on the verifier. This is what
+Observed TDX evidence is legitimate only if its registers match a record with
+`status: "active"` and, when `valid_until` is set, `now < valid_until` as
+RFC3339 **instants**, not lexicographic strings, for the same `tee`. Equality is
+expired. All active matching records are then evaluated for identity and custody;
+conflicting metadata must reject as ambiguous rather than selecting the first.
+There is no per-model or per-image pin on the verifier. This is what
 accommodates node-specific `RTMR0` (§2.2) and multiple concurrent models: each
 measured (model × node) launch is one record.
 
@@ -551,6 +556,62 @@ new record replaces. Rotation is a re-capture plus a new record (append-only);
 a prior immutable record is not silently reused or rewritten. Retention lets a
 verifier establish that a measured release is approved; it does not establish
 that a different live replica has the same identity without appraisal.
+
+### TDX platform-instance identity (local source contract; not live)
+
+**Status (2026-11-29): source implementation and conformance tests only.** No
+production PIIDs, signed TDX identity publication, live verification or read-back
+is claimed. The source schema is
+`kubetee-website/public/.well-known/tdx-instance-identities.schema.json`;
+identity matching is in `kubetee-attestation-verifier/src/tdx_identity.rs`.
+This is not a new live requirement on clients until a separately signed TDX
+identity publication and verification notice exists.
+
+A TDX record's direct `machine_identity` and `machine_custody` members use schema
+`kubetee.tdx-instance-identities/1` and must appear together. Identity type is
+`intel-tdx-platform-instance-id`; `platform_instance_id` is exactly the raw 16
+bytes as 32 lowercase hexadecimal characters. Capture requires an RFC3339
+`captured_at`, source `verified-intel-pck-collateral`, CA class `platform-ca` or
+`processor-ca`, `sha256:<64 lowercase hex>` for the presented quote, and verifier
+`intel-dcap` or `intel-trust-authority`. Separate custody contains nonempty
+`custodian` and a strict absolute-URI `inventory_ref`. Obsolete nested
+`attestation.machine_identity` placement is malformed, not a legacy record.
+
+| Policy | Verified Platform CA collateral | Verified Processor CA collateral with no PIID |
+|---|---|---|
+| `required` | A nonempty active allowlist and a matching, unrevoked PIID are mandatory. | Reject. |
+| `optional` | A nonempty active allowlist and matching, unrevoked PIID remain mandatory when present. | With `active: []`, emit explicit **`UNAVAILABLE`**, not identity PASS or UNPINNED. |
+
+Processor CA with a PIID, Platform CA without one, a nonempty Processor CA active
+allowlist, or malformed/inconsistent capture is rejected under every policy. A
+revoked PIID always rejects. Legacy absence of both identity and custody is
+explicitly **`UNPINNED`**, not an identity pass or an approval of hardware
+ownership or custody.
+
+The Rust crate does **not** verify Intel quotes or PCK chains itself. Its typed
+`VerifiedTdxCollateral` boundary accepts only caller-supplied output of an actual
+post-verification Intel DCAP or Trust Authority flow; a boolean, host label or
+JSON claim alone is insufficient. Before any identity decision it decodes the
+actual raw TDX quote bytes from evidence and requires:
+`sha256(decoded_raw_quote) == collateral.quote_sha256 == capture.quote_sha256`.
+A collateral digest for another quote, missing/ambiguous raw quote bytes, or
+absent verified collateral fails closed when an identity policy is present.
+
+Ordering and lifecycle checks also fail closed before identity appraisal:
+
+1. Authenticate history and require the selected registry to be the verified
+   **latest** history member by equal version, recomputed content hash and
+   transition hash; verify its Ed25519 signature against the pinned key.
+2. Strictly parse every record before lifecycle filtering or selection. Missing,
+   non-string or empty IDs, non-TDX tee, invalid/missing status or timestamps,
+   missing/non-object/empty measurements, and non-string, blank or normalized
+   empty hardware expectations reject. Equality-to-now is expired; offsets are
+   compared as actual RFC3339 instants.
+3. Evaluate **all** active measurement-matching records order-independently.
+   Identical identity/custody metadata is acceptable; any differing metadata
+   rejects as ambiguous. Legacy-before-required or revoked-after-legacy order
+   cannot downgrade to UNPINNED.
+4. Only then compare the imported verified collateral with active/revoked PIIDs.
 
 ### Registry anti-rollback — transition-hash chain (Phase 6 §3.2)
 
@@ -579,7 +640,11 @@ pre-revocation registry" hole: that stale doc has a valid Ed25519 signature
 - **Fail closed.** A present-but-malformed `chain` is rejected — never silently
   treated as "no chain" (that is a downgrade, CVE-2026-100833 class). A revision
   below the verifier's accepted floor is rejected outright. Verify the chain of
-  every served revision end-to-end and terminate at the newest one.
+  every served revision end-to-end and terminate at the newest one — and use
+  **only that exact newest document** for measurement and identity decisions.
+  The independently supplied registry must match its version, recomputed content
+  hash and transition hash; merely authenticating an unrelated newer history
+  does not authenticate decisions made from an older pre-revocation registry.
 - **Construction is byte-identical across the publisher**
   (`kubetee-website/scripts/build-tee-measurements-registry.py`),
   **the reference verifier** (`kubetee-attestation-verifier/src/registry.rs`),
