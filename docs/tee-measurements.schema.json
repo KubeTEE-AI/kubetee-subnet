@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://kubetee.ai/.well-known/tee-measurements.schema.json",
   "title": "kubetee.tee-measurements/1",
-  "description": "KubeTEE reference-value projection served at /.well-known/tee-measurements.json (signed twin of the CoRIM at /.well-known/tee-reference-values.cbor). Spec: ATTESTATION-SPEC-v1.md §3.",
+  "description": "KubeTEE reference-value projection served at /.well-known/tee-measurements.json (signed twin of the CoRIM at /.well-known/tee-reference-values.cbor). Spec: ATTESTATION-SPEC-v2.md §3.",
   "type": "object",
   "required": ["schema", "version", "status", "not_before", "key_id", "measurements", "initdata", "guest", "signature"],
   "additionalProperties": false,

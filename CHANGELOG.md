@@ -35,7 +35,7 @@ and versioning policy lives in
 
 - Attestation docs: Phase 6 rollout **step 6 contract reconciliation** —
   `ATTESTATION-PHASE6-TRUST-BOOTSTRAP.md` (delivery matrix + blocked step 2),
-  `ATTESTATION-SPEC-v1.md`, `CLIENT-FACING-ATTESTATION.md`,
+  `ATTESTATION-SPEC-v2.md`, `CLIENT-FACING-ATTESTATION.md`,
   `EAST-WEST-ATTESTED-MTLS.md` and `ATTESTATION-REFERENCE-MEASURES-SGLANG.md`
   now state the exact current contract: live v2 gateway per-boot **evidence-key**
   binding and chained registry v3, with the KBS-released TLS serving identity,

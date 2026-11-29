@@ -5,7 +5,7 @@ container provenance of KubeTEE's east-west SGLang model backend — the guest
 that the measured AMD SEV-SNP LiteLLM gateway calls over strict mTLS (the
 "backend hop" of [EAST-WEST-ATTESTED-MTLS.md](./EAST-WEST-ATTESTED-MTLS.md)).
 Protocol, framing and binding are specified in
-[ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md); the client procedure is
+[ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md); the client procedure is
 [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md).
 
 **Where these values are consumed: the signed registry (live allowlist).** The
@@ -90,7 +90,7 @@ These are the inputs a verifier pins.
 
 The guest's InitData is the gzip+base64 blob in the Kata annotation
 `io.katacontainers.config.hypervisor.cc_init_data`. Per
-[ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md) §2, Kata 4.x computes
+[ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) §2, Kata 4.x computes
 **SHA-384(uncompressed InitData TOML)**; the first 32 bytes are the SNP
 `host_data`, and the full 48-byte digest is the TDX **MRCONFIGID**.
 
@@ -156,7 +156,7 @@ Capture procedure (per release): (a) MRCONFIGID from the InitData digest as in
 `/kubetee/evidence` route (or the gateway relay), cross-checked by CCEL replay;
 (c) OVMF/shim sha256 per node from the host. Each measure-changing release goes
 through the publication lifecycle in
-[ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md) §5.
+[ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) §5.
 
 ### 3.1 Capture method and cross-checks
 

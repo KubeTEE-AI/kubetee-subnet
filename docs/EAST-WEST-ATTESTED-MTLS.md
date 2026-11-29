@@ -8,7 +8,7 @@ The gateway uses `kata-qemu-snp-runtime-rs`; the GPU backends use
 
 This document describes the serving topology and its evidence boundaries.
 The public request contract is
-[ATTESTATION-SPEC-v1.md](./ATTESTATION-SPEC-v1.md); its endpoint guide is
+[ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md); its endpoint guide is
 [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md).
 
 ---
@@ -233,7 +233,7 @@ implementation and conformance suites are not signed, deployed or live-read-back
 registry is version 3 (transition hash `d1af6b46…`) chained from v2
 (`095e5996…`), and both the gateway matcher and reference verifier enforce the
 transition chain plus monotonic version floor (see
-[ATTESTATION-SPEC-v1.md §5](./ATTESTATION-SPEC-v1.md) "Registry anti-rollback");
+[ATTESTATION-SPEC-v2.md §5](./ATTESTATION-SPEC-v2.md) "Registry anti-rollback");
 there is no pending first-chained-v1 publish. The general rule — *a verifier never accepts material older than the
 newest it has already trusted* — is the same one this doc recommends for the
 east-west mesh-CA rotation in §3: the measurement-registry floor delivers that
