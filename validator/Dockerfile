@@ -25,8 +25,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 # with the SDK so every architecture uses the same release pair; abi3 wheels
 # cover AMD64 and ARM64 without a Rust source build.
 RUN pip install --no-cache-dir \
-    "bittensor==11.3.5" \
-    "bittensor-core==0.1.12" \
+    "bittensor==11.3.7" \
+    "bittensor-core==0.1.14" \
     "httpx>=0.27" \
     "prometheus-client>=0.20"
 
