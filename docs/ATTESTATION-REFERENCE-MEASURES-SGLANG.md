@@ -36,49 +36,61 @@ intrinsic to the role.
 
 ## 1. Record inventory and provenance
 
-Current registry records (each one measured `(model × node)` launch):
+Current public backend registry v3 has exactly three signed records (each one a
+measured `(model × node)` launch). None has a `valid_until` member; **Absent**
+means no record-level expiry is set, not an inferred timestamp:
 
-| Record id | Model | Captured | Valid until | Capture node |
+| Record id | Model | Captured | `valid_until` in signed v3 | Capture node |
 |---|---|---|---|---|
-| `kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d` | `moonshotai/kimi-k3.1-pro` | 2026-11-25T01:28:17Z | 2027-02-23T01:28:17Z | `kimi-k3-1-pro-sglang-b300-cc-0` (lu-b300-39) |
-| `mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac` | `xiaomi/mimo-v2.6-pro` | 2026-11-25T17:41:08Z | 2027-02-23T17:41:08Z | `mimo-v2-6-pro-rl-sglang-b200-cc-0` (tx-b200-16) |
-| `mimo-v2.6-pro-mtls-evidence-3117f580-20261125-lub30040` | `xiaomi/mimo-v2.6-pro` | 2026-11-26T10:28:53Z | 2027-02-24T10:28:53Z | `mimo-v2-6-pro-rl-sglang-b300-cc-0` (lu-b300-40) |
+| `kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d` | `moonshotai/kimi-k3.1-pro` | 2026-11-25T01:28:17Z | Absent | `kimi-k3-1-pro-sglang-b300-cc-0` (lu-b300-39) |
+| `mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac` | `xiaomi/mimo-v2.6-pro` | 2026-11-25T17:41:08Z | Absent | `mimo-v2-6-pro-rl-sglang-b200-cc-0` (tx-b200-16) |
+| `mimo-v2.6-pro-mtls-evidence-3117f580-20261125-lub30040` | `xiaomi/mimo-v2.6-pro` | 2026-11-26T10:28:53Z | Absent | `mimo-v2-6-pro-rl-sglang-b300-cc-0` (lu-b300-40) |
 
 A new measured model — or the same model on a new node — is simply one more
 record; the verifier needs no change.
 
-**Deployed generation note (2026-11-27).** All three live pods (MiMo
-tx-b200-16, MiMo lu-b300-40, Kimi-K3.1-Pro on `kimi-k3-1-pro39-sglang-b300-cc-0`
-/ lu-b300-39) now run the **freshgpu** image generation
-(`mtls-evidence-freshgpu-3117f580-20261126`, provenance below) with the fresh
-CPU+8-GPU mint enabled. Launch registers are unchanged from the table — an
-image roll that changes only application code keeps the same registers — so
-live evidence from these pods still matches the active records above
-(`policy.match: any-active-record`, no per-image pin). Per the retention policy,
-a new record per (model × node) is captured and appended as the new generation
-(20261126) at the pods' evidence captures; the 20261125 records above stay
-active as the previous generation until a third generation lands.
+An `active` row means **eligible under the signed matching policy**, not that
+its pod is currently online. Public backend registry v3 as of 2026-12-03 still
+contains only the three original quote-minting image records above.
+
+**Observed later rollout; not a new measurement publication (2026-11-27).** The
+MiMo pods on tx-b200-16 and lu-b300-40 and the Kimi-K3.1-Pro pod named
+`kimi-k3-1-pro39-sglang-b300-cc-0` on lu-b300-39 were observed with the later
+**freshgpu** image (`mtls-evidence-freshgpu-3117f580-20261126`, provenance
+below) and the fresh CPU+8-GPU collector path configured/enabled. That later
+configured image and observed deployment are distinct from the original
+quote-minting captures. Launch-register equality across an application-only
+image roll does not verify that later image, its model/application identity,
+or a new deployment generation. No 20261126 records were appended to public v3;
+do not infer otherwise from unchanged launch registers.
 
 The serving engine is built from **KubeTEE's SGLang fork
 [`KubeTEE-AI/sglang`](https://github.com/KubeTEE-AI/sglang)** (public fork of
 [`sgl-project/sglang`](https://github.com/sgl-project/sglang)), in GitHub
 Actions on GitHub-hosted runners only, and consumed `@sha256:` digest-pinned.
-The strict-mTLS transport and the evidence route are **fork source code inside
-the attested image** — not a sidecar or a proxy — so they are covered by the
-guest measurement. Per-record container provenance:
+The strict-mTLS transport and evidence route are fork source code inside the
+OCI image. Their exact commit, CI run and image digest provide **source/build
+provenance**, not hardware measurement by MRTD, MRCONFIGID or RTMR0–3. Image
+provenance/admission is therefore a separate requirement.
 
-| Record | Image (quote-minting build) | Fork source | CI run |
+| Capture/build observation | Image | Fork source | CI run |
 |---|---|---|---|
-| Kimi (lu-b300-39) | `ghcr.io/kubetee-ai/sglang:kimi-k31-granian-mtls-45497390909-b8f8015d@sha256:68cb8790dd1a959831f9bb10403c6f68142ddf9b5963722d3aa2b5b3f1cf59cb` | `kubetee/kimi-k31-granian-mtls-day0` @ [`b8f8015d3291`](https://github.com/KubeTEE-AI/sglang/commit/b8f8015d329182a8d973aacc71e3d7ca371a5e22) | [`45497390909`](https://github.com/KubeTEE-AI/sglang/actions/runs/45497390909) |
-| MiMo (tx-b200-16, lu-b300-40) | `ghcr.io/kubetee-ai/sglang:mtls-evidence-3117f580-20261125@sha256:982c8c10f59c5e8fb724a9cc5d67e8f777c5fde36704d79a5e0dba5f727a9590` | `kubetee-overlay` @ [`d12bfac85c87`](https://github.com/KubeTEE-AI/sglang/commit/d12bfac85c87076fd80983751d4f10f5dcb5c377) | [`45639037187`](https://github.com/KubeTEE-AI/sglang/actions/runs/45639037187) |
-| **freshgpu** (deployed 2026-11-27 on all three live pods — MiMo ×2 + Kimi K3.1-Pro pro39) | `ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-3117f580-20261126@sha256:b1b9b705cc7db51e20c9405b3c3c5e6a8e97f6d48dbf4596ff5541777c44148e` | `kubetee-overlay` @ [`b25fafc964cd`](https://github.com/KubeTEE-AI/sglang/commit/b25fafc964cda56ff7d8cf32f59a38f003a95abc) | [`45882334220`](https://github.com/KubeTEE-AI/sglang/actions/runs/45882334220) |
+| Kimi original quote-minting capture (lu-b300-39) | `ghcr.io/kubetee-ai/sglang:kimi-k31-granian-mtls-45497390909-b8f8015d@sha256:68cb8790dd1a959831f9bb10403c6f68142ddf9b5963722d3aa2b5b3f1cf59cb` | `kubetee/kimi-k31-granian-mtls-day0` @ [`b8f8015d3291`](https://github.com/KubeTEE-AI/sglang/commit/b8f8015d329182a8d973aacc71e3d7ca371a5e22) | [`45497390909`](https://github.com/KubeTEE-AI/sglang/actions/runs/45497390909) |
+| MiMo original quote-minting captures (tx-b200-16, lu-b300-40) | `ghcr.io/kubetee-ai/sglang:mtls-evidence-3117f580-20261125@sha256:982c8c10f59c5e8fb724a9cc5d67e8f777c5fde36704d79a5e0dba5f727a9590` | `kubetee-overlay` @ [`d12bfac85c87`](https://github.com/KubeTEE-AI/sglang/commit/d12bfac85c87076fd80983751d4f10f5dcb5c377) | [`45639037187`](https://github.com/KubeTEE-AI/sglang/actions/runs/45639037187) |
+| Later **freshgpu** observed deployment (2026-11-27 on the three pods above) | `ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-3117f580-20261126@sha256:b1b9b705cc7db51e20c9405b3c3c5e6a8e97f6d48dbf4596ff5541777c44148e` | `kubetee-overlay` @ [`b25fafc964cd`](https://github.com/KubeTEE-AI/sglang/commit/b25fafc964cda56ff7d8cf32f59a38f003a95abc) | [`45882334220`](https://github.com/KubeTEE-AI/sglang/actions/runs/45882334220) |
 
-RuntimeClass `kata-qemu-nvidia-gpu-tdx-runtime-rs` for both. Launch registers
-measure firmware + kernel + initrd + cmdline and **not** application code, so
-canary image rolls that change only app code keep the same registers. Per-record
-fork/branch provenance is carried by the exact source commit, immutable image
-digest and CI links above. Those inputs support inspection of
-the release, not an independently reproduced byte-identical image digest.
+RuntimeClass is `kata-qemu-nvidia-gpu-tdx-runtime-rs`. Launch registers measure
+firmware + kernel + initrd + cmdline and **not** application code. Per-record or
+later-build provenance is carried by exact source commit, immutable image digest
+and CI links above. Those inputs support inspection of the release, not an
+independently reproduced byte-identical image digest.
+
+Keep four evidence layers separate: (1) collector code being enabled/configured;
+(2) GPU SPDM frame capture and CPU nonce binding being observed on a particular
+mint; (3) raw reports and certificate chains being retained on the authorized
+backend evidence service; and (4) independent SPDM/NVAT signature, certificate,
+nonce and measurement appraisal of those retained bytes. Enabling the collector
+does not prove that every backend has fully verified CPU+8-GPU evidence.
 
 ---
 
@@ -131,6 +143,12 @@ agreed with `bindings.keyset_digest`. This construction check does not replace
 AMD certificate/report authentication, key-possession verification, the TLS
 session check, or backend GPU evidence checks; complete the full procedure in
 [§3.4 of the normative spec](./ATTESTATION-SPEC-v2.md#34-current-binding--kubeteeattestationv2-quote-bound-per-boot-key).
+This dated derivation capture is not current full-contract acceptance: the
+current context must be `llm.kubetee.ai/tls-possession/` plus the independently
+recomputed `sha256:<64 lowercase hex>` JCS keyset digest, and the separate
+TLS-serving-key nonce proof remains a distinct open gap on the sampled `.22`
+path. An arbitrary or prefix-only context and quote-bound `key_possession`
+alone do not close it.
 
 ### 2.2 Measured agent policy
 
@@ -217,6 +235,18 @@ The lu-b300-40 MiMo capture was cross-checked by register identity against its
 tx-b200-16 twin (MRTD/MRCONFIGID/RTMR1-3 byte-exact) plus the MRCONFIGID
 binding.
 
+**Archived compact v1 envelope scope.** The retained raw file
+`captures/kimi-k3-1-pro-tdx-20261125T012817Z.evidence.json` carries
+`pod: "kimi-k3-1-pro39-sglang-b300-cc-0"`, `issued_at:
+2026-11-25T01:26:30Z` and `valid_until: 2026-11-25T01:31:30Z`, with no
+`vm_config`, GPU block or EAR. Its intentionally expired five-minute epoch is
+not a defect; it is also not a full-bundle configuration/EAR or raw-GPU
+verification artifact. Some surrounding working-capture prose uses
+`kimi-k3-1-pro-sglang-b300-cc-0` (without `pro39`) as a host/capture label.
+These values are reconciled as historical labels, **not** silently rewritten:
+the raw envelope's `pro39` `pod` bytes remain authoritative for that archived
+envelope, and no later identity is inferred by renaming either one.
+
 ---
 
 ## 4. What is proven, and what is not
@@ -230,17 +260,18 @@ Proven / in the measured surface:
   key.
 - Exec into the guest is **measured-denied** (`ExecProcessRequest := false`),
   and stopping the pod destroys the VM and its decrypted memory.
-- The transport code itself is inside the attested image, built from our public
-  fork at an exact commit by a public, SHA-pinned workflow.
+- Transport source/provenance is separately identifiable: the code was built
+  from our public fork at an exact commit by a public, SHA-pinned workflow.
+  This does not place application transport bytes in the TDX launch registers.
 
-**Bounded delivered behavior (release `.8`, Phase 4b, 2026-11-27):** explicit
-`X-KubeTEE-Nonce` mints a fresh CPU quote + 8× GPU SPDM evidence bound to the
-caller nonce, rate-limited to 1/min/key. Ordinary completions use the cached
-epoch. The relayed public envelope carries the compact `gpu` summary +
-`evidence_digest`; the complete raw GPU set is available only on the backend's
-own east-west-mTLS evidence service. This is deployed CPU+8-GPU evidence, not an
-every-request mint promise or a claim that the compact summary alone
-independently verifies every raw GPU report.
+**Historical bounded result (release `.8`, Phase 4b, 2026-11-27; not a current
+release label):** an explicit `X-KubeTEE-Nonce` mint produced a CPU quote and
+8× GPU SPDM frames bound to that caller nonce, rate-limited to 1/min/key;
+ordinary completions used the cached epoch. The relayed public envelope carried
+the compact `gpu` summary + `evidence_digest`, while the complete raw GPU set
+was retained on the backend's east-west-mTLS evidence service. Capture of those
+frames and retention of their bytes do not establish independent SPDM/NVAT
+verification on every backend, an every-request mint, or summary-only proof.
 
 Not claimed:
 
@@ -280,12 +311,14 @@ Not claimed:
 
 ---
 
-## 5. The CoRIM twin and RVPS registration
+## 5. The CoRIM twin and RVPS ingestion preparation
 
-Alongside the JSON records, KubeTEE publishes a **CoRIM** (Concise Reference
-Integrity Manifest, IETF RATS) so a Verifier's **RVPS** (Trustee Reference Value
-Provider Service) can appraise a TDX quote's launch registers against approved
-reference state.
+Alongside the signed JSON records, KubeTEE publishes a detached-signed **CoRIM**
+(Concise Reference Integrity Manifest, IETF RATS) and prepares material suitable
+for a Verifier's **RVPS** (Trustee Reference Value Provider Service). Prepared
+ingestion material or a detached signature is **not live RVPS registration** and
+is not stock-policy appraisal. The multi-record signed JSON registry remains
+the matching authority.
 
 - **CoRIM (CBOR):** [https://kubetee.ai/.well-known/tee-reference-values.cbor](https://kubetee.ai/.well-known/tee-reference-values.cbor)
 - **Detached signature:** `/.well-known/tee-reference-values.cbor.sig` (Ed25519,
@@ -293,28 +326,30 @@ reference state.
 - **Digest:** `/.well-known/tee-reference-values.cbor.sha256`
 - **Human twin + derived URIs:** `/.well-known/tee-reference-values.json`
 
-These four live artifacts are historical compatibility projections. The SNP
-machine-identity publication is **live** in
-[`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json)
-v10 (three active gateway `CHIP_ID`s, signed, independently read back). The
-manifest/generation-pointer reader and staged replacement behavior in
-`scripts/publish-tee-measurements.py` remain implementation + tests for the
-CoRIM publication path. Safe **multi-record CoRIM set** publication
+These four live artifacts are historical compatibility projections. The current
+SNP **v17**, schema `kubetee.tee-measurements/2`, publishes three active gateway
+`CHIP_ID`s, `revoked: []` and separate vendor-custody metadata, with no chain and
+no `not_after`; this signed publication is separate from exclusive custody and
+consumer enforcement. Backend v3 is its own `/1` multi-record artifact with a
+valid chain. The manifest/generation-pointer reader and staged replacement
+behavior in `scripts/publish-tee-measurements.py` remain implementation + tests
+for the CoRIM publication path. Safe **multi-record CoRIM set** publication
 (`kubetee-subnet/scripts/build-tee-reference-values-corim.py`,
 schema `kubetee.tee-reference-values-set/1`) and its RVPS ingest **preparation**
 (`kubetee-subnet/tests/test_reference_values_ingest.py` — detached-signature
 verification before any message exists, sidecar digests, registry-revision
-binding, active-record coverage) are likewise implementation
-+ tests: prepared `RegisterReferenceValue` messages only — **no live RVPS
-registration has been performed or is claimed**. Live
-consumers must not infer one atomically visible generation from independent HTTP
-object reads.
+binding, active-record coverage) are likewise implementation + tests: prepared
+`RegisterReferenceValue` messages only — **no live RVPS registration has been
+performed or is claimed**. Consumers must not infer live registration,
+stock-policy appraisal, or one atomically visible generation from detached
+signatures or independent HTTP object reads.
 
-**Scope: the Kimi-K3.1-Pro record only.** The published CoRIM carries the
-`kimi-k3.1-pro` register set (its model class is `kubetee` /
-`sglang-kimi-k3-1-pro`); the MiMo records exist in the JSON registry and are
-not (yet) represented in RVPS reference state. An RVPS-based verifier appraises
-Kimi evidence; MiMo evidence is appraised against the JSON registry.
+**Scope: the Kimi-K3.1-Pro record only.** The detached CoRIM carries the
+historical `kimi-k3.1-pro` register set (its signed model class is `kubetee` /
+`sglang-kimi-k3-1-pro`). The MiMo records exist only in the JSON matching
+registry. No resulting live Kimi or MiMo RVPS reference state or appraisal is
+claimed. A future custom-policy ingestion would need its own authorization,
+registration and exact-state read-back.
 
 The CoRIM is canonical CBOR (RFC 8949), CoRIM tag **501** wrapping one CoMID tag
 **506** with a single compound reference-triple (all six registers must match
@@ -327,8 +362,9 @@ Digests are SHA-384 (`alg = 7`). The build is byte-reproducible:
 
 Trustee's CoRIM extractor (`rvps/src/extractors/corim/`, v0.23.0) maps each
 reference value to a URI `class.vendor / class.model / mkey / digests`. The model
-class identifies the model (`vendor = kubetee`, `model = sglang-kimi-k3-1-pro`) —
-it carries no deployment or node suffix. These land as:
+class identifies the signed model label (`vendor = kubetee`,
+`model = sglang-kimi-k3-1-pro`), not a hardware-measured model/image identity;
+it carries no deployment or node suffix. Prepared extraction yields:
 
 | URI | Register | Value (SHA-384) |
 |---|---|---|
@@ -341,11 +377,12 @@ it carries no deployment or node suffix. These land as:
 
 (Full values are in the JSON record and the CoRIM; truncated here for width.)
 
-**These URIs are namespaced on purpose.** The stock `default_cpu` attestation
-policy queries **bare** ids (`mr_td`, `rtmr_1`, `rtmr_2`, `xfam`, …), so this
-registration is **inert to live appraisal** — it cannot accidentally affirm an
-arbitrary guest. Only a policy that explicitly queries these namespaced URIs
-appraises against them. A KubeTEE appraisal policy opts in like this:
+**These prepared URIs are namespaced on purpose.** No live registration is
+claimed. In addition, the stock `default_cpu` attestation policy queries **bare**
+ids (`mr_td`, `rtmr_1`, `rtmr_2`, `xfam`, …), so even a future ingestion of only
+these namespaced URIs would not produce stock-policy appraisal. Only a reviewed
+policy that explicitly queries the namespaced URIs could appraise against them.
+An illustrative KubeTEE policy would opt in like this:
 
 ```rego
 package policy
@@ -392,12 +429,27 @@ registry signature/floor checks, and read-back of the exact registered values.
 ## 6. Publication gate and signing key
 
 A generated-but-unsigned record is a **draft**, not evidence — a successful
-hardware appraisal does not establish the claim you are publishing. A record is
-published only after its capture and cross-checks (§3.1) pass, both
-machine-readable projections are published and registered, and the offline
-Ed25519 signature (RFC 8785 JCS over the document with `signature` removed) is
-in place and independently verified against the published verification key
+hardware appraisal does not establish the claim you are publishing. The
+multi-record backend registry is the **matching authority**; publication into
+it requires capture/cross-checks (§3.1) and an independently verified offline
+Ed25519 signature (RFC 8785 JCS over the document with `signature` removed)
+against the published verification key
 ([`tee-measurements-signing-key-2026.json`](https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json)).
+Detached CoRIM publication and prepared RVPS ingestion do not replace that
+matching authority or imply live registration.
+
+The public [`tee-measurements.schema.json`](https://kubetee.ai/.well-known/tee-measurements.schema.json)
+is the authoritative **SNP-only `/2`** schema. The local
+[`tee-measurements-sglang.tdx.schema.json`](./tee-measurements-sglang.tdx.schema.json)
+is the legacy, single-record **TDX `/1` projection** schema under a URN, with
+its validation constraints preserved, not a successor or claimed new public URL. The working
+[`tee-measurements-sglang.tdx.draft.json`](./tee-measurements-sglang.tdx.draft.json)
+uses separate
+[`tee-capture-provenance.schema.json`](./tee-capture-provenance.schema.json):
+it is explicitly unsigned historical capture/provenance, not production
+matching evidence. Its `UNSIGNED-BY-DESIGN (see _note)` marker and signed
+publication metadata are preserved verbatim. The scoped schema does not assert
+current deployment, application/model identity or raw GPU verification.
 
 The verification key (public half) — mirrored here independently of the machine
 record so a website-repo change cannot silently swap it. Verify the two agree

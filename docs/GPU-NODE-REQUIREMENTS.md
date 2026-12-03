@@ -5,9 +5,12 @@
 > **Early Access status (2026-07):** only **Intel TDX** (Intel 6th Gen Xeon)
 > ships in the Early Access release — the validator and runtime classes are
 > tested and live on TDX. **AMD SEV-SNP** (AMD 6th Gen EPYC 9006 Series) is a
-> **Phase 1 roadmap** item: the requirements and verification commands below are
-> kept for reference so miners can pre-qualify hardware, but SEV-SNP is not yet
-> supported by the KubeTEE runtime classes and the validator does not score it.
+> **Phase 1 roadmap** item specifically for **SNP GPU miners**: the requirements
+> and verification commands below are kept for reference so miners can
+> pre-qualify hardware, but SEV-SNP is not yet supported by the external-miner
+> GPU runtime classes and the validator does not score it. The separate owner
+> AMD SEV-SNP CPU gateway is not evidence of SNP GPU-miner delivery and does not
+> relax these requirements or this phase boundary.
 > **Phase 1 — external miners only:** the owner staging miner UID 56
 > (`na-us-oakland-56`) is decommissioned as Phase 1 begins. Only
 > external miners are onboarded, and this entire document applies equally to
@@ -33,7 +36,7 @@ GPU nodes MUST meet **ALL** of these requirements:
 | Vendor | Generation | Codename | Series | Technology |
 |--------|------------|----------|--------|------------|
 | **Intel** | 6th Gen Xeon Scalable | Granite Rapids | Xeon 6xxx | TDX |
-| **AMD** | 6th Gen EPYC | Venice / Verano | EPYC 9006 | **SEV-SNP** (Phase 1 — not in Early Access) |
+| **AMD** | 6th Gen EPYC | Venice / Verano | EPYC 9006 | **SEV-SNP GPU miners** (Phase 1 roadmap — not in Early Access) |
 
 **Deprecated (existing capacity only — NOT accepted for new nodes)**:
 - ⛔ Intel 5th Gen Xeon Scalable (Emerald Rapids) - Xeon 5xxx

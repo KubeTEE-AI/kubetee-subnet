@@ -134,7 +134,7 @@ if __name__ == "__main__":
 ## Confidentiality & Attestation
 
 - **Per-task TEE**: every step runs under `kata-qemu-nvidia-gpu-tdx-runtime-rs` (GPU) or `kata-qemu-tdx-runtime-rs` (CPU). The host and hypervisor cannot read task memory.
-- **CoCo remote attestation**: each task pod attests its image and runtime; pipelines can gate downstream steps on verified attestation evidence.
+- **CoCo remote attestation**: each task pod's hardware report covers measured runtime and guest launch inputs (firmware, kernel, initrd, command line and InitData/policy), not its application image. Pipelines can gate downstream steps on independently verified evidence. Image provenance and admission by immutable digest are a separate requirement, not supplied by those launch registers.
 - **No plaintext secrets in the orchestrator**: DAG / flow code references KBS keys only; the KBS releases secrets into the TEE after attestation.
 - **Confidential artifacts**: intermediate artifacts move through encrypted Longhorn volumes or an encrypted object store; they are decrypted only inside downstream TEE pods.
 

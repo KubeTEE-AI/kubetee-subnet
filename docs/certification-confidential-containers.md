@@ -5,11 +5,13 @@
 > NIST IR 8320, ISO/IEC, CCC, ARM CCA, Intel TDX, AMD SEV-SNP). It is a
 > general-purpose research survey, **not** a description of KubeTEE's own
 > certification status or a statement that KubeTEE is certified under any of
-> these frameworks. KubeTEE's current posture (Intel TDX in Early Access, AMD
-> SEV-SNP as a Phase 3 roadmap item, FIPS-140-2 validated RKE2 baseline) is
-> described in the [README](../README.md) and
-> [GPU-NODE-REQUIREMENTS.md](GPU-NODE-REQUIREMENTS.md). This document is kept
-> for reference and technical depth.
+> these frameworks. KubeTEE's current posture (Intel TDX GPU miners in Early
+> Access, AMD SEV-SNP **GPU miners** as a Phase 1 roadmap item, FIPS-140-2
+> validated RKE2 baseline) is described in the [README](../README.md) and
+> [GPU-NODE-REQUIREMENTS.md](GPU-NODE-REQUIREMENTS.md). The separately operated
+> AMD SEV-SNP CPU gateway does not establish SNP GPU-miner delivery. This
+> document is kept for reference and technical depth; its upstream installation
+> and execution examples are not KubeTEE operational deployment guides.
 
 ## Executive Summary
 
@@ -71,7 +73,7 @@ Configuration follows a simplified approach with confidentiality protection enab
 
 Integration with Kubernetes uses the **Confidential Containers Operator** (https://github.com/confidential-containers/confidential-containers) installed via kubectl apply. Example pod configurations specify runtimeClassName: kata-qemu-snp with standard container definitions. The attestation architecture implements remote attestation protocol in kata-agent, guest enlightenment for measurement requests, quote building for tenant verification, and secure provisioning of encryption keys post-attestation.
 
-Image service offloading enables encrypted container images with keys accessible only inside the guest, image layer decryption within the guest, CRI runtime seeing only encrypted layers, and prevention of host tampering with images. Security limitations are documented: AMD SEV-SNP lacks memory encryption (provides isolation), has no remote attestation in basic SEV mode, lacks secure DMA support, but supports VM migration. Intel TDX provides memory encryption and remote attestation, has secure DMA in specification, and supports VM migration in specification. ARM CCA lacks memory encryption (provides isolation), supports remote attestation, includes secure DMA in specification, and has undefined VM migration. IBM PEF lacks memory encryption (provides isolation), supports remote attestation, has no secure DMA support, lacks VM migration, but provides fully open-source implementation.
+Image service offloading enables encrypted container images with keys accessible only inside the guest, image layer decryption within the guest, CRI runtime seeing only encrypted layers, and prevention of host tampering with images. Security limitations must be stated separately: AMD SEV-SNP **provides memory encryption, isolation and remote attestation**; basic SEV mode does not provide SNP remote attestation. SNP memory-integrity properties depend on the platform mode/configuration and are not a blanket integrity or certification guarantee, secure DMA support is absent, and VM migration support is implementation-dependent. Its lack of standalone FIPS module validation is a separate certification limitation, not an absence of memory encryption. Intel TDX provides memory encryption and remote attestation, has secure DMA in specification, and supports VM migration in specification. ARM CCA lacks memory encryption (provides isolation), supports remote attestation, includes secure DMA in specification, and has undefined VM migration. IBM PEF lacks memory encryption (provides isolation), supports remote attestation, has no secure DMA support, lacks VM migration, but provides fully open-source implementation.
 
 NVIDIA GPU confidential computing support integrates through the **GPU Operator version 24.9.0+** (https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/24.9.0/gpu-operator-confidential-containers.html) with support for Intel TDX and AMD SEV-SNP. Installation deploys NVIDIA Kata Manager for managing kata artifacts, NVIDIA CC Manager for setting confidential computing mode on GPUs, NVIDIA Sandbox Device Plugin for discovering passthrough GPUs, NVIDIA VFIO Manager for loading vfio-pci driver, and Node Feature Discovery for detecting CPU security features.
 

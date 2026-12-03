@@ -6,10 +6,18 @@ A confidential pod is a virtual machine with an encrypted, attested memory bound
 
 Kata is **4.4.0** (upstream `f9cbda4d235b345340bf461e4aaba8c89e841d8d`; `kata-deploy` Fleet bundle, vendored chart `4.4.0+kubetee.1`, `updateStrategy: RollingUpdate`, `maxUnavailable: 1`; deployed on external-miner clusters). KubeTEE uses **only** the runtime-rs classes — the Go shims (`kata-qemu-nvidia-gpu-tdx`, `kata-qemu-tdx`) are retired.
 
-| `runtimeClassName` | Workload |
-|--------------------|----------|
+The following TDX classes are scoped to **external-miner** workloads:
+
+| `runtimeClassName` | External-miner workload |
+|--------------------|-------------------------|
 | `kata-qemu-nvidia-gpu-tdx-runtime-rs` | GPU TEE (NIM / SGLang / Armada GPU jobs) |
-| `kata-qemu-tdx-runtime-rs` | CPU-only TDX (LiteLLM gateway, CPU jobs) |
+| `kata-qemu-tdx-runtime-rs` | CPU-only TDX jobs (for example, a data-preparation worker) |
+
+The separate Subnet-Owner public gateway runs the CPU-only AMD SNP class
+`kata-qemu-snp-runtime-rs` in the owner `kubetee` cluster. It is **not** part of
+external-miner Fleet, does not establish SNP GPU-miner delivery, and has its own
+owner staging path. That staging path is distinct from the external-miner
+no-promotion boundary: neither path promotes workloads into the other.
 
 Keep CoCo `kata-as-coco-runtime` **disabled** — it duplicates these RuntimeClasses.
 

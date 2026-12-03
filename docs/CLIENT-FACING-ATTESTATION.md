@@ -7,12 +7,18 @@ SayGM, or any consumer) needs. Protocol details are in
 backend reference values are in
 [ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md).
 
-**Current deployment:** the gateway is an **AMD SEV-SNP** Kata guest
+**Current deployment (2026-12-03):** the gateway is an **AMD SEV-SNP** Kata guest
 (`kata-qemu-snp-runtime-rs`); the SGLang backend hop is **Intel TDX**
 (`kata-qemu-nvidia-gpu-tdx-runtime-rs`). Evidence is disjoint per TEE: the
 gateway fills `evidence.snp`, the backend fills `quote` + `event_log` +
 `evidence.tdx`. Reject any response whose `tee` disagrees with the populated
-half.
+half. SNP publication **v17** (`kubetee.tee-measurements/2`) has primary `.22`
+provenance, three measured `.22`/`.24` release tuples, three active AMD
+`CHIP_ID`s and `revoked: []`, with no chain and no `not_after`; backend registry
+v3 is a separate signed `/1` artifact and version domain. The v2 dedicated
+evidence-key leg is live, but the separate TLS-serving-key nonce signature is
+missing on the sampled `.22` producer/consumer path, making full gateway
+verification **partial**. PR #430 consumer work remains incomplete.
 
 ---
 
@@ -22,7 +28,7 @@ half.
 |---|---|
 | The serving endpoint is a genuine AMD SNP confidential guest | Signed SNP report and ARK/ASK/VCEK chain, independently verified for the relevant processor generation. |
 | The evidence is fresh for this request | The current **v2** report commits the caller nonce, keyset, per-boot evidence public key and context; `key_possession` verifies under that quote-bound key. The legacy v1 statement is not the current contract. |
-| The same guest terminates the caller's TLS connection | Separately from v2, the gateway signs the nonce with its **KBS-released TLS serving key**; you verify it against the leaf certificate of your own TLS session and compare that key with the keyset. |
+| The same guest terminates the caller's TLS connection | **Required but not complete on the sampled `.22` path:** separately from v2, the gateway must sign the nonce with its **KBS-released TLS serving key**, verified against the leaf of your own TLS session and the keyset. That distinct proof is currently absent, so `key_possession` and an ordinary handshake do not establish this row. |
 | The approved guest composition is running | Launch `MEASUREMENT`, `HOST_DATA`, guest policy and TCB compared with the independently signed reference registry. |
 | The SGLang backend runs the approved composition | The backend's measures (MRTD/RTMR0-3/MRCONFIGID) live as records in the signed registry [`tee-measurements-registry.json`](https://kubetee.ai/.well-known/tee-measurements-registry.json); the evidence is legitimate iff its registers match **any active record** for the same `tee`. |
 | Which serving replica minted the report | The endpoint's `pod` field and the TLS-session binding. A standalone request is load-balanced; it does not identify a separate chat request's replica. |
@@ -40,14 +46,18 @@ half.
   Backend per-boot evidence-key generation is also still open. The v2 single
   evidence-key proof is binder-8 class, not EAT M2, RFC 9261, or complete
   zero-operator trust.
-- The AMD `CHIP_ID` pin is live for the three gateway SNP replicas
-  (`tee-measurements.json` v10, signed and read back), but there is **no
-  deployed TDX PIID pin** and no exclusive physical-instance guarantee. The
-  singular `capture.report_sha256` records the first authenticated report while
-  `observed_pod_identities` names all three verified pods. Custody metadata
-  remains vendor-supplied and in the TCB. The Kimi-only CoRIM is a format twin,
-  not Veraison SEV-SNP appraisal or a general matcher; the signed JSON registry
-  remains normative.
+- SNP v17 publishes three active AMD `CHIP_ID`s and `revoked: []` for the
+  gateway, with signed custody metadata, but there is **no deployed TDX PIID
+  pin** and no exclusive physical-instance guarantee. Signed metadata does not
+  establish exclusive custody; PR #430 consumer enforcement is a separate gate.
+  The singular `capture.report_sha256` records the first authenticated report
+  while `observed_pod_identities` names the historical verified pods. Custody
+  remains vendor-supplied and in the TCB. Public backend v3 has no per-record
+  TDX `machine_identity`/`machine_custody`, so no successful strict live TDX
+  identity read-back is claimed. The standalone matcher applies revocation
+  before active membership at `registry.rs:722-744`. Prepared or detached-signed
+  CoRIM does not mean live RVPS registration; the signed multi-record JSON
+  registry remains matching authority.
 - Reusable, KBS-released keys are not a zero-operator-trust claim; KBS
   administration and trusted storage remain in the trust boundary.
 - The proof-of-inference tier (`X-KubeTEE-Proof`) attaches the serving pod's
@@ -102,8 +112,12 @@ fail-closed: a malformed nonce returns 400, inability to obtain evidence returns
 > `keyset.phase6_key_attestation` and a `key_possession` block, and its
 > `report_data_statement` is the v2 form (`context` / `keyset_digest` /
 > `nonce` / `pkix_pubkey_b64url` / `purpose`), with
-> `report_data = SHA-384(tag ‖ framed(…)) ‖ 16 zero bytes`. The binding
-> contract and the exact verification steps are in
+> `report_data = SHA-384(tag ‖ framed(…)) ‖ 16 zero bytes`. In v2 `context`,
+> the literal `sha256:` + 64-lowercase-hex keyset digest independently
+> recomputed from JCS(keyset) follows `llm.kubetee.ai/tls-possession/`; arbitrary
+> or fixed context is not conformant. The separate `tls_possession` nonce proof
+> remains required for full verification, though the sampled `.22` path lacks
+> it. The binding contract and exact verification steps are in
 > [ATTESTATION-SPEC-v2.md §3.4](./ATTESTATION-SPEC-v2.md#34-current-binding--kubeteeattestationv2-quote-bound-per-boot-key).
 
 The following is a **LEGACY v1 schema illustration retained only for old
@@ -178,9 +192,13 @@ Numeric fields are JSON unsigned-byte arrays. A `cert_type` label is not proof
 that a certificate is an ARK, ASK or VCEK; verify the actual chain and chip
 relation. The signing algorithm in the production keyset is RS256; ES256 is
 permitted for an appropriate serving leaf, but never accept a mismatch between
-declared algorithm and certificate public key. `appraisal` can be omitted if the
-boot EAR is unavailable — that does not remove the need for the report, request
-binding and TLS-possession checks.
+declared algorithm and certificate public key. `appraisal` can be omitted if no
+boot EAR is attached; absence is compatible with independent hardware appraisal
+and does not prove producer EAR unavailability. It does not remove the report,
+request-binding and separate TLS-nonce requirements. For complete full-bundle
+EAR-inclusive acceptance, a present EAR must be verified under pinned AS trust
+roots and the verifier's policy; an unappraisable present EAR fails acceptance.
+PR #430 does not claim EAR appraisal.
 
 For an Intel TDX backend response, `quote` (Intel DCAP quote carrying TDINFO
 `MRTD`, `RTMR0–3`, `MRCONFIGID`), `event_log` (TCC event log whose replay
@@ -196,7 +214,11 @@ field). Both carry `initdata_toml` (verbatim), `initdata_sha384`, `algorithm`,
 `version`, `role`, `runtime_class`, `files`. The **compact inline envelope**
 (`X-KubeTEE-Backend-Evidence`, §4) is the exception: it does **not** carry
 `vm_config` — fetch the full bundle (its `…-Location`) to run the InitData check.
-Hash `initdata_toml` and compare to the quote field per §2.3 of
+A claimed full bundle without it MUST be rejected, not silently **SKIP** the
+check. Recompute SHA-384 over the exact served TOML and require equality with
+the full `initdata_sha384` mirror; for SNP the first 32 bytes must equal
+authenticated `HOST_DATA`, and for TDX the full digest must equal authenticated
+`MRCONFIGID`, per §2.3 of
 [ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md).
 
 ---
@@ -244,7 +266,7 @@ OpenAI call.
 | `X-KubeTEE-Binding-Statement` | Exact v2 JCS statement (`context` / `keyset_digest` / `nonce` / `pkix_pubkey_b64url` / `purpose`) to parse and re-derive. |
 | `X-KubeTEE-Binding-Keyset-Digest` | Served digest of the keyset; independently recompute it from that keyset, including `phase6_key_attestation`. |
 | `X-KubeTEE-Key-Possession-Input`, `…-Alg`, `…-Signature` | Inputs, algorithm (`quote_report_data` / `ecdsa-secp256r1-sha256`) and signature for the single **binder-8-class** v2 evidence-key proof over `report_data`. This is not EAT M2 or RFC 9261. |
-| `X-KubeTEE-TLS-Signature`, `X-KubeTEE-TLS-Signature-Alg`, `X-KubeTEE-TLS-Signature-Input` | **Separate** KBS-released TLS-serving-key nonce signature, algorithm and signature-input convention. |
+| `X-KubeTEE-TLS-Signature`, `X-KubeTEE-TLS-Signature-Alg`, `X-KubeTEE-TLS-Signature-Input` | Normative **separate** KBS-released TLS-serving-key nonce signature, algorithm and input. Missing on the sampled `.22` producer/consumer path; full acceptance remains partial, and v2 `key_possession` is not a substitute. |
 | `X-KubeTEE-TLS-Cert-SHA256` | SHA-256 of the serving leaf's DER, to match the caller's own TLS certificate. |
 | `X-KubeTEE-Backend`, `X-KubeTEE-Backend-Endpoint` | Routed model/backend identity. |
 | `X-KubeTEE-Backend-Attested` | `boot-time (Trustee EAR; east-west mTLS)` (evidence gap), `hardware-evidence (shared epoch cache)`, or `hardware-evidence (fresh cpu+gpu, nonce-bound)` (fresh `X-KubeTEE-Nonce` mint). The label states the **evidence boundary**, not that model-output bytes are signed. |
@@ -547,21 +569,35 @@ Behavior to rely on:
 
 The full rules and exact reference contracts are in
 [ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) §6. Use any native SNP
-implementation — e.g. stock **`sev 7.1.0`** (its pure-Rust crypto backend;
-OpenSSL is not required) or an equivalent independent verifier. No patch
-to CoCo, Trustee or KBS is needed to consume this contract.
+implementation. The reviewed Rust implementations use **`sev` 9.0.0 as a
+library**, configured with `default-features = false` and
+`features = ["snp", "crypto_nossl"]`; this is the pure-Rust P-384/SHA-2 path
+and does not require OpenSSL. Their integration pins the authentic AMD root,
+verifies the ARK/ASK/VCEK chain and VCEK-issued report, and applies
+current-TCB/mitigation checks separately from structural SNP report-version
+support. That library support is not a claim that an unextended stock `sev`
+CLI executes the whole end-to-end checklist. An equivalent independent
+verifier is permitted; no patch to CoCo, Trustee or KBS is needed to consume
+this contract.
 
 1. **Explicit type and framing.** Require `tee=snp`, `tee_type=snp`,
    `runtime_class=kata-qemu-snp-runtime-rs` and
    `evidence.snp.schema=kubetee.snp-evidence/1`.
-2. **AMD authenticity.** Support report versions 3–5; require VMPL0 and expected
+2. **AMD authenticity.** Support structural report versions 3–5, separately
+   from any effective v5 mitigation requirement; require VMPL0 and expected
    field lengths. Validate ARK/ASK/VCEK by cryptographic roles, AMD root and
-   processor/chip generation. Verify the report signature and approved reported
-   TCB. Certificate labels alone are insufficient.
+   processor/chip generation. Verify the report signature and appropriate
+   intermediate revocation status from the authenticated parent-ARK chain, not
+   an assumed ASK self-CRL. Certificate labels alone are insufficient.
 3. **Composition and policy.** Compare the signed report's 48-byte launch
-   `measurement`, 32-byte `host_data`, guest policy and TCB with the signed
-   registry. Require debug-off, migration-agent-off and measured denied
-   guest-control operations; text declaring these alone is not enough.
+   `measurement`, 32-byte `host_data` against the chosen SNP release tuple.
+   Require the exact signed debug/migration/SMT/ABI/`guest_policy` tuple and
+   apply signed `bootloader`/`tee`/`snp`/`microcode` values component by
+   component as minimum TCB floors, not exact-equality ceilings. Where policy
+   requires v5 mitigations, check both mitigation vectors; where required,
+   check authenticated `PLATFORM_INFO.ALIAS_CHECK_COMPLETE` (bit 5), which is
+   not SMT or guest policy. These are requirements, not a claim every captured
+   report has passed every check.
 4. **Keyset digest.** Canonicalize the served keyset using RFC 8785 JCS, compute
    its SHA-256, and check the resulting value in the statement. `signing_keys`
    is empty in this deployment. The TLS identity named in the keyset is
@@ -596,6 +632,9 @@ to CoCo, Trustee or KBS is needed to consume this contract.
                          ensure_ascii=False).encode("utf-8")
    digest = "sha256:" + hashlib.sha256(jcs(payload["keyset"])).hexdigest()
    assert fields["keyset_digest"] == payload["bindings"]["keyset_digest"] == digest
+   # Literal sha256:<64 lowercase hex>, independently recomputed (never supplied
+   # as a separate context digest). The fixed prefix alone is not conformant.
+   assert fields["context"] == "llm.kubetee.ai/tls-possession/" + digest
    p6 = [e for e in payload["keyset"]["phase6_key_attestation"]
          if e["domain"] == "llm.kubetee.ai" and e["purpose"] == V2]
    assert len(p6) == 1 and p6[0]["pkix_pubkey_b64url"] == fields["pkix_pubkey_b64url"]
@@ -621,10 +660,13 @@ to CoCo, Trustee or KBS is needed to consume this contract.
    acceptance. The old SHA-256(statement) ‖ 32-zero-byte snippet is **legacy v1
    only**, not an alternate current verification path. TLS possession below is
    a separate check; this v2 proof is not RFC 9261 or EAT M2.
-6. **TLS possession.** Read the leaf directly from your TLS socket, hash its DER
-   and SPKI, match the keyset plus `tls_cert_sha256`, and verify the nonce
-   signature. The report signature, TLS signature and registry signature are
-   three separate trust operations.
+6. **Separate TLS nonce possession (normative).** Read the leaf directly from
+   your TLS socket, hash its DER and SPKI, match the keyset plus
+   `tls_cert_sha256`, and verify the serving-key nonce signature. The report
+   signature, TLS signature and registry signature are three separate trust
+   operations. The sampled `.22` producer/consumer path omits this proof, so
+   full acceptance is partial: never substitute quote-bound `key_possession`
+   or a normal TLS handshake for it.
 7. **Registry.** Validate the schema, canonicalize the registry without its
    `signature` member, and verify its Ed25519 signature using the separately
    published public key. **Before trusting any record**, verify the registry's
@@ -632,12 +674,19 @@ to CoCo, Trustee or KBS is needed to consume this contract.
    [ATTESTATION-SPEC-v2.md §5](./ATTESTATION-SPEC-v2.md) "Registry
    anti-rollback") and reject any `version` below your previously accepted
    floor. A chain-less or rolled-back registry must not be used to approve
-   measurements (a stale pre-revocation registry has a valid signature — only
-   the floor catches it). Keep that floor across restarts (e.g. persist the
-   highest accepted `version`).
-8. **Optional EAR.** Validate the boot RCAR's native evidence and Trustee policy
-   if present. Do not substitute it for the caller's nonce binding or the
-   current connection's possession proof.
+   measurements for a **returning** verifier (a stale pre-revocation registry
+   has a valid signature — only the floor catches it). Keep that floor across
+   restarts (e.g. persist the highest accepted `version`). On first contact, a
+   chain and a freshly initialized local floor do not prove newest revocation
+   state or complete history; that remains OPEN pending a separately reviewed
+   witness. Do not invent epochs or witness formats. This chain belongs only to
+   the backend registry, not SNP `/2` v17, which has no chain.
+8. **Optional boot EAR.** For complete full-bundle EAR-inclusive acceptance,
+   evaluate a present EAR's native Trustee evidence under pinned AS trust roots
+   and the verifier's policy, failing if it cannot be appraised. Absence is
+   compatible with independent hardware appraisal and proves neither producer
+   EAR unavailability nor request freshness. Never substitute an optional boot
+   EAR for the caller's nonce binding or the separate TLS-serving-key proof.
 
 Reject missing evidence, unknown types, certificate failures, report mismatches,
 bad guest policy, unapproved measurements and TLS mismatches. Do not downgrade
@@ -658,7 +707,7 @@ def b64url_decode(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 def verify_backend_envelope(header_value: str, nonce_hex: str, *,
-                            registry, as_jwks, amd_root):
+                            registry, as_jwks, amd_root, full_bundle: bool):
     env = json.loads(b64url_decode(header_value))
 
     # 1. Self-describing type + disjoint evidence. The schema is the TEE
@@ -714,12 +763,20 @@ def verify_backend_envelope(header_value: str, nonce_hex: str, *,
     #     X-KubeTEE-Backend-Evidence-Location). TDX binds mrconfigid (full 48);
     #     SNP binds host_data (sha384 truncated to 32).
     vm = env.get("evidence", {}).get("vm_config") or env.get("vm_config")
-    if vm and vm.get("initdata_toml"):
+    if full_bundle:
+        # A claimed full bundle may not silently SKIP a missing deployment
+        # configuration. Also check the full convenience mirror before the
+        # authenticated hardware comparison.
+        assert vm and vm.get("initdata_toml"), "full bundle missing InitData"
         d = hashlib.sha384(vm["initdata_toml"].encode("utf-8")).digest()
+        mirror = bytes.fromhex(vm["initdata_sha384"].removeprefix("hex:"))
+        assert d == mirror, "InitData mirror is not SHA-384(TOML)"
         if tdx:
             assert d == regs.mrconfigid, "initdata_toml does not hash to MRCONFIGID"
         else:
             assert d[:32] == regs.host_data, "initdata_toml does not hash to host_data"
+    else:
+        assert vm is None, "compact envelope unexpectedly carries vm_config"
 
     # 4c. Registry anti-rollback (Phase 6 §3.2) — BEFORE trusting any record:
     #     verify the chain + reject any revision below your accepted floor.
@@ -731,7 +788,9 @@ def verify_backend_envelope(header_value: str, nonce_hex: str, *,
     # 5. Boot EAR (bulk bundles only) — verify AS signature + Trustee policy,
     #    but NEVER use it to clear a breaker trip or replace Layer 2.
     if env.get("appraisal", {}).get("ear_token"):
-        verify_ear_jwt(env["appraisal"]["ear_token"], as_jwks)          # VERIFY
+        # Present but unappraised/unappraisable EAR fails complete full-bundle
+        # EAR-inclusive acceptance; this call must not merely parse/display.
+        appraise_ear_with_pinned_policy(env["appraisal"]["ear_token"], as_jwks)
 
     return True
 ```
@@ -790,15 +849,14 @@ registry (Ed25519-signed; verification key via its `key_url`):
 | Document | Records | Human doc | Status |
 |---|---|---|---|
 | [`tee-measurements-registry.json`](https://kubetee.ai/.well-known/tee-measurements-registry.json) | **all backend records** (schema `kubetee.tee-measurements-registry/1`) — `nim-terminator` TDX records for Kimi-K3.1-Pro and MiMo-v2.6-Pro (per model × node), each with the six registers (`MRTD`/`MRCONFIGID`/`RTMR0-3`) captured from the booted guest's quote + CCEL replay | [ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md) | **Active** (signed) |
-| `litellm` (SNP gateway) | [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) | [ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) §2–5 | **Active** (signed) |
-| `nim-terminator` **CoRIM twin** | [`tee-reference-values.cbor`](https://kubetee.ai/.well-known/tee-reference-values.cbor) (detached `.sig`, `.sha256`, human `.json`) | [ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md) §5 | **Active** (signed) — **Kimi record only**: the same six registers as a CoRIM (CBOR tag 501/506, SHA-384) for RVPS-based verifiers, with a detached Ed25519 `.sig` over the raw CBOR bytes |
+| `litellm` (SNP gateway) | [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) | [ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) §2–5 | **v17, `/2`, signed** — primary `.22` plus three measured `.22`/`.24` tuples; no chain or `not_after` |
+| `nim-terminator` **CoRIM twin** | [`tee-reference-values.cbor`](https://kubetee.ai/.well-known/tee-reference-values.cbor) (detached `.sig`, `.sha256`, human `.json`) | [ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md) §5 | **Detached-signed Kimi-only publication/projection** — not live RVPS registration or stock-policy appraisal; the same six historical quote-minting registers as a CoRIM (CBOR tag 501/506, SHA-384) |
 
 **One registry, match-any-active-record (no per-model pin).** You do not pin one
-reference per model or per image. Fetch the registry, verify its Ed25519
-signature against the pinned public key, and accept the backend evidence iff its
-registers match **any** record whose `status` is `active` and — when the record
-sets `valid_until` — whose `valid_until` is still in the future, for the same
-`tee`. The registry's own `policy` block states this:
+reference per model or per image. Fetch the registry and verify its Ed25519
+signature against the pinned public key before matching backend evidence to its
+registers. The following is an **observation of the current public signed
+JSON**, including its existing non-strict explanatory `match_note`:
 
 ```json
 "policy": {
@@ -813,6 +871,15 @@ sets `valid_until` — whose `valid_until` is still in the future, for the same
   "hard_expiry": "valid_until is OPTIONAL and manual-only (e.g. throwaway canaries); absent = no expiry ..."
 }
 ```
+
+**Verifier behavior is deliberately stricter than that explanatory text:** match
+only a record whose `status` is `active` for the same `tee`, and when
+`valid_until` is set compare parsed RFC3339 instants and require
+`now < valid_until`; equality is expired. `active` means eligible under the
+signed matching policy, not proof that the record's pod is currently online.
+All **three** live backend records omit `valid_until`; optional hard expiry is
+therefore **Absent** for each, with no fabricated expiry date. This preserves
+the no-fixed-expiry policy and does not modify the backend publication in place.
 
 **Record lifecycle (current + previous per chain).** A record's *generation* is
 its immutable `image_ref`; its *chain* is (model, role, tee). The newest **two**
@@ -854,7 +921,21 @@ record in this registry; the verifier needs no change.
   [ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md)
   §1.
 
-## 7. Current coverage and remaining gates (2026-11-29)
+**Schema and capture authority.** The public
+[`tee-measurements.schema.json`](https://kubetee.ai/.well-known/tee-measurements.schema.json)
+is SNP-only `/2`. The repository-local
+[`tee-measurements-sglang.tdx.schema.json`](./tee-measurements-sglang.tdx.schema.json)
+retains historical TDX `/1` validation under a URN, without claiming a new
+public HTTP schema. The unsigned
+[`tee-measurements-sglang.tdx.draft.json`](./tee-measurements-sglang.tdx.draft.json)
+is historical capture/provenance under
+[`tee-capture-provenance.schema.json`](./tee-capture-provenance.schema.json),
+never production matching evidence. The multi-record backend registry is the
+matching authority. Neither local schema upgrades the draft into current
+deployment, application/model identity or independently verified raw GPU proof;
+the placeholder signature is exactly an unsigned marker.
+
+## 7. Current coverage and remaining gates (2026-12-03)
 
 **Verified public reference-value read-back.** The backend v3 registry, SNP
 measurement document, public key and Kimi CoRIM/detached signature were fetched
@@ -899,15 +980,21 @@ The following required verification and delivery gates remain open:
    certificate chains require the authorized backend east-west evidence path.
    Verifying that material independently remains an additional gate, not
    something the compact summary proves on its own.
-5. **Identity, consumer and release gates:** no live signed TDX PIID pin is
-   claimed. Fresh per-replica Intel collateral, its signed publication and
-   live read-back remain outstanding. The AMD/v2 SayGM consumer is still
-   [open in taostat/gm-miner PR #430](https://github.com/taostat/gm-miner/pull/430),
-   not a merged worker rollout. Website exact-registry-byte/authenticated-floor
-   and multi-record ingest preparations remain local; no v4 has been signed,
-   published or deployed. Separate legacy HTTP sidecars are not claimed to be
-   one atomically visible generation. The gateway head/base OpenAPI comparison
-   remains unfinished.
+5. **TLS proof, identity, consumer, rollback-head and release gates:** the v2
+   dedicated evidence key is live, but the sampled `.22` producer/consumer
+   path omits the distinct TLS-serving-key nonce proof, so it is partial.
+   [PR #430](https://github.com/taostat/gm-miner/pull/430) remains open and is
+   not a merged worker rollout, a complete TLS-proof consumer, EAR appraisal or
+   backend/GPU verification. No live signed TDX PIID pin is claimed; public
+   backend v3 lacks strict per-record `machine_identity`/`machine_custody`, so
+   no strict live TDX identity read-back is claimed. Backend chain/floors help
+   returning clients; first-contact newest-revocation/complete-history remains
+   OPEN pending a reviewed witness. Website multi-record CoRIM/RVPS ingest is
+   preparation, not live registration or stock-policy appraisal. Website
+   exact-registry-byte/authenticated-floor preparations remain local; no v4
+   has been signed, published or deployed. Separate legacy HTTP sidecars are
+   not claimed to be one atomically visible generation. The gateway head/base
+   OpenAPI comparison remains unfinished.
 
 Full Phase 6 status and its work queue are in
 [ATTESTATION-PHASE6-TRUST-BOOTSTRAP.md](./ATTESTATION-PHASE6-TRUST-BOOTSTRAP.md).
