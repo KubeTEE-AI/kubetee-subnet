@@ -1,6 +1,6 @@
 {
   "_comment": "CAPTURE + PROVENANCE WORKING RECORD (SUPERSEDED AS EVIDENCE). Measurements captured & cross-validated 2026-11-25. The AUTHORITATIVE SIGNED evidence record is the published /.well-known/tee-measurements-sglang.tdx.json — signed 2026-11-25 with Ed25519 key_id kubetee-measurements-2026-11-25 (RFC 8785 JCS over the 9-key gold record with the signature member removed). This draft retains the full capture provenance (quote body, CCEL replay, launch-input hashes, image lineage) that the published record compresses; it is NOT itself the evidence and is unsigned by design. Human twin: docs/ATTESTATION-REFERENCE-MEASURES-SGLANG.md. MRTD/RTMR0-3/MRCONFIGID were read from a booted guest's hardware quote and cross-checked (report_data binding MATCH + CCEL replay reproduces all four RTMRs).",
-  "schema": "kubetee.tee-measurements/1",
+  "schema": "kubetee.tee-capture-provenance/1",
   "version": 1,
   "status": "draft",
   "not_before": "2026-11-24T00:00:00Z",

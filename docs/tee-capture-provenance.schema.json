@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kubetee:docs:tee-capture-provenance.schema.json",
+  "title": "Historical unsigned TDX capture and provenance record",
+  "description": "Schema for an explicitly unsigned, historical capture/provenance record. It describes the shape of a past observation and its source/image lineage, not current deployment state, application or model identity, production matching eligibility, or independent verification of raw GPU evidence. The multi-record backend registry is the matching authority; this capture schema is not a successor to either public measurements schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "_comment", "schema", "version", "status", "not_before", "key_id",
+    "role", "subject", "tee", "runtime_class", "provenance", "measurements",
+    "initdata", "agent_policy", "capture_evidence", "capture_blockers",
+    "guest", "images", "report_data", "transport", "claims_not_made", "signature"
+  ],
+  "properties": {
+    "_comment": { "type": "string", "minLength": 1 },
+    "schema": { "const": "kubetee.tee-capture-provenance/1" },
+    "version": { "type": "integer", "minimum": 1 },
+    "status": { "const": "draft" },
+    "not_before": { "type": "string", "format": "date-time" },
+    "key_id": { "type": "string", "minLength": 1 },
+    "role": { "type": "string", "minLength": 1 },
+    "subject": { "type": "string", "minLength": 1 },
+    "tee": { "const": "tdx" },
+    "runtime_class": { "const": "kata-qemu-nvidia-gpu-tdx-runtime-rs" },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_repo", "source_repo_note", "transport_branch", "source_commit",
+        "transport_fix_commit", "image_ref", "amd64_manifest_digest", "build_run",
+        "validated_at", "validated_on", "_quote_minting_image", "superseded_canary",
+        "pending_roll_image", "transport_overlay_base_images"
+      ],
+      "properties": {
+        "source_repo": { "type": "string", "format": "uri" },
+        "source_repo_note": { "type": "string" },
+        "transport_branch": { "type": "string", "minLength": 1 },
+        "source_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "transport_fix_commit": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
+        "image_ref": { "type": "string", "minLength": 1 },
+        "amd64_manifest_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "build_run": { "type": "string", "format": "uri" },
+        "validated_at": { "type": "string", "format": "date" },
+        "validated_on": { "type": "string", "minLength": 1 },
+        "_quote_minting_image": { "type": "string", "minLength": 1 },
+        "superseded_canary": { "type": "string", "minLength": 1 },
+        "pending_roll_image": { "type": "string", "minLength": 1 },
+        "transport_overlay_base_images": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tag", "base", "build_run", "image_ref", "model_layer_patches"],
+            "properties": {
+              "tag": { "type": "string", "minLength": 1 },
+              "base": { "type": "string", "minLength": 1 },
+              "upstream_base_image": { "type": "string", "minLength": 1 },
+              "build_run": { "type": "string", "format": "uri" },
+              "image_ref": { "type": "string", "minLength": 1 },
+              "model_layer_patches": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "measurements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mrtd", "rtmr0", "rtmr1", "rtmr2", "rtmr3", "mrconfigid", "_capture"],
+      "properties": {
+        "mrtd": { "$ref": "#/$defs/hex48Measurement" },
+        "rtmr0": { "$ref": "#/$defs/hex48Measurement" },
+        "rtmr1": { "$ref": "#/$defs/hex48Measurement" },
+        "rtmr2": { "$ref": "#/$defs/hex48Measurement" },
+        "rtmr3": { "$ref": "#/$defs/hex48Measurement" },
+        "mrconfigid": { "$ref": "#/$defs/hex48Measurement" },
+        "_capture": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human provenance for the historical observation; not a raw evidence object."
+        }
+      }
+    },
+    "initdata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha384", "algorithm", "host_data_prefix32", "host_data_semantics",
+        "role", "annotation", "kbs_url", "files"
+      ],
+      "properties": {
+        "sha384": { "type": "string", "pattern": "^[0-9a-f]{96}$" },
+        "algorithm": { "const": "sha384" },
+        "host_data_prefix32": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "host_data_semantics": { "type": "string", "minLength": 1 },
+        "role": { "type": "string", "minLength": 1 },
+        "annotation": { "type": "string", "minLength": 1 },
+        "kbs_url": { "type": "string", "format": "uri" },
+        "files": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["aa.toml", "cdh.toml", "policy.rego"],
+          "properties": {
+            "aa.toml": { "type": "string" },
+            "cdh.toml": { "type": "string" },
+            "policy.rego": { "type": "string" }
+          }
+        }
+      }
+    },
+    "agent_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "_note", "ExecProcessRequest", "WriteStreamRequest", "ReadStreamRequest",
+        "exec_process_allowed"
+      ],
+      "properties": {
+        "_note": { "type": "string" },
+        "ExecProcessRequest": { "type": "boolean" },
+        "WriteStreamRequest": { "type": "boolean" },
+        "ReadStreamRequest": { "type": "boolean" },
+        "exec_process_allowed": { "const": false }
+      }
+    },
+    "capture_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "_note", "qemu_binary", "machine", "vcpus", "memory", "kernel_file",
+        "kernel_sha256", "rootimg_file", "rootimg_sha256", "bios_file",
+        "bios_sha256", "tdx_guest_mrconfigid_b64", "quote_generation_socket",
+        "kernel_cmdline_measured_params", "rtmr_replay_rule", "initdata_toml_match"
+      ],
+      "properties": {
+        "_note": { "type": "string" },
+        "qemu_binary": { "type": "string", "minLength": 1 },
+        "machine": { "type": "string", "minLength": 1 },
+        "vcpus": { "type": "integer", "minimum": 1 },
+        "memory": { "type": "string", "minLength": 1 },
+        "kernel_file": { "type": "string", "minLength": 1 },
+        "kernel_sha256": { "$ref": "#/$defs/hex64" },
+        "rootimg_file": { "type": "string", "minLength": 1 },
+        "rootimg_sha256": { "$ref": "#/$defs/hex64" },
+        "bios_file": { "type": "string", "minLength": 1 },
+        "bios_sha256": { "$ref": "#/$defs/hex64" },
+        "tdx_guest_mrconfigid_b64": { "type": "string", "minLength": 1 },
+        "quote_generation_socket": { "type": "string", "minLength": 1 },
+        "kernel_cmdline_measured_params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["dm_verity_root", "extension_gpu_root_hash", "extension_coco_root_hash"],
+          "properties": {
+            "dm_verity_root": { "type": "string", "minLength": 1 },
+            "extension_gpu_root_hash": { "$ref": "#/$defs/hex64" },
+            "extension_coco_root_hash": { "$ref": "#/$defs/hex64" }
+          }
+        },
+        "rtmr_replay_rule": { "type": "string", "minLength": 1 },
+        "initdata_toml_match": { "type": "string", "minLength": 1 }
+      }
+    },
+    "capture_blockers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "_note", "resolved_fields", "why_host_side_was_blocked",
+        "root_cause_of_initial_404", "recomputation_tool_gap"
+      ],
+      "properties": {
+        "_note": { "type": "string" },
+        "resolved_fields": {
+          "type": "array",
+          "items": { "enum": ["mrtd", "rtmr0", "rtmr1", "rtmr2", "rtmr3"] },
+          "uniqueItems": true
+        },
+        "why_host_side_was_blocked": { "type": "string", "minLength": 1 },
+        "root_cause_of_initial_404": { "type": "string", "minLength": 1 },
+        "recomputation_tool_gap": { "type": "string", "minLength": 1 }
+      }
+    },
+    "guest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kata_version", "kata_commit", "kata_deploy_chart", "ovmf_version",
+        "ovmf_fd_sha256", "ovmf_note", "shim_sha256", "shim_note",
+        "shim_overlay_image", "shim_carried_fixes", "shim_dropped_fixes",
+        "nvidia_guest_driver"
+      ],
+      "properties": {
+        "kata_version": { "type": "string", "minLength": 1 },
+        "kata_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "kata_deploy_chart": { "type": "string", "minLength": 1 },
+        "ovmf_version": { "type": "string", "minLength": 1 },
+        "ovmf_fd_sha256": { "$ref": "#/$defs/hex64" },
+        "ovmf_note": { "type": "string" },
+        "shim_sha256": { "$ref": "#/$defs/hex64" },
+        "shim_note": { "type": "string" },
+        "shim_overlay_image": { "type": "string", "minLength": 1 },
+        "shim_carried_fixes": { "$ref": "#/$defs/stringArray" },
+        "shim_dropped_fixes": { "$ref": "#/$defs/stringArray" },
+        "nvidia_guest_driver": { "type": "string", "minLength": 1 }
+      }
+    },
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sglang", "fetch-secrets", "sandbox_image"],
+      "properties": {
+        "sglang": { "type": "string", "minLength": 1 },
+        "fetch-secrets": { "type": "string", "minLength": 1 },
+        "sandbox_image": { "type": "string", "minLength": 1 }
+      }
+    },
+    "report_data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema", "purpose", "algorithm", "statement", "size", "nonce",
+        "certificate_anchor", "_surface_note"
+      ],
+      "properties": {
+        "schema": { "type": "string", "minLength": 1 },
+        "purpose": { "type": "string", "minLength": 1 },
+        "algorithm": { "type": "string", "minLength": 1 },
+        "statement": { "type": "string", "minLength": 1 },
+        "size": { "const": 64 },
+        "nonce": { "type": "string", "minLength": 1 },
+        "certificate_anchor": { "type": "string", "minLength": 1 },
+        "_surface_note": { "type": "string" }
+      }
+    },
+    "transport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind", "mtls_port", "mtls_mode", "health_port", "health_paths",
+        "health_behavior", "client_cert_required", "leaf_eku",
+        "private_key_custody", "exec_probes"
+      ],
+      "properties": {
+        "kind": { "type": "string", "minLength": 1 },
+        "mtls_port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "mtls_mode": { "type": "string", "minLength": 1 },
+        "health_port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "health_paths": { "$ref": "#/$defs/stringArray" },
+        "health_behavior": { "type": "string", "minLength": 1 },
+        "client_cert_required": { "type": "boolean" },
+        "leaf_eku": { "type": "string", "minLength": 1 },
+        "private_key_custody": { "type": "string", "minLength": 1 },
+        "exec_probes": { "const": false }
+      }
+    },
+    "claims_not_made": { "$ref": "#/$defs/stringArray" },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["_note", "alg", "key_id", "canonicalization", "sig"],
+      "properties": {
+        "_note": { "type": "string", "minLength": 1 },
+        "alg": { "const": "ed25519" },
+        "key_id": { "type": "string", "minLength": 1 },
+        "canonicalization": { "const": "RFC8785-without-signature-member" },
+        "sig": {
+          "const": "UNSIGNED-BY-DESIGN (see _note)",
+          "description": "Required unsigned marker retained verbatim. It is not a signature and supplies no evidence."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "hex48Measurement": {
+      "type": "string",
+      "pattern": "^hex:[0-9a-f]{96}$",
+      "description": "Historical TDX launch-register projection, not an application/model measurement."
+    },
+    "hex64": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "stringArray": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

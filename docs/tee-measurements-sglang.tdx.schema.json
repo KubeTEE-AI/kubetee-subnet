@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kubetee.ai/.well-known/tee-measurements.schema.json",
-  "title": "kubetee.tee-measurements/1",
-  "description": "KubeTEE reference-value projection served at /.well-known/tee-measurements.json (signed twin of the CoRIM at /.well-known/tee-reference-values.cbor). Spec: ATTESTATION-SPEC-v2.md §3.",
+  "$id": "urn:kubetee:historical:tee-measurements-sglang.tdx.schema.json",
+  "title": "Historical KubeTEE TDX single-record projection, kubetee.tee-measurements/1",
+  "description": "Local historical schema for the TDX-only projection at the separately published /.well-known/tee-measurements-sglang.tdx.json. This repository-local URN and filename assert no public HTTP schema endpoint. It is not a planned successor and is not a backend matching authority. The public tee-measurements.schema.json URL instead serves the current SNP-only kubetee.tee-measurements/2 schema; the multi-record backend registry is the matching authority.",
   "type": "object",
   "required": ["schema", "version", "status", "not_before", "key_id", "measurements", "initdata", "guest", "signature"],
   "additionalProperties": false,
