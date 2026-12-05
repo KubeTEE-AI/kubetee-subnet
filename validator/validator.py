@@ -408,10 +408,14 @@ class Validator:
                 tao_usd = self.price_feed.tao_usd()
             except PriceFeedError:
                 tao_usd = 0.0
+        # The miner slot's part of the combined emission, from the live
+        # emission weight vector (0.5 while miner and validator slots match).
+        miner_share = self.chain.refresh_miner_emission_share(cfg.netuid)
         emission_pool_usd = self.chain.emission_pool_usd(tao_usd)
         log.info(
-            "emission pool: $%.2f USD/epoch (alpha_out=%.4f TAO/blk, moving_price=%.8f, tao_usd=%.2f)",
+            "emission pool: $%.2f USD/epoch (miner_share=%.4f, alpha_out=%.4f TAO/blk, moving_price=%.8f, tao_usd=%.2f)",
             emission_pool_usd,
+            miner_share,
             self.chain.alpha_out_emission(),
             self.chain.moving_price(),
             tao_usd,

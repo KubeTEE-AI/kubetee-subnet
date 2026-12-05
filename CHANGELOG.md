@@ -27,6 +27,13 @@ and versioning policy lives in
 
 ### Fixed
 
+- `chain_state.py` / `validator.py`: the miner emission pool is the miner
+  slot's part of the combined metagraph emission, `miner / (validator +
+  miner)` from the live emission weight vector, read every cycle (last good
+  value kept on a failed read). The fixed `0.5` was only right while the two
+  slots are equal; moving part of the miner slot to gamma shares (validator
+  41% / miner 39%) would have paid every miner 2.5% under its USD target.
+  No change while SN90 runs 41/41 (live read 2026-12-05: `0.5`).
 - `validator.py`: import `resolve_card` from `price_card` — the non-hippius
   card-resolution path raised `NameError` at runtime (latent bug found by the
   new ruff gate).
