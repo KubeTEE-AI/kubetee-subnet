@@ -7,18 +7,22 @@ SayGM, or any consumer) needs. Protocol details are in
 backend reference values are in
 [ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md).
 
-**Current deployment (2026-12-03):** the gateway is an **AMD SEV-SNP** Kata guest
-(`kata-qemu-snp-runtime-rs`); the SGLang backend hop is **Intel TDX**
-(`kata-qemu-nvidia-gpu-tdx-runtime-rs`). Evidence is disjoint per TEE: the
+**Current deployment (2026-12-03; TLS possession 2026-12-07):** the gateway is
+an **AMD SEV-SNP** Kata guest (`kata-qemu-snp-runtime-rs`); the SGLang backend
+hop is **Intel TDX** (`kata-qemu-nvidia-gpu-tdx-runtime-rs`). Evidence is
+disjoint per TEE: the
 gateway fills `evidence.snp`, the backend fills `quote` + `event_log` +
 `evidence.tdx`. Reject any response whose `tee` disagrees with the populated
 half. SNP publication **v17** (`kubetee.tee-measurements/2`) has primary `.22`
 provenance, three measured `.22`/`.24` release tuples, three active AMD
 `CHIP_ID`s and `revoked: []`, with no chain and no `not_after`; backend registry
-v3 is a separate signed `/1` artifact and version domain. The v2 dedicated
-evidence-key leg is live, but the separate TLS-serving-key nonce signature is
-missing on the sampled `.22` producer/consumer path, making full gateway
-verification **partial**. PR #430 consumer work remains incomplete.
+v3 is a separate signed `/1` artifact and version domain. That v17 description
+is the 2026-12-03 read-back: since 2026-12-07 the gateways run
+`1.112.2-kubetee.8` and the live SNP document is v57, not restated here. The v2
+per-boot key is live and, since 2026-12-07, is also the gateway's TLS serving
+key: you check that the leaf of the connection that returned the evidence
+carries it (§5 step 6; status and boundaries in §7A). PR #430 consumer work
+remains incomplete.
 
 ---
 
@@ -27,8 +31,8 @@ verification **partial**. PR #430 consumer work remains incomplete.
 | Claim | Evidence |
 |---|---|
 | The serving endpoint is a genuine AMD SNP confidential guest | Signed SNP report and ARK/ASK/VCEK chain, independently verified for the relevant processor generation. |
-| The evidence is fresh for this request | The current **v2** report commits the caller nonce, keyset, per-boot evidence public key and context; `key_possession` verifies under that quote-bound key. The legacy v1 statement is not the current contract. |
-| The same guest terminates the caller's TLS connection | **Required but not complete on the sampled `.22` path:** separately from v2, the gateway must sign the nonce with its **KBS-released TLS serving key**, verified against the leaf of your own TLS session and the keyset. That distinct proof is currently absent, so `key_possession` and an ordinary handshake do not establish this row. |
+| The evidence is fresh for this request | The current **v2** report commits the caller nonce, keyset, per-boot public key and context; `key_possession` verifies under that quote-bound key. Freshness for your request also needs your own comparison of the envelope's `nonce` with the nonce you sent: the independent verifier has no input for it (§2). The legacy v1 statement is not the current contract. |
+| The same guest terminates the caller's TLS connection | **Yes, checked per connection (since 2026-12-07):** the leaf on the TLS connection that returned the evidence must carry the quote-bound per-boot key, which the guest generates at each container start and proves with `key_possession`; no KBS-released serving key remains. Capture the leaf on that same connection (§2). This covers your attesting session, not every certificate that exists for the name (§7A). |
 | The approved guest composition is running | Launch `MEASUREMENT`, `HOST_DATA`, guest policy and TCB compared with the independently signed reference registry. |
 | The SGLang backend runs the approved composition | The backend's measures (MRTD/RTMR0-3/MRCONFIGID) live as records in the signed registry [`tee-measurements-registry.json`](https://kubetee.ai/.well-known/tee-measurements-registry.json); the evidence is legitimate iff its registers match **any active record** for the same `tee`. |
 | Which serving replica minted the report | The endpoint's `pod` field and the TLS-session binding. A standalone request is load-balanced; it does not identify a separate chat request's replica. |
@@ -37,15 +41,26 @@ verification **partial**. PR #430 consumer work remains incomplete.
 
 - An SNP report is not an Intel quote; Intel DCAP/ITA does not verify it (and
   vice versa).
-- It does not prove a new **serving** keypair is generated for every boot. What
-  is proven per boot is the **evidence key**: `kubetee.attestation.v2` generates
-  an ephemeral P-256 key inside the guest at each boot and binds its public half
-  into the hardware-signed `report_data`, with `key_possession` proving the
-  guest holds the private half. The TLS **serving** key remains a KBS-released
-  key retrieved after appraisal at start, and can persist across restarts.
-  Backend per-boot evidence-key generation is also still open. The v2 single
-  evidence-key proof is binder-8 class, not EAT M2, RFC 9261, or complete
-  zero-operator trust.
+- It does not prove per-boot generation of **backend** keys. For the gateway,
+  since 2026-12-07, the TLS serving key is the per-boot v2 key:
+  `kubetee.attestation.v2` generates a P-256 key inside the guest at each
+  container start, binds its public half into the hardware-signed
+  `report_data`, and `key_possession` proves the guest holds the private half;
+  the leaf of your evidence connection must carry that key (§5 step 6).
+  Backend serving keys remain KBS-released, and backend per-boot evidence-key
+  generation is still open. The v2 single-key proof is binder-8 class, not
+  EAT M2, RFC 9261, or complete zero-operator trust.
+- **The gateway TLS check covers your attesting session, not the name.** It
+  shows that the key on your connection is the guest's quote-bound key; it
+  does not show that no other valid certificate for `llm.kubetee.ai` exists.
+  Clients that check only WebPKI also accept Cloudflare's `*.kubetee.ai`
+  wildcards until 2027-01-31 and, if they ignore revocation, revoked
+  certificates; the operator, who administers Trustee outside a TEE and
+  controls DNS, can obtain certificates for the name with other keys. An
+  attesting client rejects all of these. Details and remaining gaps: §7A.
+- **The independent verifier alone does not prove freshness for you.** It has
+  no input for the nonce you sent: compare the envelope's `nonce` with your
+  own (§2).
 - SNP v17 publishes three active AMD `CHIP_ID`s and `revoked: []` for the
   gateway, with signed custody metadata, but there is **no deployed TDX PIID
   pin** and no exclusive physical-instance guarantee. Signed metadata does not
@@ -58,8 +73,9 @@ verification **partial**. PR #430 consumer work remains incomplete.
   before active membership at `registry.rs:722-744`. Prepared or detached-signed
   CoRIM does not mean live RVPS registration; the signed multi-record JSON
   registry remains matching authority.
-- Reusable, KBS-released keys are not a zero-operator-trust claim; KBS
-  administration and trusted storage remain in the trust boundary.
+- KBS-released keys (the east-west and backend identities, and the gateways'
+  ACME account keys) are not a zero-operator-trust claim; KBS administration
+  and trusted storage remain in the trust boundary.
 - The proof-of-inference tier (`X-KubeTEE-Proof`) attaches the serving pod's
   **most recent** attestation plus a gateway signature binding it to your
   response — it is **not** a hardware quote minted fresh for your request. For
@@ -84,14 +100,45 @@ verification **partial**. PR #430 consumer work remains incomplete.
 
 ## 2. Standalone report endpoint (gateway)
 
-Send exactly 64 lowercase hexadecimal characters as the caller's nonce:
+Send exactly 64 lowercase hexadecimal characters as the caller's nonce, and
+capture the TLS leaf on the **same TLS connection** that returns the evidence.
+Each gateway replica has its own guest-generated key (§7A), so a second
+connection can reach another replica: on 2026-12-07, fetching the evidence with
+`curl` and the leaf with a separate `openssl s_client` connection failed
+`tls-key-custody` in 2 of 3 runs on `llm.kubetee.ai`, while a same-connection
+capture passed 6/6 on both gateways. This tested capture uses only the Python
+standard library:
+
+```python
+import http.client, json, secrets, ssl
+nonce = secrets.token_hex(32)
+ctx = ssl.create_default_context()
+ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+conn = http.client.HTTPSConnection("llm.kubetee.ai", context=ctx, timeout=60)
+conn.request("GET", "/v1/attestation?nonce=" + nonce)
+resp = conn.getresponse()
+body = resp.read()
+leaf = conn.sock.getpeercert(binary_form=True)  # same connection as the evidence
+conn.close()
+assert resp.status == 200
+assert json.loads(body)["nonce"] == nonce, "evidence nonce is not ours"
+open("evidence.json", "wb").write(body)
+open("tls_leaf.der", "wb").write(leaf)
+```
+
+The second assertion is your freshness check. The independent verifier cannot
+make it: it has no input for the nonce you sent, and checks only that the v2
+statement's nonce equals the envelope's own `nonce` field and that
+`report_data` binds that statement (the `kubetee-skills` helper makes the
+comparison with `--expected-nonce`). Then run the verifier (from commit
+`77bb4b5`; omitting `--signing-key` verifies the reference against its built-in
+pinned key):
 
 ```bash
-NONCE="$(openssl rand -hex 32)"  # any 32-byte CSPRNG output works; openssl is just one nonce source
-curl --fail-with-body \
-  --get 'https://llm.kubetee.ai/v1/attestation' \
-  --data-urlencode "nonce=${NONCE}" \
-  --output attestation.json
+curl --fail -sS -o tee-measurements.json https://kubetee.ai/.well-known/tee-measurements.json
+kubetee-attestation-verifier verify --evidence evidence.json --kds=false \
+  --reference tee-measurements.json \
+  --tls-leaf tls_leaf.der --tls-domain llm.kubetee.ai
 ```
 
 Save the response only with the original exact byte strings; a verifier uses
@@ -115,9 +162,10 @@ fail-closed: a malformed nonce returns 400, inability to obtain evidence returns
 > `report_data = SHA-384(tag ‖ framed(…)) ‖ 16 zero bytes`. In v2 `context`,
 > the literal `sha256:` + 64-lowercase-hex keyset digest independently
 > recomputed from JCS(keyset) follows `llm.kubetee.ai/tls-possession/`; arbitrary
-> or fixed context is not conformant. The separate `tls_possession` nonce proof
-> remains required for full verification, though the sampled `.22` path lacks
-> it. The binding contract and exact verification steps are in
+> or fixed context is not conformant. The legacy `tls_possession`
+> nonce-signature block is retired (2026-12-07): TLS possession is now
+> `key_possession` plus your own same-connection leaf check (§5 step 6). The
+> binding contract and exact verification steps are in
 > [ATTESTATION-SPEC-v2.md §3.4](./ATTESTATION-SPEC-v2.md#34-current-binding--kubeteeattestationv2-quote-bound-per-boot-key).
 
 The following is a **LEGACY v1 schema illustration retained only for old
@@ -190,12 +238,16 @@ current response shape. Do not use it as a current-client verification target:
 
 Numeric fields are JSON unsigned-byte arrays. A `cert_type` label is not proof
 that a certificate is an ARK, ASK or VCEK; verify the actual chain and chip
-relation. The signing algorithm in the production keyset is RS256; ES256 is
-permitted for an appropriate serving leaf, but never accept a mismatch between
-declared algorithm and certificate public key. `appraisal` can be omitted if no
-boot EAR is attached; absence is compatible with independent hardware appraisal
-and does not prove producer EAR unavailability. It does not remove the report,
-request-binding and separate TLS-nonce requirements. For complete full-bundle
+relation. The `tls_possession` block in this legacy illustration (a serving-key
+signature over `sha256(nonce)`, its algorithm and input, and the leaf's DER
+digest) and its `RS256` value belong to the retired static serving key: the
+block was retired from the contract on 2026-12-07, and clients must not
+require it (§5 step 6). The serving key is now the per-boot P-256 key; never
+accept a mismatch between a declared algorithm and the key's type. `appraisal`
+can be omitted if no boot EAR is attached; absence is compatible with
+independent hardware appraisal and does not prove producer EAR unavailability.
+It does not remove the report,
+request-binding and TLS-possession requirements. For complete full-bundle
 EAR-inclusive acceptance, a present EAR must be verified under pinned AS trust
 roots and the verifier's policy; an unappraisable present EAR fails acceptance.
 PR #430 does not claim EAR appraisal.
@@ -250,7 +302,9 @@ headers arrive on both streaming and non-streaming responses. Streaming carries
 evidence in the initial SSE response headers, so capture headers before
 consuming the event stream. The completion body remains ordinary
 OpenAI-compatible JSON/SSE. Without `X-KubeTEE-Nonce`, the request is an ordinary
-OpenAI call.
+OpenAI call. To check TLS possession for inline evidence, take the leaf from
+the connection that carried this response (as in §2); a leaf from another
+connection can belong to another replica.
 
 ### Response headers
 
@@ -265,9 +319,9 @@ OpenAI call.
 | `X-KubeTEE-Binding-Version` | `kubetee.attestation.v2`; reject any downgrade. |
 | `X-KubeTEE-Binding-Statement` | Exact v2 JCS statement (`context` / `keyset_digest` / `nonce` / `pkix_pubkey_b64url` / `purpose`) to parse and re-derive. |
 | `X-KubeTEE-Binding-Keyset-Digest` | Served digest of the keyset; independently recompute it from that keyset, including `phase6_key_attestation`. |
-| `X-KubeTEE-Key-Possession-Input`, `…-Alg`, `…-Signature` | Inputs, algorithm (`quote_report_data` / `ecdsa-secp256r1-sha256`) and signature for the single **binder-8-class** v2 evidence-key proof over `report_data`. This is not EAT M2 or RFC 9261. |
-| `X-KubeTEE-TLS-Signature`, `X-KubeTEE-TLS-Signature-Alg`, `X-KubeTEE-TLS-Signature-Input` | Normative **separate** KBS-released TLS-serving-key nonce signature, algorithm and input. Missing on the sampled `.22` producer/consumer path; full acceptance remains partial, and v2 `key_possession` is not a substitute. |
-| `X-KubeTEE-TLS-Cert-SHA256` | SHA-256 of the serving leaf's DER, to match the caller's own TLS certificate. |
+| `X-KubeTEE-Key-Possession-Input`, `…-Alg`, `…-Signature` | Inputs, algorithm (`quote_report_data` / `ecdsa-secp256r1-sha256`) and signature for the single **binder-8-class** v2 key proof over `report_data`. Since 2026-12-07 the key is also the TLS serving key, so with your same-connection leaf check this is the TLS-possession proof. This is not EAT M2 or RFC 9261. |
+| `X-KubeTEE-TLS-Signature`, `X-KubeTEE-TLS-Signature-Alg`, `X-KubeTEE-TLS-Signature-Input` | **Retired 2026-12-07.** Formerly the separate KBS-released TLS-serving-key nonce signature, algorithm and input. Superseded: the serving key is now the quote-bound per-boot key, so a nonce signed by it would prove nothing beyond your own handshake against the attested SPKI. Do not require these headers. |
+| `X-KubeTEE-TLS-Cert-SHA256` | **Retired 2026-12-07** with the headers above (formerly the SHA-256 of the serving leaf's DER). Compare the leaf of your own evidence connection with the quote-bound key instead (§5 step 6). |
 | `X-KubeTEE-Backend`, `X-KubeTEE-Backend-Endpoint` | Routed model/backend identity. |
 | `X-KubeTEE-Backend-Attested` | `boot-time (Trustee EAR; east-west mTLS)` (evidence gap), `hardware-evidence (shared epoch cache)`, or `hardware-evidence (fresh cpu+gpu, nonce-bound)` (fresh `X-KubeTEE-Nonce` mint). The label states the **evidence boundary**, not that model-output bytes are signed. |
 | `X-KubeTEE-Backend-Evidence-Layer2` | `present` (a per-request caller-binding `signature` is included to verify) or `absent` (epoch freshness only). |
@@ -501,9 +555,10 @@ a self-documenting `use_instead` pointing at `X-KubeTEE-Proof: 1`). Without
 **Residual limit (backend).** A hardware report carries no timestamp. The
 backend epoch evidence-signing and TLS serving identities are not proved
 generated in-guest per boot, and **backend per-boot evidence-key generation
-remains open**. The gateway's dedicated v2 evidence key closes only the
-analogous gateway-side slice. The 5-minute ordinary cached-epoch window bounds
-freshness *in time*, not *per boot*: replay is bounded by `valid_until`, the
+remains open**. The gateway's v2 key closes only the analogous gateway-side
+slices (the evidence key and, since 2026-12-07, the TLS serving key). The
+5-minute ordinary cached-epoch window bounds freshness *in time*, not *per
+boot*: replay is bounded by `valid_until`, the
 client's clock and any optional caller signature's nonce/counter, not by the
 report itself. Use explicit `X-KubeTEE-Nonce` when a fresh caller-nonce mint is
 required; that does not alter these per-boot custody residuals.
@@ -600,12 +655,13 @@ this contract.
    report has passed every check.
 4. **Keyset digest.** Canonicalize the served keyset using RFC 8785 JCS, compute
    its SHA-256, and check the resulting value in the statement. `signing_keys`
-   is empty in this deployment. The TLS identity named in the keyset is
-   KBS-released into the guest (not a mounted Kubernetes Secret); a client
-   always compares the keyset/`tls_cert_sha256` against its **own** TLS
-   session, so an out-of-TEE terminator with any other certificate is detected
-  (trust-boundary detail:
-   [ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) §4).
+   is empty in this deployment. Since 2026-12-07 the TLS key named in the
+   keyset is the guest-generated per-boot key (no KBS-released serving key
+   remains); a client always compares the keyset's SPKI digest and the
+   quote-bound key with the leaf of its **own** evidence connection (step 6),
+   so an out-of-TEE terminator with any other key is detected
+   (trust-boundary detail:
+   [ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md) §4 and §7A below).
 5. **Current v2 binding and evidence-key possession.** Require v2 in
    `spec_version`, `bindings.version`, `report_data_input` and statement
    `purpose`; derive the binding and verify its mandatory single-key
@@ -622,7 +678,7 @@ this contract.
    assert set(fields) == {"context", "keyset_digest", "nonce",
                           "pkix_pubkey_b64url", "purpose"}
    assert fields["purpose"] == V2
-   assert fields["nonce"] == caller_nonce_hex == payload["nonce"]
+   assert fields["nonce"] == caller_nonce_hex == payload["nonce"]  # your freshness check
    canonical = json.dumps(fields, sort_keys=True, separators=(",", ":"),
                           ensure_ascii=False).encode("utf-8")
    assert statement.encode("utf-8") == canonical  # exact served JCS bytes
@@ -658,15 +714,24 @@ this contract.
    This is deliberately a fragment, not a complete verifier: the report's AMD
    signature/provenance checks and that final ECDSA operation must precede
    acceptance. The old SHA-256(statement) ‖ 32-zero-byte snippet is **legacy v1
-   only**, not an alternate current verification path. TLS possession below is
-   a separate check; this v2 proof is not RFC 9261 or EAT M2.
-6. **Separate TLS nonce possession (normative).** Read the leaf directly from
-   your TLS socket, hash its DER and SPKI, match the keyset plus
-   `tls_cert_sha256`, and verify the serving-key nonce signature. The report
-   signature, TLS signature and registry signature are three separate trust
-   operations. The sampled `.22` producer/consumer path omits this proof, so
-   full acceptance is partial: never substitute quote-bound `key_possession`
-   or a normal TLS handshake for it.
+   only**, not an alternate current verification path. TLS possession (step 6)
+   adds one comparison to this proof; neither is RFC 9261 or EAT M2.
+6. **TLS possession, per connection (since 2026-12-07).** Read the leaf
+   certificate from the socket of the connection that returned the evidence
+   (§2), and require its DER SubjectPublicKeyInfo to equal the quote-bound key
+   (`pkix` from step 5) and its SHA-256 to equal the keyset's
+   `tls_public_keys[]` entry for the domain. With step 5's `key_possession`,
+   this is the TLS-possession proof. Each replica has its own key: a leaf
+   captured on another connection can belong to another replica and fails, and
+   a valid WebPKI certificate whose key is not the quote-bound key fails. The
+   independent verifier runs this check as `tls-key-custody` whenever
+   `--tls-leaf` is given (from commit `77bb4b52`, PR #11; earlier builds need
+   `--require-guest-tls-key`); `--allow-kbs-tls-key` only reports the key
+   UNPROVEN and is meant for historical static-layout evidence. The verifier
+   does not compare the nonce you sent (step 5 does). The report signature,
+   `key_possession` and the registry signature remain separate trust
+   operations. The separate serving-key nonce signature that this step
+   required before 2026-12-07 is retired; do not require it.
 7. **Registry.** Validate the schema, canonicalize the registry without its
    `signature` member, and verify its Ed25519 signature using the separately
    published public key. **Before trusting any record**, verify the registry's
@@ -686,7 +751,7 @@ this contract.
    and the verifier's policy, failing if it cannot be appraised. Absence is
    compatible with independent hardware appraisal and proves neither producer
    EAR unavailability nor request freshness. Never substitute an optional boot
-   EAR for the caller's nonce binding or the separate TLS-serving-key proof.
+   EAR for the caller's nonce binding or the TLS-possession check.
 
 Reject missing evidence, unknown types, certificate failures, report mismatches,
 bad guest policy, unapproved measurements and TLS mismatches. Do not downgrade
@@ -917,7 +982,7 @@ record in this registry; the verifier needs no change.
   - SPKI (DER, base64url): `MCowBQYDK2VwAyEAFekS2fBdTq91Xe6IIUoGWot_ig7uybpX9vhO5WN_1Wc`
   - SPKI SHA-256: `sha256:046b732aa6bb0695a15c00af9d58d64661e5e27ec3d169851ea77dc0bbf6f530`
 - Serving TLS key custody and its limits are summarized in §1 ("What this does
-  not prove"); the measured-container provenance behind these values is in
+  not prove") and §7A; the measured-container provenance behind these values is in
   [ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md)
   §1.
 
@@ -935,7 +1000,7 @@ matching authority. Neither local schema upgrades the draft into current
 deployment, application/model identity or independently verified raw GPU proof;
 the placeholder signature is exactly an unsigned marker.
 
-## 7. Current coverage and remaining gates (2026-12-03)
+## 7. Current coverage and remaining gates (2026-12-03; gate 5 updated 2026-12-07)
 
 **Verified public reference-value read-back.** The backend v3 registry, SNP
 measurement document, public key and Kimi CoRIM/detached signature were fetched
@@ -980,11 +1045,11 @@ The following required verification and delivery gates remain open:
    certificate chains require the authorized backend east-west evidence path.
    Verifying that material independently remains an additional gate, not
    something the compact summary proves on its own.
-5. **TLS proof, identity, consumer, rollback-head and release gates:** the v2
-   dedicated evidence key is live, but the sampled `.22` producer/consumer
-   path omits the distinct TLS-serving-key nonce proof, so it is partial.
+5. **Identity, consumer, rollback-head and release gates:** the gateway
+   TLS-possession gate closed on 2026-12-07; its remaining boundaries are in
+   §7A.
    [PR #430](https://github.com/taostat/gm-miner/pull/430) remains open and is
-   not a merged worker rollout, a complete TLS-proof consumer, EAR appraisal or
+   not a merged worker rollout, a TLS-possession consumer, EAR appraisal or
    backend/GPU verification. No live signed TDX PIID pin is claimed; public
    backend v3 lacks strict per-record `machine_identity`/`machine_custody`, so
    no strict live TDX identity read-back is claimed. Backend chain/floors help
@@ -998,3 +1063,58 @@ The following required verification and delivery gates remain open:
 
 Full Phase 6 status and its work queue are in
 [ATTESTATION-PHASE6-TRUST-BOOTSTRAP.md](./ATTESTATION-PHASE6-TRUST-BOOTSTRAP.md).
+
+## 7A. Gateway TLS possession (status: delivered 2026-12-07)
+
+**Status: delivered for the gateway on 2026-12-07.** Backend (SGLang) serving
+keys are not covered; they remain KBS-released.
+
+| Item | State on 2026-12-07 |
+|---|---|
+| Gateways | `llm.kubetee.ai` (production, cut over 2026-12-07) and `staging-llm.kubetee.ai` (staging, earlier the same day), three replicas each on the `kubetee` AMD SEV-SNP cluster, ACME mode since `1.112.2-kubetee.7`; image `ghcr.io/kubetee-ai/litellm-database:1.112.2-kubetee.8@sha256:ecc4e81af28bee50363e9b68753feac89e44504a4c69307545e5d553a48384ed` since 13:50Z. |
+| TLS key | The per-boot P-256 key of the v2 binding: generated in guest memory at each container start, committed as `pkix_pubkey_b64url` and hashed into `report_data` with your nonce; `key_possession` signs `report_data` with it. The guest's CSR carries it, so it is the key your TLS connection uses. No new wire field. Each replica has its own key. |
+| Your checks | Compare the envelope's `nonce` with the nonce you sent (§5 step 5), and require the leaf of the connection that returned the evidence to carry the quote-bound key (§5 step 6). §2 has a runnable single-connection capture. |
+| What they prove | (1) *No replay:* your fresh 32-byte nonce, the per-boot key and the keyset digest are bound into `report_data`; your nonce comparison makes the evidence fresh for this request, and the same-connection custody check means the evidence cannot be presented on a connection that the attested guest does not terminate. (2) *The operator does not possess the TLS key of your session:* the key is generated inside the measured guest and never leaves it, no KBS release of a serving key remains, and you check that the connection key is the quote-bound key. |
+| Certificate | Publicly trusted, from Google Trust Services (issuer `CN=WR1`, 90 days), ordered at each container start over ACME dns-persist-01. A static `_validation-persist.<name>` TXT record authorizes that environment's ACME account, so the guest holds no DNS credential. Each environment has its own account; its key is a KBS resource released only to that environment's measured gateway role inside its sealed bundle, and the startup deletes the key file after loading it. |
+| Issuance controls | CAA on `llm.kubetee.ai`: `0 issue "pki.goog; accounturi=https://dv.acme-v02.api.pki.goog/account/k_VtFI40zE5MrYhg70xCLA"` and `0 issuewild ";"`. On `staging-llm.kubetee.ai` the same with `…/account/tcKpr4LmWXyBJ9detwlLAw`. On the apex `kubetee.ai` only `0 issuewild ";"` (other names keep renewing with Let's Encrypt). The zone is DNSSEC-signed, and Cloudflare Universal SSL is off (with it on, Cloudflare serves hidden partner-CA CAA records). Written and read back on 2026-12-07 from the Cloudflare API, both authoritative servers, 1.1.1.1 and 8.8.8.8, DNSSEC-validated. Tested: Google Trust Services still issues to the pinned accounts; Let's Encrypt (staging directory) refuses `llm.`, `staging-llm.` and `*.kubetee.ai` ("CAA record ... prevents issuance"). |
+| Independent verifier | `kubetee-attestation-verifier` from commit `77bb4b52c4c2595ed9c2191e4e4d31c2a07184b2` (PR #11) requires `tls-key-custody` whenever `--tls-leaf` is given; `--allow-kbs-tls-key` reports the key UNPROVEN instead and only applies to historical static-layout evidence. Earlier builds needed `--require-guest-tls-key` (PR #10, `ca93ac1`, added the check). It has no caller-nonce input. |
+| Live evidence | Per-replica attestation with the default verifier: production 3/3 `tls-key-custody` PASS and VERDICT PASS (runs in the 10:00Z hour and at 12:27Z); staging 3/3 (11:22Z, six attestations; 12:02Z after an in-place container restart; 12:27Z); again on `1.112.2-kubetee.8` at 13:58Z, 3/3 on each gateway. With the evidence fetched by `curl` and the leaf by a separate `openssl s_client` connection, 2 of 3 runs on `llm.kubetee.ai` failed `tls-key-custody`; a same-connection capture passed 6/6 on both gateways. These are dated observations, not continuous monitoring. |
+| Renewal | By container restart. `GET /kubetee/tls-renewal` answers 503 once the certificate is due (between 2/3 and 7/9 of its lifetime, at a per-key offset), and the liveness probe asks it. Exercised twice on staging on 2026-12-07 by stopping one gateway container in place: the restarted container unsealed its KBS values, got a new key and GTS certificate, and passed `tls-key-custody`. The first production renewal is due about 2027-02-05 (every rollout restarts the replicas and moves it). |
+| Retired on 2026-12-07 | The static (KBS-released) TLS layout. Its Let's Encrypt certificates were revoked: `staging-llm` `cbff5e11` (reason superseded, by the issuing account) and `llm` `e49027e3` (reason keyCompromise: revoked with its own key; Let's Encrypt records that reason for key-signed requests and blocklists the key). Two unused ones (`llm` `3f728244`, `staging-llm` `342fd4a3`) were revoked earlier the same day (cessationOfOperation). The KBS copies of the static pairs, the sealed bundles v1/v2 that carried them and a Kubernetes copy were deleted, so `--allow-kbs-tls-key` only applies to historical evidence. Also retired: the separate serving-key signature over `sha256(nonce)` (`tls_possession` block, `X-KubeTEE-TLS-*` headers; KubeTEE-AI/litellm PR #49 closed), because with the serving key bound into the quote it would prove nothing beyond your own handshake against the attested SPKI. |
+
+**What this does not prove.**
+
+- Non-possession holds per attesting session (the verifier compares the
+  connection key with the quote-bound key), not name-wide. A client that
+  checks only WebPKI also accepts other valid certificates for the name until
+  they expire: Cloudflare's four `*.kubetee.ai` wildcards (issued by Google
+  Trust Services under Cloudflare's own account, valid to 2027-01-31; no longer
+  served and unable to renew since Universal SSL is off; only Cloudflare
+  Support can revoke them), and revoked certificates if the client ignores
+  revocation.
+- The independent verifier does not prove freshness for you. It checks that
+  the v2 statement's nonce equals the envelope's own `nonce` field and that
+  `report_data` binds that statement, but it does not know the nonce you sent;
+  compare it yourself (the `kubetee-skills` helper does this with
+  `--expected-nonce`).
+- Trustee (KBS, AS, RVPS) runs outside a TEE and is administered by the
+  operator: the operator can read every KBS resource, including the gateways'
+  ACME account keys, and can change the release policy. The CAA account pin
+  therefore limits issuance to an account whose key the operator can read; it
+  does not limit issuance to attested guests. Attesting clients reject any
+  certificate whose key is not quote-bound.
+- Whoever controls the DNS zone (the operator) can change CAA and obtain a
+  certificate from another CA or account. This cannot be prevented, only
+  detected through Certificate Transparency; attesting clients reject such a
+  certificate. CT monitoring of the gateway names is not yet automated; it is
+  planned together with running Trustee in a TEE.
+- The KBS releases the gateway's secrets by InitData role with an affirming
+  launch measurement; it does not pin each guest's exact InitData digest
+  (`HOST_DATA`). That pin is planned once the KBS itself runs confidentially.
+- Backend (SGLang) serving keys remain KBS-released; this delivery covers the
+  gateway only.
+
+**Availability.** Renewal is a container restart, so a few connections that
+arrive while the old container stops can fail: 1–2 failed handshakes per
+restart were observed on staging. A readiness change that drains the container
+first is proposed, not deployed.
