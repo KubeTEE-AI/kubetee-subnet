@@ -7,6 +7,50 @@ and versioning policy lives in
 
 ## [Unreleased]
 
+### Documentation
+
+- Emission vector and Gamma docs match the 2026-12-08 on-chain change
+  (Finney block 9679905, runtime 499). `TOKENOMICS.md` gains a "Current
+  emission vector and gamma emission shares" section: owner 18%, validator
+  41%, miner 33% (the chain minimum), gamma emission shares 8% (SN28 3.75%,
+  SN64 3.75%, SN22 0.50%), owner-configurable and changeable; 18/41/41 is kept
+  as the chain default. It states what a gamma share does (sells SN90 alpha
+  into SN90's pool, buys and burns the target subnet's alpha, credits the
+  owner's non-redeemable deposit there; deposits paused, nothing spent yet),
+  that SN90 is not on root's gamma whitelist, and the miner-pay effect at the
+  33% floor (pool share 0.4459; when miners' USD targets exceed the pool,
+  each is paid pro rata under target and the unused remainder falls toward
+  zero).
+- The Gamma rail is documented as a live service-revenue burn path: a
+  customer's Gamma mint for SN90 burns SN90 Alpha (`do_mint_gamma`,
+  `do_mint_gamma_with_stake`), and SN90's Gamma service is published at
+  `llm.kubetee.ai/gamma/services.json`. Other payment rails stay not
+  implemented. Inbound Gamma (a burn of SN90 Alpha) and the outbound gamma
+  emission shares (an emission-funded sale of SN90 Alpha) are kept separate.
+- `README.md` and `validator/README.md`: the owner's emission is its
+  configured owner slot plus the gamma shares, not a protocol-fixed 18%; the
+  miner pool and fresh-vector skip from v1.5.0; the UID 56 code exception is
+  recorded as removed in v1.5.0.
+- `TOKENOMICS.md` mechanics corrected against runtime 499: Gamma is
+  transferable between coldkeys (`do_transfer_gamma`) but not redeemable;
+  `RecycleOrBurn` does not change `MinerBurned` or SN90's emission share;
+  burn and recycle have the same immediate liquid-supply effect and differ
+  only in restored issuance capacity; the emission vector carries gamma
+  shares besides its five slots.
+- Gamma service credit is disclosed in one place (`TOKENOMICS.md`,
+  "Disclosure: gamma service credit": 8% of new emission, SN28/SN64/SN22,
+  held in the owner coldkey's deposits, funded by selling emission-minted
+  SN90 Alpha into SN90's pool, non-redeemable, transferable under v499, no
+  expiry, no ceiling today). The no-treasury claims are narrowed to what
+  stays true (no treasury funded by unused miner emission, no customer
+  deposit or wallet custody, no token sales against promises); the broad
+  "nothing accumulates" claims are removed, and fact pattern 3 states the
+  gamma conversion as a protocol-executed sale whose characterization is for
+  counsel.
+- Recycle stays the `RecycleOrBurn` setting; the docs say it only delays the
+  issuance-driven halving and that burn is the terminal alternative.
+- README roadmap: the Gamma integration item is ticked.
+
 ## [1.5.0] - 2026-12-08
 
 ### Added

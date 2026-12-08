@@ -1,6 +1,6 @@
 # Tokenomics — Utility Token & DePIN Model
 
-This document is the full analysis behind the README [Tokenomics — Utility Token & DePIN Model](../README.md#tokenomics--utility-token--depin-model) section. It covers the economic design of SN90 (KubeTEE) Alpha: recycle vs burn, securities posture, TAO on Base, the cross-subnet consumption loop, the vertically-split corporate structure, and the DePIN subsidy trajectory.
+This document is the full analysis behind the README [Tokenomics — Utility Token & DePIN Model](../README.md#tokenomics--utility-token--depin-model) section. It covers the economic design of SN90 (KubeTEE) Alpha: the current emission vector and gamma emission shares, recycle vs burn, securities posture, TAO on Base, the cross-subnet consumption loop, the vertically-split corporate structure, and the DePIN subsidy trajectory.
 
 > **Not legal advice.** The securities analysis below is engineering design rationale, not legal advice.
 
@@ -8,27 +8,83 @@ This document is the full analysis behind the README [Tokenomics — Utility Tok
 
 ## Overview
 
-> **Phase 1 direction—not a claim of implemented settlement:** all customer/service revenue follows the Alpha burn path described below. Unused miner emissions retain the separate protocol recycling path. Each actual payment rail still requires reviewed, tested implementation and explicit financial-operation approval.
+> **Phase 1 direction:** all customer/service revenue follows the Alpha burn path described below. The Gamma rail is live (a customer's Gamma mint for SN90 burns SN90 Alpha); the other rails are not implemented. Unused miner emissions retain the separate protocol recycling path. Each other payment rail still requires reviewed, tested implementation and explicit financial-operation approval.
 
 SN90 (KubeTEE) Alpha is a **utility token consumed to access confidential compute**, not a security. The design follows a DePIN subsidy model:
 
 - External inference demand buys Alpha on the **open market** and spends it to consume compute. TAO — the asset swapped for Alpha — is now also **live on Base** as a Chainlink CCIP-bridged ERC-20 (2026-08-21; see [TAO on Base](#tao-on-base)).
-- Spent Alpha is **burned** irreversibly, rather than recycled to replenish future issuance. This is the owner-selected Phase 1 direction for service revenues; no live Alpha/USDC payment/burn flow is implied. SN90's **default** emission split is 41% miners / 41% validators / 18% owner; this is configurable, not an immutable protocol guarantee.
-- No entity sells tokens against promises, holds custody of a customer Gamma deposit or wallet, or accumulates an operational treasury from unused miner emissions. A V1.3 service-credit balance is an obligation to deliver service, not custody of the customer's chain deposit, and is covered explicitly below. All unused miner emissions are recycled; the owner-cut position remains owner-held under a non-decaying lock commitment. Owner and miner protocol income arrives through those safe-harbor channels. If separately implemented and approved, direct customer receipts (for example x402 USDC) are a distinct receipt path requiring explicit payee custody, burn-route and accounting review—not proof of an operational treasury or of a currently enabled payment service.
+- Spent Alpha is **burned** irreversibly, rather than recycled to replenish future issuance. This is the owner-selected Phase 1 direction for service revenues. It is live for Gamma only; no live Alpha/USDC payment/burn flow is implied. SN90's **configured** emission vector (since 2026-12-08) is 18% owner / 41% validators / 33% miners / 8% gamma emission shares to other subnets; the chain default it replaced is 18% / 41% / 41%. The vector is owner-set and changeable, not an immutable protocol guarantee (see [Current emission vector](#current-emission-vector-and-gamma-emission-shares)).
+- No entity sells tokens against promises, holds custody of a customer Gamma deposit or wallet, or accumulates an operational treasury from unused miner emissions. A V1.3 service-credit balance is an obligation to deliver service, not custody of the customer's chain deposit, and is covered explicitly below. All unused miner emissions are recycled; the owner-cut position remains owner-held under a non-decaying lock commitment. There is one disclosed owner-held accumulation: the [gamma service credit](#disclosure-gamma-service-credit) that SN90's gamma emission shares buy on other subnets. Owner and miner protocol income arrives through protocol emission; the owner's also includes that credit. If separately implemented and approved, direct customer receipts (for example x402 USDC) are a distinct receipt path requiring explicit payee custody, burn-route and accounting review—not proof of an operational treasury or of a currently enabled payment service.
 
 The goal is a token whose value narrative is **compute access**, verifiable on-chain by anyone — the cleanest fact pattern for a utility-token / DePIN classification.
 
 ---
 
-## Phase 1 revenue direction: all service revenue is burned (WIP)
+## Current emission vector and gamma emission shares
 
-The selected **Gamma-aligned service-revenue burn direction** covers every customer/service payment rail. **Gamma integration and the complete settlement implementation are work in progress; this section does not describe an enabled service.** The subnet, emissions-backed miner/validator cooperation and separate unearned-miner-emission recycle path remain unchanged. The protocol miner-emission recycle setting is independent of customer-service settlement.
+### The configured vector
 
-### What "all service revenue is burned" means (design target)
+On 2026-12-08 (Finney block 9679905) the SN90 owner set this emission vector, replacing the chain default `[0%, 0%, 18%, 41%, 41%]`:
 
-- The design target for paid compute, inference, tool, agent and other customer-service revenue is accounting in approved payment units, acquisition of SN90 Alpha as required by the selected settlement rail, and permanent Alpha burn. These flows are not implemented or enabled yet; the exact split and route remain under active development.
-- The design intends direct Alpha receipts to use `burn_alpha`-equivalent recognized operations once implemented. Gamma TAO/Alpha mint burns SN90 Alpha directly under the referenced protocol rules; subsequent Gamma spending destroys the credit, not another Alpha batch. This protocol distinction is not a claim that KubeTEE's Gamma integration works today.
-- USDC-on-Base, TAO-on-Base, Finney TAO, or any future payment rail require a separately reviewed, atomic, receipt-bound and audited route to Alpha acquisition and permanent burning. Such automation is **not implemented** by this documentation or by merely setting Gamma enabled or `recycle_or_burn`.
+| Slot | Share of new SN90 emission |
+|---|---|
+| Burn | 0% |
+| Recycle | 0% |
+| Owner | 18.0% |
+| Validator | 41.0% |
+| Miner | 33.0% (the chain minimum, `MIN_MINER_EMISSION`) |
+| Gamma emission shares | 8.0% in total: SN28 (sayGM) 3.75%, SN64 (Chutes) 3.75%, SN22 (Desearch) 0.50% |
+
+The chain stores each part as a u64; the parts sum to exactly 2^64 − 1. The vector is owner-configurable and rate-limited. It is the current configuration, not a protocol guarantee, and it can change again. Root holders are still paid out of the validator slot.
+
+### What a gamma emission share does
+
+Under subtensor runtime 499 (tag `v499`, live on Finney), each epoch, for each share:
+
+1. The SN90 alpha for that share is sold into SN90's own pool, within a 2% price band.
+2. The TAO buys the target subnet's alpha, and that alpha is burned.
+3. Gamma credit is minted to the SN90 owner coldkey's deposit at the owner hotkey on the target subnet.
+
+A target must be on root's gamma whitelist.
+
+Current status:
+
+- The deposits on the target subnets are paused (daily spend cap 0). No service has been paid from them yet.
+- SN90 itself is **not** on root's gamma whitelist, so other subnets cannot route gamma emission shares to SN90 yet.
+- Separately, SN90's own Gamma service ([`llm.kubetee.ai/gamma/services.json`](https://llm.kubetee.ai/gamma/services.json)) is live. That is the inbound direction: a customer's Gamma mint for SN90 burns SN90 Alpha ([below](#what-all-service-revenue-is-burned-means)). The shares above are outbound: for SN90 they are an emission-funded sale of SN90 Alpha, not a burn of it.
+
+### Disclosure: gamma service credit
+
+The gamma emission shares create one owner-held accumulation, disclosed here. The no-treasury statements later in this document are narrowed to account for it.
+
+- **Amount.** 8% of new SN90 emission, as the configured gamma shares. No dollar value is promised or stated.
+- **Targets.** SN28 (sayGM), SN64 (Chutes) and SN22 (Desearch).
+- **Holder.** The SN90 owner coldkey's Gamma deposits on those subnets.
+- **Funding.** Each epoch, emission-minted SN90 Alpha is sold into SN90's own pool, and the TAO buys and burns the target subnet's Alpha.
+- **Use.** The credit pays only for those subnets' services that KubeTEE consumes (search, inference). It cannot be redeemed for TAO or Alpha. It can be transferred between coldkeys under runtime 499 (`do_transfer_gamma`). It does not expire; it is lost only if the target subnet is dissolved.
+- **Ceiling.** There is no ceiling today. The owner sets the shares and can change them, and every change is visible on chain.
+
+### Effect on miner pay
+
+The validator sizes the miner pool from the live vector (v1.5.0): `Emission[] × miner / (validator + miner)`, now 33 / 74 ≈ 0.4459 (it was 0.5 at 41/41). It sets weights only after a fresh, valid read of the vector.
+
+With the miner slot at the chain's 33% floor, the pool is smaller than it was at 41%. When miners' combined USD targets exceed the pool, each miner is paid pro rata under its target, and the unused remainder falls toward zero. Whatever remainder exists still goes as weight to the owner UID and is recycled under `RecycleOrBurn` = recycle.
+
+---
+
+## Phase 1 revenue direction: all service revenue is burned
+
+The selected **Gamma-aligned service-revenue burn direction** covers every customer/service payment rail. **The Gamma rail is live: a customer who mints Gamma for SN90 burns SN90 Alpha, and spends it on SN90's Gamma service. Every other rail (USDC-on-Base, TAO-on-Base, Finney TAO, direct Alpha) is work in progress and is not enabled.** The subnet, emissions-backed miner/validator cooperation and separate unearned-miner-emission recycle path remain unchanged. The protocol miner-emission recycle setting is independent of customer-service settlement.
+
+### What "all service revenue is burned" means
+
+- **Gamma (live).** Customer Gamma for SN90 burns SN90 Alpha at mint time, under runtime 499:
+  - A TAO-funded mint (`do_mint_gamma`) swaps the customer's TAO into SN90's pool, records the TAO inflow, and burns the Alpha bought (`buy_and_burn_alpha` → `burn_subnet_alpha` → `AlphaAssets::burn_alpha`). This is a burn: the Alpha is not returned to unissued supply.
+  - A stake-funded mint (`do_mint_gamma_with_stake`) burns the customer's staked SN90 Alpha directly.
+  - The customer then spends the Gamma on SN90's service with `spend_gamma`. That destroys the credit, not another batch of Alpha.
+  - SN90's Gamma service is published at [`llm.kubetee.ai/gamma/services.json`](https://llm.kubetee.ai/gamma/services.json). Snapshot of all-time totals on Taostats as of 2026-12-08: 18 mints (about 20.05 Gamma minted, about 10.02 SN90 Alpha burned, about 0.122 TAO used), 18 spends (about 9.52 Gamma) and 13 deposits.
+- **Other rails (design target).** For paid compute, inference, tool, agent and other customer-service revenue on any other rail, the target is accounting in approved payment units, acquisition of SN90 Alpha as required by the rail, and permanent Alpha burn. These flows are not implemented or enabled yet; the exact split and route remain under active development. Direct Alpha receipts are intended to use `burn_alpha`-equivalent recognized operations once implemented.
+- USDC-on-Base, TAO-on-Base, Finney TAO, or any future payment rail require a separately reviewed, atomic, receipt-bound and audited route to Alpha acquisition and permanent burning. Such automation is **not implemented**; the Gamma burn above does not cover these rails, and neither does the `recycle_or_burn` setting.
 - "All revenue" means customer/service revenue in this milestone, not automatic destruction of owner 18% emissions, miner emissions, validator rewards, locked registration collateral, or unearned miner-weight remainder. Expanding that boundary would require a different owner policy and technical/financial design review.
 
 ### Gamma and operating-cost boundaries
@@ -36,14 +92,18 @@ The selected **Gamma-aligned service-revenue burn direction** covers every custo
 The [Gamma Integration Standard V1.3](https://gist.github.com/mcjkula/a10336ddc42efad8e344175049b35074),
 reviewed on 2026-11-28 at revision `c838cc8ccb665315b9c7038d696a38dc66fabb64`,
 specifies the customer-signed spend, hotkey-only access, whole-product discovery,
-total spendable balance, and five-step mainnet acceptance flow. These are WIP
-requirements rather than evidence of a live KubeTEE service.
+total spendable balance, and five-step mainnet acceptance flow. SN90's Gamma
+service follows it and is live; the standard itself is the specification, not
+the evidence. Evidence is the published service manifest and the on-chain mint,
+burn and spend records.
 
-The [official Gamma guide](https://www.bittensor.com/docs/guides/gamma) states that a TAO-funded mint buys the subnet's Alpha and burns it; a stake-funded mint burns the existing Alpha position. One dollar-denominated credit is created at protocol valuation. Gamma is nontransferable between coldkeys and nonredeemable. Under the v493/V1.3 spend path, the customer's own hotkey signs fee-free `spend_gamma`, destroying Gamma and increasing `GammaSpent(netuid, service, hotkey)`; no Alpha or TAO is paid to the service. KubeTEE must therefore not advertise a customer spend as a second Alpha burn, direct miner payout, automatic burn of unrelated revenue, or automatic operator cash flow.
+The [official Gamma guide](https://www.bittensor.com/docs/guides/gamma) states that a TAO-funded mint buys the subnet's Alpha and burns it; a stake-funded mint burns the existing Alpha position. One dollar-denominated credit is created at protocol valuation. Gamma is nonredeemable: there is no path back to TAO or Alpha. Under runtime 499 a Gamma balance or deposit can be transferred to another coldkey (`do_transfer_gamma`). Under the v493/V1.3 spend path, the customer's own hotkey signs fee-free `spend_gamma`, destroying Gamma and increasing `GammaSpent(netuid, service, hotkey)`; no Alpha or TAO is paid to the service. KubeTEE must therefore not advertise a customer spend as a second Alpha burn, direct miner payout, automatic burn of unrelated revenue, or automatic operator cash flow.
 
 The service reconciles **finalized** total growth at each publisher hotkey, targeting visibility within about 10 finalized blocks. Its hotkey-keyed `credited_usd/used_usd/remaining_usd` decimal balance aggregates **all** funding sources; `remaining_usd` is total spendable USD, not only Gamma. `RegisteredSubnetCounter` moves the on-chain crediting baseline back to zero after subnet re-registration; it is not shorthand for arbitrarily mutating remaining customer service credit. A subnet-removal block requires the previous block's final totals plus that block's `GammaSpent` events, as specified in `subtensor/docs/guides/services.mdx`. Each request uses `btauth/1` with the service hotkey as receiver, trusted signer schemes, exact raw-body verification and shared replay storage. The customer's deposit/private key never enters KubeTEE, and KubeTEE submits no customer-spend transaction. Credit is checked before work.
 
-Unused service credit is an obligation to deliver service, distinct from holding a customer's on-chain Gamma deposit or an operational treasury. Its financial/accounting characterization requires separate review rather than a blanket "no customer balance" claim. The paid-edge implementation plan in the monorepo's `docs/gamma-redemption-litellm-integration-2026-11-01.md` is **WIP**, not evidence of an enabled service, worker, settlement, or payment listing. Any production-like test requires explicit user approval, regardless of value.
+Unused service credit is an obligation to deliver service, distinct from holding a customer's on-chain Gamma deposit or an operational treasury. Its financial/accounting characterization requires separate review rather than a blanket "no customer balance" claim.
+
+**Inbound and outbound Gamma are different flows.** Inbound, a customer's Gamma mint for SN90 burns SN90 Alpha (above). Outbound, SN90's own 8% gamma emission shares *sell* emission-funded SN90 Alpha into SN90's pool each epoch, and the TAO buys and burns the **target** subnet's Alpha (SN22, SN28, SN64) to credit the owner's deposit there ([Current emission vector](#current-emission-vector-and-gamma-emission-shares)). For SN90 the outbound flow is an emission-funded sale, not a burn of SN90 Alpha. If root whitelisted SN90 as a gamma target, other subnets' gamma emission shares would buy and burn SN90 Alpha the same way; SN90 is not whitelisted today.
 
 ### Consequence for the economics analysis
 
@@ -80,20 +140,20 @@ The amount of Alpha a subnet emits per block is derived from its Alpha issuance 
 
 "Burn" and "recycle" are used for three different operations in this model. Combining their numbers would misstate the supply effects:
 
-1. **Customer-service revenue.** The selected Phase 1 direction acquires Alpha for each settled payment and burns it irreversibly using the reviewed mechanism for that rail. Direct Alpha and Gamma spending have distinct accounting rules, as described above. USDC/TAO exchanges and payout implementation are not claimed live.
-2. **Unused miner emission.** The validator's USD-denominated scoring assigns the unearned remainder as weight on the owner UID. The protocol does not pay that remainder to the owner: under SN90's `recycle_or_burn=recycle` setting it is recycled (the alternative is burn). The withheld proportion is recorded in `MinerBurned` and reduces SN90's cross-subnet emission share before the emission gate, so this is a deliberate subsidy cost with no offsetting routing advantage.
-3. **Per-block emission-weight slots.** A subnet has a `[burn, recycle, owner, validator, miner]` vector controlling that block's new Alpha emission. The burn and recycle slots are configured shares of **new emission**, not a limit on recycled customer spend or registration fees. Under SN90's intended default the vector is `[0%, 0%, 18%, 41%, 41%]`; the owner can change it subject to protocol bounds and rate limits. Root holders are paid out of the validator slot, so the amount ultimately available to Alpha validators need not equal the nominal 41%.
+1. **Customer-service revenue.** The selected Phase 1 direction acquires Alpha for each settled payment and burns it irreversibly using the reviewed mechanism for that rail. **Gamma is the live mechanism**: a customer's Gamma mint for SN90 burns SN90 Alpha, and the later spend destroys only the credit. Direct Alpha receipts and USDC/TAO exchanges are not claimed live.
+2. **Unused miner emission.** The validator's USD-denominated scoring assigns the unearned remainder as weight on the owner UID. The protocol does not pay that remainder to the owner: under SN90's `recycle_or_burn=recycle` setting it is recycled (the alternative is burn). The withheld proportion is recorded in `MinerBurned` and reduces SN90's cross-subnet emission share before the emission gate, so this is a deliberate subsidy cost with no offsetting routing advantage. The protocol counts the remainder toward `MinerBurned` under either setting, so choosing recycle does not avoid that penalty; `RecycleOrBurn` changes neither SN90's emission share, nor payouts, nor liquid supply, only `SubnetAlphaOut` / `TotalAlphaIssuance` and through them the halving timing. The setting is changed with `AdminUtils.sudo_set_recycle_or_burn` (owner coldkey or root, rate-limited); the emission vector's burn and recycle slots are a separate lever. With the miner slot at the 33% floor since 2026-12-08, the remainder falls toward zero whenever miners' USD targets exceed the pool ([Effect on miner pay](#effect-on-miner-pay)). SN90 keeps recycle: it only delays the issuance-driven halving, by weeks to months depending on how much is withheld; burn is the terminal alternative.
+3. **Per-block emission-weight slots.** A subnet has a `[burn, recycle, owner, validator, miner]` vector, plus any gamma emission shares (runtime 499), controlling that block's new Alpha emission. The burn and recycle slots are configured shares of **new emission**, not a limit on recycled customer spend or registration fees. The chain default is `[0%, 0%, 18%, 41%, 41%]`; SN90's configured vector since 2026-12-08 is `[0%, 0%, 18%, 41%, 33%]` plus 8% gamma emission shares ([above](#current-emission-vector-and-gamma-emission-shares)). The owner can change it subject to protocol bounds and rate limits. Root holders are paid out of the validator slot, so the amount ultimately available to Alpha validators need not equal the nominal 41%.
 
 **The emission-slot cap is separate from customer-revenue settlement.** The per-block emission-weight vector caps the **combined burn and recycle shares at 33% of new emission**. It does not set a 33% limit on a direct receipt's `burn_alpha` operation. This distinction matters for the selected service-revenue burn path: it must not be confused with choosing an emission-slot percentage or with recycling unused miner emissions. Customer-service revenue is not redirected to replenish future miner issuance.
 
 ### Where "recycle instead of burn" does not buy anything
 
-Choosing between recycle and burn of tokens is **not an emission-share optimization**: it changes supply, not the fact that the flow is recirculated. Emission weights, miner incentives, and the separate cross-subnet `MinerBurned` adjustment determine where and how much emission goes. Neither operation should be described as increasing SN90's emission share.
+Choosing between recycle and burn of tokens is **not an emission-share optimization**: it changes supply, not the fact that the flow is recirculated. Emission weights, miner incentives, and the separate cross-subnet `MinerBurned` adjustment determine where and how much emission goes. Neither operation should be described as increasing SN90's emission share. In particular, `RecycleOrBurn` does not change `MinerBurned`: the protocol counts a recycled owner-UID remainder toward the withheld proportion exactly as it counts a burned one.
 
 ### Where it does matter
 
 - **Alpha emission runway.** Recycling reduces the Alpha issuance input to SN90's emission curve and delays its issuance-driven halvings, preserving the ability to fund future miner emissions. Burning does not rewind that input. The corresponding trade-off is that recycled Alpha can be emitted again. This says nothing about TAO's emission schedule.
-- **Price support.** Burning is irreversible and does not reduce `SubnetAlphaOut`. Recycling also reduces current liquid supply, but the recycled amount returns as future emission capacity — its sell-pressure relief is deferred rather than permanent. Burn is the stronger scarcity signal precisely because it is terminal.
+- **Price support.** Burning and recycling remove the same Alpha from circulation now, so the immediate liquid-supply effect is identical. The difference is only whether issuance capacity is restored: recycling decrements `SubnetAlphaOut` and `TotalAlphaIssuance`, so the amount can be emitted again later; burning does not reduce `SubnetAlphaOut` and restores nothing. Burn is the stronger scarcity signal precisely because it is terminal.
 
 The choice is a **sustainability versus terminal-scarcity trade**: recycle optimizes the network's long-run Alpha emission budget and future miner compensation; burn optimizes irrevocable holder scarcity.
 
@@ -117,22 +177,22 @@ Three consequences worth stating plainly, because collateral is easy to mistake 
 
 ## Securities Posture — No Treasury
 
-SN90 has **no operational treasury funded by unused miner emissions**. Unearned miner emission is recycled to unissued supply by protocol rules rather than diverted into an entity-controlled treasury. This does not imply zero service-credit liability: a V1.3 service may owe delivery against recorded unused customer credit after the customer's Gamma spend is finalized. That credit is distinct from customer-deposit or wallet custody and must be accounted for explicitly rather than denied. The separate owner-cut Alpha is an explicit exception to the "nothing accumulates" shorthand: it accrues to the owner and is covered by the non-decaying lock policy below, not represented as recycled or ownerless. The substantive no-treasury claim is therefore no discretionary treasury accumulation or deployment of unused miner emission — not a claim that the owner can never hold any asset or that the system has zero discretion anywhere.
+SN90 has **no operational treasury funded by unused miner emissions**. Unearned miner emission is recycled to unissued supply by protocol rules rather than diverted into an entity-controlled treasury. This does not imply zero service-credit liability: a V1.3 service may owe delivery against recorded unused customer credit after the customer's Gamma spend is finalized. That credit is distinct from customer-deposit or wallet custody and must be accounted for explicitly rather than denied. Two owner-held positions exist and are disclosed. The owner-cut Alpha accrues to the owner and is covered by the non-decaying lock policy below; it is not represented as recycled or ownerless. Since 2026-12-08 the [gamma service credit](#disclosure-gamma-service-credit) accumulates on SN28, SN64 and SN22, funded by selling emission-minted SN90 Alpha into SN90's pool, with no ceiling today. The no-treasury claim is therefore narrow: no treasury funded by unused miner emission (that remainder is recycled and never credited to the owner), no customer deposit or wallet custody, and no token sales against promises. It is not a claim that nothing accumulates, that the owner holds no asset, or that the system has zero discretion anywhere.
 
-The SEC/CFTC interpretive release (Release No. 33-11412, March 17, 2026) applies the Howey test to **transactions** rather than assets themselves, and addresses how a non-security crypto asset may become subject to, and cease to be subject to, an investment contract. The question is not "is Alpha a security" but "do any of our practices create a scheme where purchasers reasonably expect profits from our managerial efforts." Eliminating the treasury eliminates the most attackable set of those practices up front.
+The SEC/CFTC interpretive release (Release No. 33-11412, March 17, 2026) applies the Howey test to **transactions** rather than assets themselves, and addresses how a non-security crypto asset may become subject to, and cease to be subject to, an investment contract. The question is not "is Alpha a security" but "do any of our practices create a scheme where purchasers reasonably expect profits from our managerial efforts." SN90 keeps unused miner emission out of any treasury and discloses the one owner-held accumulation that does exist (the gamma service credit).
 
 ### Fact patterns the no-treasury design avoids
 
-1. **Receiving emissions (safe).** The release includes explicit safe harbors for protocol mining, staking, and airdrops — tokens received programmatically per protocol rules are not the problem. Under SN90's default split, the subnet owner's 18% and miners' 41% both arrive protocol-side; validators determine individual miner allocations by published scoring rather than paying miners from a KubeTEE treasury. Passive accrual to a wallet is hard to attack.
-2. **Accumulating and holding a discretionary position (avoided).** A large discretionary insider position is a Howey factor (common enterprise, reliance on a promoter). A dormant treasury sits as ammunition for the argument that value depends on what you will do with it. With no treasury, there is no such position to characterize.
-3. **Selling treasury to fund operations (avoided).** Emissions → sell → servers and salaries is functionally a continuous primary distribution funding the enterprise; if buyers reasonably expect the funded development to drive token value, those sales transactions start to look like investment contracts — even while secondary trading of the same token stays commodity-like. The token can be a digital commodity and treasury sales can still be securities transactions. With no treasury, there is nothing to sell this way.
-4. **Deploying treasury for holder benefit (avoided entirely).** Buybacks, price support, liquidity backstops, yield programs, "treasury works for the community" messaging — anything that positions discretionary decisions as the value driver walks directly into the "expectation of profits from the essential managerial efforts of others" prong. With no treasury, there is no discretionary deployment to make.
+1. **Receiving emissions (safe).** The release includes explicit safe harbors for protocol mining, staking, and airdrops — tokens received programmatically per protocol rules are not the problem. Under SN90's configured vector, the subnet owner's 18% and miners' 33% both arrive protocol-side, and the 8% gamma shares arrive as protocol-minted credit on the target subnets; validators determine individual miner allocations by published scoring rather than paying miners from a KubeTEE treasury. Passive accrual to a wallet is hard to attack.
+2. **Accumulating and holding a discretionary position (avoided for unused miner emission).** A large discretionary insider position is a Howey factor (common enterprise, reliance on a promoter). A dormant treasury sits as ammunition for the argument that value depends on what you will do with it. Unused miner emission creates no such position. The [gamma service credit](#disclosure-gamma-service-credit) is an owner-held position: it is non-redeemable and usable only for the target subnets' services, and it is disclosed so it can be characterized on its facts.
+3. **Selling treasury to fund operations (avoided for unused miner emission; the gamma conversion is disclosed).** Emissions → sell → servers and salaries is functionally a continuous primary distribution funding the enterprise; if buyers reasonably expect the funded development to drive token value, those sales transactions start to look like investment contracts — even while secondary trading of the same token stays commodity-like. The token can be a digital commodity and treasury sales can still be securities transactions. Unused miner emission is not sold this way. The gamma conversion is, however, a protocol-executed sale of newly emitted SN90 Alpha into SN90's pool, whose proceeds buy services KubeTEE consumes ([gamma service credit](#disclosure-gamma-service-credit)). It is disclosed here; its characterization is for counsel.
+4. **Deploying treasury for holder benefit (avoided entirely).** Buybacks, price support, liquidity backstops, yield programs, "treasury works for the community" messaging — anything that positions discretionary decisions as the value driver walks directly into the "expectation of profits from the essential managerial efforts of others" prong. KubeTEE makes no such deployment. The [gamma service credit](#disclosure-gamma-service-credit) has no redemption path to TAO or Alpha under runtime 499 and is spendable only on the target subnets' services; KubeTEE does not use it for buybacks, price support or yields.
 
 ### Why recycle fulfills the burn-adjacent posture
 
 Durbin's programmatic purchase-and-burn model is extreme precisely because it removes the entire category: no accumulation, no discretion, nothing to mischaracterize. Burn makes consumption **terminal**: no beneficiary, no residual claim anywhere.
 
-Recycling all unused emissions reaches the same posture by a different route: no treasury accumulates and no residual claim remains. Spent Alpha returns to unissued supply; when new Alpha is subsequently emitted, its allocation is governed by the chain's configured emission weights, validator weights, and Yuma Consensus rather than by a KubeTEE-held treasury or customer balance. The default 41/41/18 split is not immutable, and validators do exercise bounded scoring discretion. The load-bearing property is **no discretionary custody, resale, buyback, or deployment of accumulated tokens**, not the choice of burn over recycle and not a fiction of zero discretion anywhere in the system. For a compute subnet whose product is ongoing work, recycle preserves the emission runway that funds future miner compensation while keeping the same "nothing to mischaracterize" posture.
+Recycling all unused miner emission reaches the same posture for that flow by a different route: no treasury is funded from it and no residual claim on it remains. Spent Alpha returns to unissued supply; when new Alpha is subsequently emitted, its allocation is governed by the chain's configured emission weights, validator weights, and Yuma Consensus rather than by a KubeTEE-held treasury or customer balance. The configured vector (18/41/33 plus 8% gamma shares; chain default 18/41/41) is not immutable, and validators do exercise bounded scoring discretion. The load-bearing property is **no discretionary custody, resale, buyback, or deployment of accumulated tokens**, not the choice of burn over recycle and not a fiction of zero discretion anywhere in the system. For a compute subnet whose product is ongoing work, recycle preserves the emission runway that funds future miner compensation while keeping the same posture for that flow. The disclosed [gamma service credit](#disclosure-gamma-service-credit) is a separate, owner-held accumulation and is not covered by this argument.
 
 ### Mitigants
 
@@ -144,7 +204,7 @@ Recycling all unused emissions reaches the same posture by a different route: no
 
 ### Owner position with non-decaying lock
 
-The subnet owner — **KubeTEE AI LTD** (owns the mechanism, the $198k (≈1,003 TAO) subnet registration, and the **default** 18% owner emission stream; no token sales against promises, no customer-deposit/wallet custody, no unused-emission treasury — all unused emissions are recycled; see [Corporate Structure](#corporate-structure-vertically-split)) — commits to enabling the chain's **perpetual lock** on its SN90 position and to auto-locking its owner-cut Alpha.
+The subnet owner — **KubeTEE AI LTD** (owns the mechanism, the $198k (≈1,003 TAO) subnet registration, and the configured 18% owner emission stream; no token sales against promises, no customer-deposit/wallet custody, no unused-emission treasury — all unused miner emissions are recycled; the [gamma service credit](#disclosure-gamma-service-credit) is disclosed separately; see [Corporate Structure](#corporate-structure-vertically-split)) — commits to enabling the chain's **perpetual lock** on its SN90 position and to auto-locking its owner-cut Alpha.
 
 This is a real on-chain mechanism, not merely an off-chain re-locking script:
 
@@ -174,9 +234,9 @@ What this changes for SN90:
 
 - **Acquisition is no longer Bittensor-wallet-only.** A consumer (or a consuming subnet's treasury) can buy TAO from USDC or ETH in any Base wallet, then CCIP-bridge to Finney and swap into SN90 Alpha on the open pool. The "must download a Bittensor wallet first" friction that kept EVM capital off-subnet is gone.
 - **Phase 1 billing gets a native Base settlement asset.** The Early Access path is Alpha / Finney TAO; demand-side paid jobs at a resources price per hour are a [Phase 1 roadmap item](../README.md#phase-1--expansion). Phase 1 layers **Alpha / TAO paid jobs** and **USDC-on-BASE and TAO-on-BASE** customer-initiated payment/credit on top. The USDC→TAO hop is now a Base DEX swap (Aerodrome), not a custom KubeTEE bridge. The earlier retained model recycled on Finney: USDC-on-BASE (or TAO-on-BASE) → CCIP → Finney TAO → SN90 Alpha → spend → recycle. The selected Phase 1 customer-service direction is burn, and Gamma spends themselves burn Gamma rather than buying and recycling another batch of Alpha.
-- **The no-treasury / no-discount posture does not change.** TAO-on-BASE is another on-ramp onto the same open-pool acquisition leg. There is still no preferential Alpha placement, no volume discount, and no KubeTEE-held customer Gamma deposit. Any separately implemented service-credit obligation remains explicit, as described above. A Base wallet buying TAO on Aerodrome and a Finney wallet swapping TAO for Alpha are the same economic act.
+- **TAO-on-BASE does not change the no-treasury / no-discount posture.** TAO-on-BASE is another on-ramp onto the same open-pool acquisition leg. There is still no preferential Alpha placement, no volume discount, and no KubeTEE-held customer Gamma deposit. Any separately implemented service-credit obligation remains explicit, as described above. A Base wallet buying TAO on Aerodrome and a Finney wallet swapping TAO for Alpha are the same economic act.
 
-What this does **not** change: SN90 Alpha is still the access ticket; the retained background model recycled spent Alpha on Finney, while the current Phase 1 service-revenue direction is burn; SN90's default emission split remains 41% miners / 41% validators / 18% owner (with root holders paid out of the validator slot). Bridged TAO is a representation of Finney TAO, so circulating supply on Base is locked on Finney — it does not mint extra TAO. The retained background references to recycling spent Alpha below describe the earlier model; the reviewed Phase 1 service-revenue direction above selects burn.
+What this does **not** change: SN90 Alpha is still the access ticket; the retained background model recycled spent Alpha on Finney, while the current Phase 1 service-revenue direction is burn; SN90's emission split is the configured vector (18% owner / 41% validators / 33% miners / 8% gamma emission shares since 2026-12-08; chain default 18 / 41 / 41), with root holders paid out of the validator slot. Bridged TAO is a representation of Finney TAO, so circulating supply on Base is locked on Finney — it does not mint extra TAO. The retained background references to recycling spent Alpha below describe the earlier model; the reviewed Phase 1 service-revenue direction above selects burn.
 
 ---
 
@@ -201,7 +261,7 @@ flowchart LR
     Pool -->|Alpha| Cons
     Cons -->|spend Alpha<br/>for compute| SN90["SN90 (KubeTEE)<br/>confidential compute"] <!-- historical recycle model -->
     SN90 -->|historical model: spent Alpha recycled| Unissued["Unissued supply<br/>(zero discretion)"]
-    Unissued -->|re-emit via the configured split<br/>(41 / 41 / 18 by default)| Proto["Bittensor protocol"]
+    Unissued -->|re-emit via the configured split<br/>(owner-set emission vector)| Proto["Bittensor protocol"]
     Proto -->|miners / validators / owner| SN90
     Cons -.->|run validator on SN90| Val["Consumer-aligned validator<br/>scores miner output = SLA"]
     Val -.->|Yuma Consensus| Proto
@@ -239,19 +299,20 @@ The clean version is entirely arm's-length at the market layer: every consumer s
 
 ```mermaid
 flowchart LR
-    Proto["Bittensor protocol<br/>default 41 / 41 / 18 emission split"]
-    Proto -->|"default 18% owner stream"| Kube["KubeTEE AI LTD<br/>subnet owner<br/>mechanism + IP"]
-    Proto -->|"default 41% miner stream<br/>(one pool)"| Pool["Miner emission pool<br/>(scored, competed for)"]
+    Proto["Bittensor protocol<br/>configured emission vector<br/>owner 18 / validator 41 / miner 33 / gamma 8"]
+    Proto -->|"18% owner stream"| Kube["KubeTEE AI LTD<br/>subnet owner<br/>mechanism + IP"]
+    Proto -.->|"8% gamma shares:<br/>service credit on SN28 / SN64 / SN22"| Kube
+    Proto -->|"33% miner stream<br/>(one pool)"| Pool["Miner emission pool<br/>(scored, competed for)"]
     Pool -->|"scored share<br/>shrinks as network grows"| Hori["1-HORIZON LTD<br/>miner operator<br/>GPU/TEE capex"]
     Pool -->|"scored share<br/>grows as network grows"| Ext["External miners<br/>(permissionless, competitive)"]
 ```
 
-- **KubeTEE AI LTD — subnet owner**: owns the subnet layer (mechanism, the $198k (≈1,003 TAO) registration, the default 18% owner stream — owner position covered by the auto-lock and perpetual-lock commitment). Receives protocol value through the owner-emission path. Any separately implemented customer payment is a distinct reviewed receipt path, not proof of an enabled treasury or settlement flow.
-- **1-HORIZON LTD — miner operator**: a miner competing inside SN90 for a slice of the default 41% miner pool. Funds GPU, TEE hardware, and rack commitments. Registers, competes, and is deregistered under identical rules as every other miner — same registration cost, same immunity period, no reserved UIDs.
+- **KubeTEE AI LTD — subnet owner**: owns the subnet layer (mechanism, the $198k (≈1,003 TAO) registration, the configured 18% owner stream — owner position covered by the auto-lock and perpetual-lock commitment). Receives protocol value through the owner-emission path, and through the gamma emission shares as the disclosed [gamma service credit](#disclosure-gamma-service-credit) on the target subnets. Any separately implemented customer payment is a distinct reviewed receipt path, not proof of an enabled treasury or settlement flow.
+- **1-HORIZON LTD — miner operator**: a miner competing inside SN90 for a slice of the miner pool (33% of SN90 emission in the configured vector). Funds GPU, TEE hardware, and rack commitments. Registers, competes, and is deregistered under identical rules as every other miner — same registration cost, same immunity period, no reserved UIDs.
 
 ### What the split gets right
 
-Separating the subnet-owner entity from the miner entity means each receives value **exclusively through protocol safe-harbor channels**: KubeTEE's default 18% arrives as owner emissions; 1-HORIZON's share arrives as scored miner emissions. Neither entity needs to sell tokens against promises, hold custody of a customer Gamma deposit or wallet, or accumulate a treasury from unused miner emissions — all unused emissions are recycled. A paid service may still have the explicit service-credit delivery obligation described above. Capex lands in the right place — GPUs, TEE hardware, rack commitments sit in 1-HORIZON, insulated from the subnet-layer entity, which owns only the mechanism and IP.
+Separating the subnet-owner entity from the miner entity means each receives value **through protocol emission channels**: KubeTEE's 18% arrives as owner emissions and its gamma emission shares as the disclosed [gamma service credit](#disclosure-gamma-service-credit) on other subnets; 1-HORIZON's share arrives as scored miner emissions. Neither entity needs to sell tokens against promises, hold custody of a customer Gamma deposit or wallet, or accumulate a treasury from unused miner emissions — all unused miner emissions are recycled. A paid service may still have the explicit service-credit delivery obligation described above. Capex lands in the right place — GPUs, TEE hardware, rack commitments sit in 1-HORIZON, insulated from the subnet-layer entity, which owns only the mechanism and IP.
 
 ### Concentration risk (classification risk is concentration, not existence)
 
@@ -336,7 +397,7 @@ SN90 takes the first defense: miners are scored on provable available capacity, 
 ## Boundary Conditions (what breaks the model)
 
 1. **Unbounded owner-hotkey withholding** of miner emission — the documented automatic recycle of the unearned remainder is supported by the chain, but any withdrawal, diversion, or undisclosed deviation is disqualifying. Heavy owner-associated miner emissions also cost realized emission through `MinerBurned`; a published recycle policy does not remove that economic penalty or the concentration concern.
-2. **Discretionary accumulation** inserted between spend and recycle (no treasury — any accumulation is the poison; all unused emissions must be recycled).
+2. **Discretionary accumulation outside the disclosed [gamma service credit](#disclosure-gamma-service-credit)**, for example inserted between spend and recycle (no treasury funded by unused miner emission; all unused miner emissions must be recycled).
 3. **Public messaging** that frames Alpha appreciation — rather than compute access — as the reason to hold.
 4. **Preferential Alpha placement**, side-letters, or volume discounts to large consumers — contaminates the loop into a primary distribution with investment characteristics.
 5. **Owner disabling perpetual lock or unlocking its position** — non-decay and auto-lock are the commitments; disabling the lock would gradually restore withdrawability rather than instantly convert the entire position into liquidity. Liquidation would re-introduce the discretionary liquid insider position and the incentives this design seeks to constrain.
@@ -347,14 +408,15 @@ The mechanism is defensible only as long as the story told about it matches the 
 
 ## Source verification note
 
-The mechanics in this document were checked against the `subtensor/` source snapshot pinned by this repository on 2026-11-05. In particular:
+The mechanics in this document were checked against the `subtensor/` source snapshot pinned by this repository on 2026-11-05; the emission-vector floor and gamma mechanics against runtime 499 on 2026-12-08. In particular:
 
 - `pallets/alpha-assets/src/lib.rs`: `mint_alpha` increases `TotalAlphaIssuance`; `burn_alpha` records `AlphaBurned` without decreasing issuance; `recycle_alpha` decreases `TotalAlphaIssuance`.
 - `pallets/subtensor/src/coinbase/alpha.rs`: recycling decrements `SubnetAlphaOut`; burning does not.
 - `pallets/subtensor/src/staking/stake_utils.rs`: current full-subnet Alpha issuance is `SubnetAlphaIn + SubnetAlphaOut + protocol Alpha reservoir`.
 - `pallets/subtensor/src/coinbase/block_emission.rs` and `coinbase/run_coinbase.rs`: both TAO and per-subnet Alpha emission are issuance-driven; Alpha emission follows its subnet issuance.
-- `pallets/subtensor/src/subnets/emission_weights.rs`: the five-slot `[burn, recycle, owner, validator, miner]` emission-weight vector, its default 0/0/18/41/41 allocation, and validation limits including combined burn+recycle ≤33%. The default is not a permanently fixed split.
-- `pallets/subtensor/src/coinbase/run_coinbase.rs`: configured-slot processing; owner-associated miner incentives are recycled/burned under `RecycleOrBurn`, not credited to owner keys.
+- `pallets/subtensor/src/subnets/emission_weights.rs`: the `[burn, recycle, owner, validator, miner]` emission-weight vector (plus gamma emission shares in runtime 499), its default 0/0/18/41/41 allocation, and validation limits including combined burn+recycle ≤33% and the miner floor `MIN_MINER_EMISSION` (33%). The default is not a permanently fixed split; SN90's configured vector is in [Current emission vector](#current-emission-vector-and-gamma-emission-shares).
+- `pallets/subtensor/src/subnets/gamma.rs` (runtime 499, tag `v499`): `do_mint_gamma` → `buy_and_burn_alpha` burns the Alpha a TAO-funded mint buys; `do_mint_gamma_with_stake` burns staked Alpha; `mint_gamma_emission_share` sells a subnet's gamma-share Alpha into its own pool and buys and burns the target subnet's Alpha; `do_transfer_gamma` moves a Gamma balance or deposit to another coldkey.
+- `pallets/subtensor/src/coinbase/run_coinbase.rs`: configured-slot processing; owner-associated miner incentives are recycled/burned under `RecycleOrBurn`, not credited to owner keys, and counted toward `MinerBurned` under either setting (runtime 499).
 - `pallets/subtensor/src/coinbase/subnet_emissions.rs`: EMA-price shares are scaled by `1 − MinerBurned` and then processed by the emission gate.
 - `pallets/subtensor/src/staking/lock.rs` and `macros/dispatches.rs`: `set_perpetual_lock(true)` suppresses locked-mass decay, can be disabled by the coldkey, and owner-cut auto-lock depends on `OwnerCutAutoLockEnabled`.
 
