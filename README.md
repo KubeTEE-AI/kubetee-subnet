@@ -139,7 +139,7 @@ This README documents both what runs in the KubeTEE infrastructure and what is d
 | **Security&nbsp;gate** | Supply-chain CI is a **design reference** (manual/advisory practice) — automation removed from the roadmap (2026-10-19) | — |
 | **Validator&nbsp;scoring** | **v1 live on Finney:** binary infrastructure-readiness gate (hotkey binding, Rancher readiness, HA topology, capacity, 8-GPU passthrough, confidential runtime handler) + USD-denominated compensation pricing via Taostats + Targon SN4 supply-side clamp + [KubeTEE Validator/Miners Dashboard](https://s3.hippius.com/kubetee-validator/index.html) (hosted on Hippius) | `PROBATION`→`EARNING` state machine; fresh TEE attestation, Armada job metrics, serving probes, workload identity |
 | **Validator&nbsp;pricing** | **v1.3 live:** Taostats compensation feed (`api/dtao/pool/latest/v1`) + Targon SN4 payout feed (snapshot API `statistics.getSnapshot` — highest live $/card per class, MAX-payout fallback for classes with no supply) + per-GPU price card (H100 $4 / H200 $5.50 / B200 $8 / B300 $10 / RTX6000 $2.50 /GPU/hr) with manual per-class floors on the published card; one `set_weights` per epoch with rate-limit cooldown | Lium / Chutes demand-side scrape, per-job-class target price, price-competitiveness weighting |
-| **Validator&nbsp;runtime** | **v1 live:** flat self-contained Python unit (14 modules, 96 tests) running as a container on the operator's machine; sets weights once per epoch | Run inside a Kata + CoCo TEE pod on the control plane with CoCo remote attestation (the referee itself attested) ([Phase 2](#phase-2--paid-jobsservicesinference)) |
+| **Validator&nbsp;runtime** | **v1 live:** flat self-contained Python unit (`validator/`, with a pytest suite gated in CI) running as a container on the operator's machine; sets weights once per epoch | Run inside a Kata + CoCo TEE pod on the control plane with CoCo remote attestation (the referee itself attested) ([Phase 2](#phase-2--paid-jobsservicesinference)) |
 | **Armada** | **Not deployed** — Phase 0 scoped the Server on the owner control plane and the Executor on each miner cluster | Finish the Phase 1 carry-over deployment; move into Kata + CoCo TEE pods with attestation-gated TLS in [Phase 2](#phase-2--paid-jobsservicesinference) |
 | **Miner&nbsp;onboarding** | KubeTEE onboards **external miners** and applies the hotkey binding; no owner-operated miner is eligible | Permissionless self-service external-miner registration is Phase 1 work in progress ([Roadmap](#phase-1--expansion)) |
 | **Miner&nbsp;deposit** | **Not collected during Phase 0 Early Access** | 10 TAO/node deposit measurement → enforcement, plus on-chain collateral bonding: Phase 1 work in progress ([Roadmap](#phase-1--expansion)) |
@@ -398,7 +398,7 @@ Full analysis (securities posture, burn policy, historical economic analysis, se
 
 The validator is the subnet's referee. It scores each external miner (one hotkey per cluster) on a single Infrastructure mechanism and sets Bittensor weights each epoch. Owner infrastructure is outside miner eligibility.
 
-> **Status:** validator v1 is **built, tested (96 tests), and live on Finney** —
+> **Status:** validator v1 is **built, tested (pytest suite in `validator/tests`, run in CI), and live on Finney** —
 > it scores registered miner clusters on a single Infrastructure mechanism and
 > sets weights once per epoch (boundary-aligned, with `weights_rate_limit`
 > cooldown). Phase 0 validated the external-miner registration, infrastructure,
@@ -415,8 +415,8 @@ The validator is the subnet's referee. It scores each external miner (one hotkey
 > See [What Ships Today](#what-ships-today).
 
 The validator shape: on each epoch the validator reads the metagraph,
-enumerates clusters/nodes via a GET-only Rancher v3 client, reconciles
-(guarded deregistration on sustained absence), recomputes a **binary
+enumerates clusters/nodes via a GET-only Rancher v3 client (it never deletes
+or changes a cluster), recomputes a **binary
 infrastructure-readiness verdict** per miner (hotkey binding, Rancher
 readiness, HA topology, capacity, GPU passthrough, runtime handler), converts
 a USD compensation target into a weight per miner, and sets weights on-chain
@@ -652,7 +652,7 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 - [x] **Phase 0: validate multi-cluster operation** — one cluster per hotkey, with each cluster's nodes co-located in a single data center. Registration, binding, infrastructure validation, scoring, and emissions were validated end to end. *The fleet is moving to **Blackwell-only, multi-cluster** operation — new clusters are Blackwell at the 3-node same-type minimum, and Hopper clusters are windowed out as Blackwell clusters come online (target November 2026).*
 - [ ] **Armada deployment — carried into Phase 1:** the Server on the subnet-owner control plane and Executors on miner clusters were scoped in Phase 0 but are not deployed. Moving Armada into confidential TEE pods remains Phase 2 work
 - [ ] Binary Infrastructure validator gate (hotkey binding identity, Rancher readiness, HA, capacity, GPU/runtime wiring, TEE attestations)
-- [x] Validator Rancher v3 API access: a validator authenticates by **signing a challenge with its Bittensor hotkey**; an auth mechanism connected to Rancher verifies the signature and issues the narrow cluster/node-read plus guarded-cluster-delete role. Split reconciliation behind an operator-owned mutation credential/controller before describing validator scoring tokens as read-only
+- [x] Validator Rancher v3 API access: a validator authenticates by **signing a challenge with its Bittensor hotkey**; the subnet owner's proxy (`validator/rancher_proxy.py`) checks the signature, the timestamp window and the hotkey's validator permit, then forwards only `GET /v3/clusters` and `GET /v3/nodes?clusterId=…` to Rancher. Every other path and every other method (POST, PUT, PATCH, DELETE) is refused with 403. The validator's own Rancher client (`validator/rancher_client.py`) sends GET requests only
 - [x] Phase 0 emissions rewards for external miners providing confidential compute capacity (supply-side) — external miners earned from scored epochs during Early Access
 - [x] Competitive pricing, supply side: implement live Targon (SN4), Lium (SN51), and Chutes (SN64) price feeds to clamp the GPU price card (one publisher, all validators read), and the per-GPU price paid to miners
 
