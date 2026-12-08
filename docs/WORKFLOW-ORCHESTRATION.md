@@ -5,7 +5,7 @@ KubeTEE AI Factory hosts **SOTA AI services** and **enhanced services for enterp
 - **[Apache Airflow](https://airflow.apache.org/)** — DAG-based pipeline orchestration.
 - **[Metaflow](https://metaflow.org/)** — a Python framework for data-science / ML workflows.
 
-The orchestrator schedules the *pipeline*; Armada schedules each *task pod* across miner clusters. Task pods execute under a confidential `runtimeClassName` (`kata-qemu-nvidia-gpu-tdx-runtime-rs` for GPU, `kata-qemu-tdx-runtime-rs` for CPU) with CoCo remote attestation, so the entire pipeline — code, data, and artifacts — stays inside the confidential computing boundary.
+The orchestrator schedules the *pipeline*; Armada schedules each *task pod* across miner clusters. Task pods execute under a confidential `runtimeClassName` (`kata-qemu-nvidia-gpu-tdx-runtime-rs` for GPU, `kata-qemu-tdx-runtime-rs` for CPU) with CoCo remote attestation. The goal of the planned connectors (see [Status](#status)) is that the entire pipeline — code, data, and artifacts — stays inside the confidential computing boundary.
 
 These connectors are one of three front doors onto the same Armada queues. The other two are the [LiteLLM gateway](../README.md#litellm-gateway--the-multi-service-front-door) at `llm.kubetee.ai`, which exposes the OpenAI fine-tuning and batch APIs, and the [Jobs MCP server](../README.md#jobs-mcp-server) for agents and humans submitting conversationally. Pick the orchestrator path when the work is a *multi-step pipeline* with dependencies and retries; the other two are better shapes for a single job.
 
@@ -135,7 +135,7 @@ if __name__ == "__main__":
 
 - **Per-task TEE**: every step runs under `kata-qemu-nvidia-gpu-tdx-runtime-rs` (GPU) or `kata-qemu-tdx-runtime-rs` (CPU). The host and hypervisor cannot read task memory.
 - **CoCo remote attestation**: each task pod's hardware report covers measured runtime and guest launch inputs (firmware, kernel, initrd, command line and InitData/policy), not its application image. Pipelines can gate downstream steps on independently verified evidence. Image provenance and admission by immutable digest are a separate requirement, not supplied by those launch registers.
-- **No plaintext secrets in the orchestrator**: DAG / flow code references KBS keys only; the KBS releases secrets into the TEE after attestation.
+- **No plaintext secrets in the orchestrator**: DAG / flow code references KBS keys only; the KBS releases secrets into the TEE after attestation. For the TDX task classes above, that KBS appraisal compares no measurement (a genuine quote, TCB `UpToDate` and debug off are enough), and KBS does not compare InitData; see [Secrets and images](./TEE-DEPLOYMENT-AND-CICD.md#secrets-and-images).
 - **Confidential artifacts**: intermediate artifacts move through encrypted Longhorn volumes or an encrypted object store; they are decrypted only inside downstream TEE pods.
 
 ---

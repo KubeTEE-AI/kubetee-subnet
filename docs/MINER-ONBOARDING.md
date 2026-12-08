@@ -3,7 +3,7 @@
 > **Applies to:** external miner production clusters from Phase 1.
 >
 > **External-only boundary:** the subnet-owner staging miner UID 56
-> (`na-us-oakland-56`) is decommissioned as Phase 1 begins. Only
+> (`na-us-oakland-56`) is retired. Only
 > external miners are onboarded. There is no owner-operated staging miner to
 > onboard, and no CC-off or scoring exception applies to any miner.
 

@@ -24,6 +24,13 @@ fixed validity window. `valid_until` is optional, reserved for manual
 hard-expiry (for example throwaway canaries). Rotation is a re-capture + re-add
 (or `--prune` to drop the old one).
 
+**No client check applies this registry to gateway evidence today.** The
+public gateway envelope carries no TDX backend relay, so the client verifier
+reports `SKIP registry-match`
+([what a verifier PASS consists of](./CLIENT-FACING-ATTESTATION.md#what-a-verifier-pass-consists-of)).
+The gateway attestation does not cover these backend GPU guests or their
+model weights.
+
 **The `nim-terminator` role is TEE-generic.** The role names the SGLang/NIM
 backend regardless of hardware. The deployed NIM backends run on Intel TDX
 nodes, so the records below are the `tee: "tdx"` family and their filenames
@@ -36,8 +43,9 @@ intrinsic to the role.
 
 ## 1. Record inventory and provenance
 
-Current public backend registry v3 has exactly three signed records (each one a
-measured `(model × node)` launch). None has a `valid_until` member; **Absent**
+As of 2026-12-08, public backend registry v3 (issued 2026-11-28) had three
+signed records (each one a measured `(model × node)` launch); read the live
+registry for its current revision. None has a `valid_until` member; **Absent**
 means no record-level expiry is set, not an inferred timestamp:
 
 | Record id | Model | Captured | `valid_until` in signed v3 | Capture node |
@@ -96,7 +104,9 @@ does not prove that every backend has fully verified CPU+8-GPU evidence.
 
 ## 2. Measured launch inputs (TDX / NVIDIA-CC)
 
-These are the inputs a verifier pins.
+These are the inputs a verifier pins. Trustee's KBS does not pin them: for TDX
+guests it compares no measurement and no InitData (see
+[§4](#4-what-is-proven-and-what-is-not)).
 
 ### 2.1 InitData → MRCONFIGID / `host_data`
 
@@ -155,8 +165,8 @@ without those checks, does not close it.
 ### 2.2 Measured agent policy
 
 The `policy.rego` inside InitData is **measured** — changing it changes
-MRCONFIGID, so enabling a denied capability is a measurement change a verifier
-would reject. The posture denies `ExecProcessRequest` and `WriteStreamRequest`
+MRCONFIGID, so enabling a denied capability is a measurement change a
+registry-matching verifier would reject (KBS would not; see §4). The posture denies `ExecProcessRequest` and `WriteStreamRequest`
 (the host cannot exec into the guest or write to a process's stdin) while allowing
 the standard container-lifecycle and read surface. Inspect the actual
 `policy.rego` in the measured InitData carried by a full evidence bundle and
@@ -257,7 +267,9 @@ Proven / in the measured surface:
 
 - The TLS key is built **in-guest** from attested CDH delivery — no Kubernetes
   Secret, no host mount, no unmeasured proxy in the trust path. TLS terminates
-  inside the measured SGLang process (`:8443` Granian strict mTLS).
+  inside the measured SGLang process (`:8443` Granian strict mTLS). KBS
+  releases that key without comparing the registers in §3 or the InitData, so
+  the delivery is not bound to these values (see "KBS appraisal" below).
 - Key possession is provable: the backend signs the caller's nonce with the TLS
   key.
 - Exec into the guest is **measured-denied** (`ExecProcessRequest := false`),
@@ -277,6 +289,11 @@ verification on every backend, an every-request mint, or summary-only proof.
 
 Not claimed:
 
+- **KBS appraisal against these values.** Trustee v0.23.0 compares TDX guests
+  to no measurement (a genuine quote, TCB UpToDate and debug off suffice), and
+  on neither TEE compares InitData or a machine identity; the role that selects
+  secrets is declared by the launcher in InitData. Trustee itself runs outside
+  a TEE, and its EAR signing key is a Kubernetes Secret.
 - **Complete coverage by the newly reviewed standalone verifier.** Its direct
   Intel quote/PCK authentication, six-register selection, multiplicity rejection
   and escaped read-back are locally implemented and tested (**265 verifier tests
@@ -328,11 +345,14 @@ the matching authority.
 - **Digest:** `/.well-known/tee-reference-values.cbor.sha256`
 - **Human twin + derived URIs:** `/.well-known/tee-reference-values.json`
 
-These four live artifacts are historical compatibility projections. The current
-SNP **v17**, schema `kubetee.tee-measurements/2`, publishes three active gateway
-`CHIP_ID`s, `revoked: []` and separate vendor-custody metadata, with no chain and
-no `not_after`; this signed publication is separate from exclusive custody and
-consumer enforcement. Backend v3 is its own `/1` multi-record artifact with a
+These four live artifacts are historical compatibility projections. The SNP
+gateway document, schema `kubetee.tee-measurements/2`, changes version with
+every release; at v17 (when this section was written) it published three
+active gateway `CHIP_ID`s, `revoked: []` and separate vendor-custody metadata,
+with no chain and no `not_after`; this signed publication is separate from
+exclusive custody and consumer enforcement. Gateway releases are admitted by
+its signed `release_measurements` allowlist, not by this TDX registry
+([release admission](./ATTESTATION-SPEC-v2.md#release-admission-release_measurements)). Backend v3 is its own `/1` multi-record artifact with a
 valid chain. The manifest/generation-pointer reader and staged replacement
 behavior in `scripts/publish-tee-measurements.py` remain implementation + tests
 for the CoRIM publication path. Safe **multi-record CoRIM set** publication
