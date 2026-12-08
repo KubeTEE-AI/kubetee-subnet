@@ -38,3 +38,49 @@ def test_pyproject_version_matches_baked_in_version():
     pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
     project = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]
     assert project["version"] == __version__
+
+
+def _repo_root():
+    from pathlib import Path
+
+    return Path(__file__).resolve().parents[2]
+
+
+def test_dockerfile_sdk_pins_match_pyproject():
+    """The image installs its own pins: a bump of pyproject.toml alone (as a
+    Dependabot uv PR does) must fail here instead of shipping the old SDK."""
+    import re
+    import tomllib
+
+    root = _repo_root()
+    project = tomllib.loads(
+        (root / "pyproject.toml").read_text(encoding="utf-8")
+    )["project"]
+    wanted = {
+        dep.split("==")[0]: dep
+        for dep in project["dependencies"]
+        if dep.split("==")[0] in ("bittensor", "bittensor-core")
+    }
+    dockerfile = (root / "validator" / "Dockerfile").read_text(
+        encoding="utf-8"
+    )
+    found = dict(
+        (m.group(1), m.group(0))
+        for m in re.finditer(
+            r"(bittensor(?:-core)?)==[0-9][^\"\s]*", dockerfile
+        )
+    )
+    assert set(wanted) == {"bittensor", "bittensor-core"}
+    assert found == wanted
+
+
+def test_dockerfile_base_image_is_digest_pinned():
+    import re
+
+    dockerfile = (_repo_root() / "validator" / "Dockerfile").read_text(
+        encoding="utf-8"
+    )
+    froms = re.findall(r"^FROM\s+(\S+)", dockerfile, re.MULTILINE)
+    assert froms, "no FROM line"
+    for image in froms:
+        assert re.fullmatch(r"[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}", image)
