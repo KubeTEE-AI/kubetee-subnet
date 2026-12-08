@@ -12,6 +12,12 @@
 > AMD SEV-SNP CPU gateway does not establish SNP GPU-miner delivery. This
 > document is kept for reference and technical depth; its upstream installation
 > and execution examples are not KubeTEE operational deployment guides.
+> KubeTEE runs Kata Containers 4.4.0 through standalone `kata-deploy` (not the
+> CoCo operator), with the runtime-rs classes only, CoCo Trustee v0.23.0 and
+> guest-components v0.23.1. On AMD it accepts SEV-SNP only (legacy SEV and
+> SEV-ES are rejected) and verifies reports on the VCEK path only (no VLEK).
+> Version numbers in the body (for example Kata 3.19.1, Trustee v0.13.0) are
+> a dated survey from 2025 and do not describe the KubeTEE deployment.
 
 ## Executive Summary
 

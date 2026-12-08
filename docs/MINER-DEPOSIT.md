@@ -128,8 +128,8 @@ Out-of-range values fail with `CollateralLockShareTooHigh` (p > ≈95%) or
 three-quarters of the entry price while leaving a real, floating burn that still
 prices sybil registration. `0.83–0.9` is for subnets defending against
 short-horizon score gaming, which is not KubeTEE's threat model — our scoring is
-infrastructure attestation over long windows, not per-request quality that can
-be farmed in a few tempos.
+infrastructure readiness over long windows (fresh TEE attestation is a planned
+gate), not per-request quality that can be farmed in a few tempos.
 
 ### Choosing k — deferred to Phase 1
 

@@ -12,7 +12,7 @@
 > AMD SEV-SNP CPU gateway is not evidence of SNP GPU-miner delivery and does not
 > relax these requirements or this phase boundary.
 > **Phase 1 — external miners only:** the owner staging miner UID 56
-> (`na-us-oakland-56`) is decommissioned as Phase 1 begins. Only
+> (`na-us-oakland-56`) is retired. Only
 > external miners are onboarded, and this entire document applies equally to
 > every external miner. No owner-operated miner or scoring exception replaces
 > the retired staging role.

@@ -1,17 +1,22 @@
 # Attested mTLS between the KubeTEE gateway and model backends
 
-**Current deployment (2026-12-07):** an **AMD SEV-SNP** LiteLLM gateway on the
+**Current deployment (2026-12-08):** an **AMD SEV-SNP** LiteLLM gateway on the
 Subnet-Owner-controlled `kubetee` cluster, calling **Intel TDX + NVIDIA-CC**
-model guests on external-miner clusters. The gateway uses
+model guests on external-miner clusters and the Skills Hub scanner, a
+separate SNP guest (§2A; staging and production since 2026-12-08). The gateway uses
 `kata-qemu-snp-runtime-rs`; the GPU backends use
 `kata-qemu-nvidia-gpu-tdx-runtime-rs`. Both gateways (`llm.kubetee.ai`,
-`staging-llm.kubetee.ai`) run `1.112.2-kubetee.8` in ACME mode: the v2
+`staging-llm.kubetee.ai`) have run in ACME mode since 2026-12-07
+(`1.112.2-kubetee.7`, then `1.112.2-kubetee.8` that day): the v2
 per-boot key is also the TLS serving key, and a client checks that the leaf of
 the connection that returned the evidence carries the quote-bound key
 ([CLIENT-FACING-ATTESTATION.md §7A](./CLIENT-FACING-ATTESTATION.md)).
-Statements below about SNP v17 (primary `1.110.2-kubetee.22` provenance, three
-measured `.22`/`.24` release tuples) are the 2026-12-03 read-back; the live SNP
-document is v57, not restated here. PR #430 consumer work is incomplete.
+The current release is whatever the signed
+[`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json)
+names (`provenance`, `release_measurements`); a verifier's PASS line names the
+matched `image_ref`. Statements below about SNP v17 (primary
+`1.110.2-kubetee.22` provenance, three measured `.22`/`.24` release tuples) are
+the 2026-12-03 read-back. PR #430 consumer work is incomplete.
 
 This document describes the serving topology and its evidence boundaries.
 The public request contract is
@@ -53,8 +58,9 @@ inference engine.
 
 | Hop | Current implementation | Evidence contract |
 |---|---|---|
-| Client → gateway | Three SNP gateway replicas (image `1.112.2-kubetee.8` since 2026-12-07; SNP v17's `.22`/`.24` release tuples describe the 2026-12-03 generation); Traefik passes TLS to LiteLLM. | Fresh AMD SNP report with v2 keyset-bound context/required quote-bound `key_possession`. Since 2026-12-07 the quote-bound key is the TLS serving key, so `key_possession`, the client's nonce comparison and its check of the leaf on the evidence connection close the session leg; an ordinary handshake alone does not. |
-| Gateway → backend | Trustee-gated mTLS to the backend's public DNS hostname. The measured inference process (Granian frontend) or an in-CVM HAProxy (legacy frontend) presents the server identity and checks the gateway client certificate. | Backend platform appraisal occurs at boot before its identity is released. The historical 2026-11-27 `.8` behavior supplied cached-epoch evidence ordinarily and a fresh CPU+8-GPU composite only on explicit caller-nonce request (§6); independent raw GPU verification remains separate. |
+| Client → gateway | SNP gateway replicas (three on image `1.112.2-kubetee.8` on 2026-12-07; the current release is named in the signed `tee-measurements.json`; SNP v17's `.22`/`.24` release tuples describe the 2026-12-03 generation); Traefik passes TLS to LiteLLM. | Fresh AMD SNP report with v2 keyset-bound context/required quote-bound `key_possession`. Since 2026-12-07 the quote-bound key is the TLS serving key, so `key_possession`, the client's nonce comparison and its check of the leaf on the evidence connection close the session leg; an ordinary handshake alone does not. |
+| Gateway → backend | Trustee-gated mTLS to the backend's public DNS hostname. The measured inference process (Granian frontend) or an in-CVM HAProxy (legacy frontend) presents the server identity and checks the gateway client certificate. | Backend platform appraisal occurs at boot before its identity is released. For these TDX guests Trustee compares no measurement (a genuine quote, TCB `UpToDate` and debug off suffice) and no InitData. The historical 2026-11-27 `.8` behavior supplied cached-epoch evidence ordinarily and a fresh CPU+8-GPU composite only on explicit caller-nonce request (§6); independent raw GPU verification remains separate. |
+| Gateway → Skills Hub scanner | East-west TLS 1.3 from the gateway, with its client certificate, to a separate AMD SEV-SNP Kata guest (§2A). | The scanner guest has its own measured InitData and KBS grants. The gateway attestation does not cover it. |
 
 The SNP gateway and TDX backend measurements are independent. Neither type
 of report proves the other hop; an independent verifier must use the right
@@ -77,18 +83,39 @@ server leaf. The gateway uses its approved outbound identity; it does not
 ask an operator or a miner-local certificate authority to accept arbitrary
 non-confidential workloads.
 
+## 2A. Skills Hub scanner (east-west peer)
+
+The gateway calls the Skills Hub scanner (`skill-scanner`, NVIDIA
+SkillSpector 2.13.9 on 2026-12-08). It performs a static scan only.
+It runs in its own AMD SEV-SNP Kata guest with its own measured InitData and
+KBS grants, and the gateway reaches it over east-west TLS 1.3 with the
+gateway's client certificate. It has run in staging and production since
+2026-12-08.
+
+The gateway attestation does not cover the scanner guest. A gateway PASS says
+nothing about the scanner's measurement or keys; the scanner guest is a
+separate boundary.
+
 ## 3. Trustee and key release
 
 CoCo Trustee v0.23.0 appraises platform evidence and releases resources via
 CDH only after its configured policy and role/path checks allow them.
 KBS exposes the HTTPS endpoint `https://kbs.kubetee.ai`. Its public surface
 does not expose the administrative API; protected administration and
-Trustee storage are explicitly trusted.
+Trustee storage are explicitly trusted. Trustee itself runs outside a TEE,
+and its EAR signing key is a Kubernetes Secret.
 
-The gateway and each backend identify themselves through native guest
-attestation and measured InitData. A role label without approved guest
-composition is not authorization. The two sides obtain only the resources
-required for their role, such as:
+What the KBS compares differs by TEE. For SNP guests it compares the launch
+measurement and TCB to RVPS references (the `snp_*` references lapse
+2027-11-19/20 unless re-registered); for TDX guests it compares no
+measurement (a genuine quote, TCB `UpToDate` and debug off suffice). On
+neither TEE does it compare InitData or a machine identity.
+
+The gateway, each backend and the scanner identify themselves through native
+guest attestation and measured InitData. The role that selects their
+resources is declared by the launcher in InitData; the KBS does not check it
+against a reference. Each side obtains only the resources required for its
+role, such as:
 
 ```text
 Gateway:   default/eastwest-ca/ca.pem
@@ -97,6 +124,7 @@ Gateway:   default/eastwest-ca/ca.pem
 Backends:  default/eastwest-ca/ca.pem
            default/eastwest-nim-<approved-backend>/{tls.crt,tls.key}
            default/hf-token/token
+Scanner:   its own scoped grants (§2A)
 ```
 
 Until 2026-12-07 the gateway also received a static public TLS pair,
@@ -111,7 +139,8 @@ Trustee and KBS follow standard upstream confidential-containers behavior.
 The workload validates its own measured InitData and scoped resource paths
 rather than relying on default-allow key delivery or legacy SEV
 compatibility. AMD gateway guests use SEV-SNP; legacy SEV/SEV-ES is not an
-acceptable substitute.
+acceptable substitute. SNP reports are verified on the VCEK path; VLEK is not
+supported.
 
 ## 4. Key custody in the deployed pods
 
@@ -122,7 +151,7 @@ acceptable substitute.
 | Backend mTLS server identity | A measured init container fetches its resources through in-guest CDH into `/certs` on `emptyDir: {}`. On the Granian frontend the measured SGLang process reads that material and terminates mTLS directly; on the legacy frontend an in-CVM HAProxy container reads the same `/certs` and fronts loopback SGLang. | This is disk-backed storage **inside the CVM**, not Memory tmpfs and not a direct mount of an ordinary K8s TLS Secret. |
 | Offline measurement-signing key | Kept outside the gateway; its Ed25519 public key is separately published at [`kubetee.ai/.well-known/tee-measurements-signing-key-2026.json`](https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json). | Its private counterpart is not delivered to a serving pod. This is independent of the registry-signature, SNP-report-signature and TLS-possession operations. |
 
-SNP v17 signs primary `.22` provenance and three measured `.22`/`.24` release tuples; verification selects the exact matching tuple for each report rather than assuming one image for every replica. The earlier three-replica captures were independently verified at their recorded times; they are historical evidence, not a current all-replica or full-contract acceptance/read-back PASS.
+On 2026-12-03 SNP v17 signed primary `.22` provenance and three measured `.22`/`.24` release tuples. Verification selects the exact matching entry of the signed `release_measurements` allowlist for each report rather than assuming one image for every replica ([ATTESTATION-SPEC-v2.md, release admission](./ATTESTATION-SPEC-v2.md#release-admission-release_measurements)). The earlier three-replica captures were independently verified at their recorded times; they are historical evidence, not a current all-replica or full-contract acceptance/read-back PASS. What a current client PASS consists of is in [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md#what-a-verifier-pass-consists-of); its custody result covers only the connection checked.
 The measured agent policy denies `ExecProcessRequest`. This strengthens
 custody by rejecting ordinary `kubectl exec` access; it does not prove every
 possible kernel or privileged management read path is absent. Trustee's
@@ -185,8 +214,8 @@ Gateway evidence includes:
   `llm.kubetee.ai/tls-possession/` + the independently recomputed
   `sha256:<64 lowercase hex>` JCS keyset digest, and quote-bound
   `key_possession` over `report_data`;
-- launch and InitData reference values in the independently signed SNP v17
-  `/2` publication (not the backend registry);
+- launch and InitData reference values in the `release_measurements` entries
+  of the independently signed SNP `/2` publication (not the backend registry);
 - since 2026-12-07, no separate TLS nonce signature: the quote-bound key is the
   TLS serving key, so the client compares the envelope's `nonce` with its own
   and checks that the leaf of the connection that returned the evidence
@@ -195,6 +224,12 @@ Gateway evidence includes:
 - optional boot Trustee appraisal. Absence does not imply producer EAR
   unavailability; a present EAR in a claimed complete full bundle requires
   pinned-policy appraisal or rejection. PR #430 does not claim EAR appraisal.
+  On 2026-12-08 the public gateway envelope carried no EAR token.
+
+On 2026-12-08 the public gateway envelope also carried no TDX backend relay:
+its top-level `quote` and `cc_eventlog` were null. A gateway PASS does not
+cover backend GPU guests, model weights, a given prompt or completion, the
+scanner guest or Trustee.
 
 Backend headers report `X-KubeTEE-Backend-Attested` as one of three **evidence
 boundary** labels: `boot-time (Trustee EAR; east-west mTLS)` (freshness gap /
@@ -228,15 +263,17 @@ measurement-signing key is obtained independently from the registry's
 
 ## 7. Current verification and remaining gaps
 
-The SNP v17 primary `.22` source is
+At the 2026-12-03 read-back the SNP v17 primary `.22` source was
 `KubeTEE-AI/litellm@ab5e9056b76471d9ad9839879f28112389495951`,
 produced by GitHub Actions [run `46728933559`](https://github.com/KubeTEE-AI/litellm/actions/runs/46728933559),
 with image
 `ghcr.io/kubetee-ai/litellm-database:1.110.2-kubetee.22@sha256:2229f0f967c3a09789bc3e31dfa04b36285f3390e79d5629d6c36bb598b224e4`.
+The current source commit, build run and image are named in the signed
+document's `provenance`.
 
-The signed v17 publication identifies the unchanged launch measurement,
-current primary InitData `HOST_DATA` derivation, measured `.22`/`.24` release
-tuples, images, firmware and kernel. Earlier three-replica native AMD capture
+The signed v17 publication identified the unchanged launch measurement,
+then-current primary InitData `HOST_DATA` derivation, measured `.22`/`.24`
+release tuples, images, firmware and kernel. Earlier three-replica native AMD capture
 results remain historical, not a current TLS-proof or appraisal completion
 claim.
 Independent SNP consumer work (AMD SEV-SNP appraisal of the current
@@ -247,7 +284,11 @@ a claim of an already-merged worker migration, a TLS-possession consumer, EAR
 appraisal, or a backend/GPU verifier.
 
 Acceptance still requires native client verification rather than only a
-chat 200. The live gateway v2 key closes its dedicated gateway slices: the
+chat 200; there is no per-request hardware verification. The verifier does
+not check VCEK revocation or
+`family_id`/`image_id`/`guest_svn`/`platform_info`; it compares the reported,
+committed, launch and current TCB with the signed minimum. The
+live gateway v2 key closes its dedicated gateway slices: the
 evidence key and, since 2026-12-07, the TLS serving key (every production and
 staging replica, 3/3 each, passed the independent verifier's `tls-key-custody`
 check that day). Per-boot generation of the backend **TLS serving
@@ -258,17 +299,18 @@ non-possession holds per attesting session, not name-wide
 Phase 4b + release `.8`
 GPU result is retained as a dated 2026-11-27 observation, with independent raw
 SPDM/NVAT verification a separate gate. There is no exclusive physical-instance
-guarantee and no deployed TDX PIID publication/pin. Signed SNP v17 metadata
-**does contain three active AMD `CHIP_ID`s with `revoked: []`** for the gateway;
-that active/revoked identity publication is distinct from PR #430 consumer
-enforcement. The standalone matcher's revocation-first/active-second path is
+guarantee and no deployed TDX PIID publication/pin. Signed SNP metadata (v17
+on 2026-12-03) **contained three active AMD `CHIP_ID`s with `revoked: []`** for
+the gateway. The client verifier checks that allowlist as
+`snp-machine-identity`; that is distinct from PR #430 consumer enforcement. The standalone matcher's revocation-first/active-second path is
 `registry.rs:722-744`. Co-located relay and vendor custody remain boundaries;
 public backend v3 lacks strict per-record TDX `machine_identity` and
 `machine_custody`, so no successful strict live TDX identity read-back is
 claimed.
 
 **Backend registry anti-rollback (Phase 6 §3.2) remains at chained v3.** This
-is not the SNP `/2` v17 document, which has no chain. The backend registry is
+is not the SNP `/2` document (v17 at the 2026-12-03 read-back), which has no
+chain. The backend registry is
 version 3 (transition hash `d1af6b46…`) chained from v2 (`095e5996…`), and the
 gateway matcher and reference verifier have transition-chain plus monotonic
 floor enforcement for returning clients (see

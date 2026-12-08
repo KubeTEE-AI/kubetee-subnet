@@ -1,6 +1,7 @@
 # KubeTEE attestation specification — `kubetee.attestation.v1` (legacy) + `kubetee.attestation.v2` (current)
 
-> **Scope as of 2026-12-03; TLS possession updated 2026-12-07.** The gateway
+> **Scope as of 2026-12-03; TLS possession updated 2026-12-07; release
+> admission and verifier checks updated 2026-12-08.** The gateway
 > serves the **`kubetee.attestation.v2` quote-bound key binding** (§3.4) as its
 > current request binding; the `v1` `keyset_digest ‖ zero-tail` binding
 > documented in §3 is the **legacy** form,
@@ -19,18 +20,24 @@
 > document's revision.
 
 **Deployment described:** KubeTEE's public gateway at `https://llm.kubetee.ai`
-on the Subnet-Owner-controlled `kubetee` cluster — three **AMD SEV-SNP** Kata
+on the Subnet-Owner-controlled `kubetee` cluster — **AMD SEV-SNP** Kata
 replicas (`kata-qemu-snp-runtime-rs`), routing to **Intel TDX** SGLang backends
-(`kata-qemu-nvidia-gpu-tdx-runtime-rs`). Since 2026-12-07 13:50Z the replicas run
+(`kata-qemu-nvidia-gpu-tdx-runtime-rs`); the staging gateway is
+`https://staging-llm.kubetee.ai`. The release the replicas run is the one the
+signed document
+[`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json)
+names in `provenance` and admits in `release_measurements` (§5 "Release
+admission"); a verifier's PASS line names the matched `image_ref`. That
+document changes with every release, including config-only releases, so this
+text names no image tag, document version or `host_data` as current.
+On 2026-12-07 13:50Z the production replicas ran
 `ghcr.io/kubetee-ai/litellm-database:1.112.2-kubetee.8@sha256:ecc4e81af28bee50363e9b68753feac89e44504a4c69307545e5d553a48384ed`
-in ACME mode (§4), which `1.112.2-kubetee.7` introduced earlier that day; the
-staging gateway `https://staging-llm.kubetee.ai` runs
-the same image on three replicas. The SNP **v17** publication described in §2
+in ACME mode (§4), which `1.112.2-kubetee.7` introduced earlier that day, and
+staging ran the same image on three replicas. The SNP **v17** values in §2
 and §5 (primary `1.110.2-kubetee.22` provenance, three measured `.22`/`.24`
-release tuples) is the 2026-12-03 read-back; the live SNP document on
-2026-12-07 is **v57**, which this revision does not restate. The SNP
-publication schema/version and AMD report versions 3–5 are separate version
-domains from backend registry v3.
+release tuples) are the 2026-12-03 read-back, kept as a historical record. The
+SNP publication schema/version and AMD report versions 3–5 are separate
+version domains from the backend registry version.
 
 **Audience:** clients and partner verifiers integrating with
 `https://llm.kubetee.ai`. This document is the protocol contract: roles and
@@ -58,6 +65,16 @@ Intel DCAP. Never apply one TEE's image or measurement fields to the other, and
 reject any response whose `tee` / `tee_type` / `runtime_class` disagree with the
 populated half.
 
+The gateway evidence endpoint is
+`GET https://llm.kubetee.ai/v1/attestation?nonce=<64 lowercase hex>` and needs
+no API key. The signed reference document also names `X-KubeTEE-Nonce` as a
+header form of the nonce for `GET /v1/attestation`. The live envelope's
+top-level keys are `nonce`, `report_data_input`, `quote`, `cc_eventlog`, `tee`,
+`runtime_class`, `key_possession`, `pod`, `spec_version`, `tee_type`, `keyset`,
+`bindings` and `evidence`. On 2026-12-08 the public gateway envelope carried no
+TDX backend relay (top-level `quote` and `cc_eventlog` are null) and no EAR
+`appraisal`.
+
 The optional `appraisal` object carries a Trustee EAR with AR4SI
 trustworthiness claims. It is **boot appraisal**, supplementary to the fresh
 report for the caller's nonce, never request freshness or resource
@@ -75,13 +92,20 @@ The production confidentiality boundary has two hops:
    serving key; the client checks that the leaf of the connection that
    fetched the evidence carries that key (§3.4).
 2. The gateway calls the TDX backend over strict mTLS. That backend is
-   appraised at boot before Trustee releases its identity, and serves its own
+   appraised at boot before Trustee releases its identity (for TDX that
+   appraisal compares no launch measurement; §7), and serves its own
    fresh in-guest evidence envelope (§3.2). A composite **CPU + 8-GPU** mint
    with the caller's nonce bound into the CPU quote's `report_data` is
    **deployed** on the rate-limited `X-KubeTEE-Nonce` tier (1 per minute per
    key); the unlimited `X-KubeTEE-Proof` tier attaches the routed pod's cached
    evidence plus a gateway signature binding it to the response (§3.3, and
    [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md) §3A).
+
+The gateway also calls the Skills Hub scanner (`skill-scanner`, static scan
+only), a separate AMD SEV-SNP Kata guest with its own measured InitData and KBS
+grants, over east-west TLS 1.3 with the gateway's client certificate. It has
+run in staging and production since 2026-12-08. The
+gateway attestation does not cover the scanner guest.
 
 CoCo, Trustee and KBS remain standard upstream components in their own evidence
 formats. The gateway is not presented as a miner or as a replacement for either
@@ -98,7 +122,7 @@ party's independent hardware appraisal.
 | `measurement` | 48-byte SHA-384 launch measurement covering the declared guest composition. Compare against the independent published reference, not a value supplied only by the serving guest. |
 | `host_data` | 32-byte prefix of the SHA-384 digest of the exact **uncompressed InitData TOML**. Kata 4.4 computes that digest and truncates it to 32 bytes for `HOST_DATA`. It is not a SHA-256 digest. The document itself is served verbatim as `evidence.vm_config.initdata_toml`, so the verifier recomputes this digest from the served bytes (§2.3). |
 | `report_data` | The exact 64-byte **current v2** request binding defined in §3.4. The v1 construction in §3 applies only to retained legacy artifacts. |
-| `policy` | Compare the **exact signed tuple** component by component: `debug_allowed`, `migrate_ma_allowed`, `smt_allowed`, guest ABI major/minor and exact `guest_policy`; also require VMPL0. The current SNP v17 signed tuple is false, false, true, 0, 0 and `0x0000000000030000`. Structural report versions 3, 4 and 5 are supported; that is separate from any effective v5-only mitigation requirement. |
+| `policy` | Compare the **exact signed tuple** component by component: `debug_allowed`, `migrate_ma_allowed`, `smt_allowed`, guest ABI major/minor and exact `guest_policy`; also require VMPL0. In the 2026-12-03 SNP v17 read-back the signed tuple was false, false, true, 0, 0 and `0x0000000000030000`; take the current tuple from the signed document. Structural report versions 3, 4 and 5 are supported; that is separate from any effective v5-only mitigation requirement. |
 | `tcb` | Validate the AMD VCEK chip/TCB relationship. Apply signed `bootloader`, `tee`, `snp` and `microcode` values as **minimum floors component by component**, never exact-equality ceilings; a newer component is not rejected merely for being higher. |
 | `cert_chain` | Cryptographically validate ARK/ASK/VCEK by certificate roles, AMD roots and processor generation and check required intermediate revocation material. The ASK/intermediate CRL normally comes from the authenticated parent ARK chain, not an assumed ASK self-CRL. CoCo `cert_type` strings are serialization labels, not trust decisions. |
 | `signature` | Verify the report using the processor's verified VCEK. VLEK is not supported by this release contract. |
@@ -111,22 +135,22 @@ authenticated `PLATFORM_INFO` **bit 5**, not SMT or `guest_policy`; where the
 applicable policy requires it, missing information or a zero bit fails closed.
 Do not infer any of these checks from chain validity alone.
 
-The published launch measurement for the gateway is unchanged in the current
-SNP v17 publication:
+In the 2026-12-03 SNP v17 read-back (historical) the published launch
+measurement for the gateway was:
 
 `20f0e183b7844cc835118d804699ab8b6cdab297414d8f54d70331378ff0d7fdd8a7548a0253ba561bec21e13a0dcc67`
 
-The primary `.22` full uncompressed InitData digest in SNP v17 is:
+and the primary `.22` full uncompressed InitData digest was:
 
 `sha384:89e2e8860783dfb5d9469df4f82549c7d0bdb8f3cc92a99fb7bdae376c94e9ff1aa061b30b09b06f45ee2795f9b49aed`
 
 Its first 32 bytes, `89e2e8860783dfb5d9469df4f82549c7d0bdb8f3cc92a99fb7bdae376c94e9ff`,
-must equal the authenticated report's `HOST_DATA`. Each measured rollout's own
-signed release tuple must be used when its image/host-data generation differs;
-do not rewrite the shared launch measurement merely to freshen provenance.
-These v17 values are the 2026-12-03 read-back. The gateways run
-`1.112.2-kubetee.8` since 2026-12-07 and the live SNP document is v57, which this
-text does not restate: take the release tuple from the live signed document.
+had to equal the authenticated report's `HOST_DATA`. The launch measurement is
+the same for staging and production; `host_data` differs between them and
+changes with every InitData change, including config-only releases. Take the
+tuple for a report from the matching signed `release_measurements` entry (§5
+"Release admission"), never from this text; do not rewrite the shared launch
+measurement merely to freshen provenance.
 
 ### 2.2 TDX launch registers (backend)
 
@@ -188,7 +212,9 @@ Rules:
   first 32 bytes must also equal the authenticated hardware report's
   `HOST_DATA`, and on TDX the full digest must equal authenticated
   `MRCONFIGID`. Consequently, a configuration change is a measurement change
-  and requires a new signed reference.
+  and requires a new signed reference. Since 2026-12-08 a gateway
+  config-only release (same image, new `host_data`) is signed as its own
+  release entry (§5 "Release admission").
 * A claimed **full** bundle without `vm_config` or `initdata_toml` is malformed
   and MUST be rejected; it must not become a silent **SKIP**. Only an envelope
   explicitly represented as the compact inline form may omit that check.
@@ -402,8 +428,9 @@ same digest is appended to the context verbatim. The
 never trusted alone.
 
 **Keyset addition (`phase6_key_attestation`).** The keyset gains an array
-naming the bound key's class and identity (the `subject` string itself remains
-`kubetee.attestation.v1/…` — that is a subject label, not the binding version):
+naming the bound key's class and identity (the live `subject` string is
+`kubetee.attestation.v2/llm.kubetee.ai`; it is a subject label, not the binding
+version):
 
 ```json
 "phase6_key_attestation": [
@@ -464,7 +491,9 @@ not this proof. The independent verifier (`kubetee-attestation-verifier`) has
 no caller-nonce input: it checks that the statement's nonce equals the
 envelope's own `nonce` field and that `report_data` binds that statement, but
 it does not know the nonce the client sent, so it does not by itself prove
-freshness for the caller.
+freshness for the caller. The client skill's helper makes that comparison
+(`guard`) and refuses a reused nonce (`accept`); see
+[CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md#what-a-verifier-pass-consists-of).
 
 **Retired 2026-12-07: the separate serving-key nonce signature.** Earlier
 revisions of this contract also required the TLS serving key to sign
@@ -528,7 +557,7 @@ The gateway endpoint serves this keyset shape:
 
 ```json
 {
-  "subject": "kubetee.attestation.v1/llm.kubetee.ai",
+  "subject": "kubetee.attestation.v2/llm.kubetee.ai",
   "not_after": "RFC3339 timestamp",
   "tls_public_keys": [{"spki_sha256": "hex:64", "domain": "llm.kubetee.ai"}],
   "signing_keys": [],
@@ -543,8 +572,10 @@ The gateway endpoint serves this keyset shape:
 ```
 
 The current keyset **includes `phase6_key_attestation`**. Its entry and the v2
-statement must match as specified in §3.4; the retained `subject` v1 label is
-not a protocol downgrade. Examples labeled legacy without this member apply
+statement must match as specified in §3.4. The live `subject` is
+`kubetee.attestation.v2/llm.kubetee.ai` (2026-12-08); a `kubetee.attestation.v1/…`
+subject appears only in legacy v1 artifacts such as the §3.1 conformance
+vector. Examples labeled legacy without this member apply
 only to historical v1 artifacts, never to the current gateway.
 
 The SPKI digest is SHA-256 of the TLS leaf certificate's DER
@@ -560,7 +591,7 @@ signature is retired.
 | Public gateway TLS key (`llm.kubetee.ai`; `staging-llm.kubetee.ai` likewise) | **Generated in guest memory at each container start** (ACME mode, both gateways since 2026-12-07). The guest's CSR carries the key; Google Trust Services (issuer `CN=WR1`, 90 days) certifies it over ACME dns-persist-01, where a static `_validation-persist.<name>` TXT record authorizes that environment's ACME account, so the guest holds no DNS credential. LiteLLM serves `:4000`; Traefik TLS passthrough and DNS-only Cloudflare do not terminate it. | The serving key is the §3.4 quote-bound key and is never KBS-released, so a client checks its custody per connection. Non-possession holds per attesting session, not name-wide (§7). Until 2026-12-07 the measured bootstrap instead retrieved a static KBS-released pair, `default/litellm-confidential/{tls.crt,tls.key}`, into Memory `emptyDir` `/etc/tls`; that pair could persist across boots. The layout is retired: its certificates were revoked, and the KBS copies, the sealed bundles that carried them and a Kubernetes copy were deleted. |
 | Gateway ACME account key (one per environment) | A KBS resource released only to that environment's measured gateway role, inside its sealed bundle. The startup deletes the key file after loading it. CAA on the gateway name pins issuance to this account (RFC 8657 `accounturi`). | Authorizes certificates for the gateway name. Trustee/KBS administration can read it, so the CAA pin limits issuance to an account whose key the operator can read, not to attested guests (§7). |
 | Gateway east-west identity | `kubetee_bootstrap` retrieves the approved CA and gateway leaf over CDH loopback into container-local `/run/kubetee-eastwest`. Startup fails closed if unavailable. This path is not a declared pod-shared host-visible volume. | Protected by guest/policy custody and role-scoped key release, not a claim that privileged KBS administrators cannot access escrowed identity material. |
-| Kimi/MiMo backend identities | A measured CDH-fetch init container inside each backend Kata CVM retrieves its role-specific cert/key, CA and HF resource into disk-backed `emptyDir: {}` `/certs`. On the Granian frontend the measured SGLang process reads `/certs` and terminates strict mTLS directly; on the legacy frontend an in-CVM HAProxy container reads `/certs` and fronts loopback SGLang. | The volume is in-sandbox guest storage, not a mounted ordinary Kubernetes TLS Secret, and not Memory tmpfs. The backend key is released to an appraised guest, not proved generated only inside it. |
+| Kimi/MiMo backend identities | A measured CDH-fetch init container inside each backend Kata CVM retrieves its role-specific cert/key, CA and HF resource into disk-backed `emptyDir: {}` `/certs`. On the Granian frontend the measured SGLang process reads `/certs` and terminates strict mTLS directly; on the legacy frontend an in-CVM HAProxy container reads `/certs` and fronts loopback SGLang. | The volume is in-sandbox guest storage, not a mounted ordinary Kubernetes TLS Secret, and not Memory tmpfs. The backend key is released to an appraised guest, not proved generated only inside it; for TDX that appraisal compares no launch measurement (§7). |
 | Backend per-epoch evidence key (`tee-pubkey`) | Ed25519 key held by the backend guest; public half committed in the epoch statement's `keyset_digest` and therefore bound into the hardware `report_data`. Distinct from the backend TLS key and from all gateway keys. | Proves caller-binding of a relayed envelope; it does not sign model-output bytes. |
 | Gateway per-boot key (v2 `tls-ephemeral`) | **Generated in-guest per boot** (not KBS-released), per §3.4: its `pkix` is bound into the gateway SNP `report_data` and named in `keyset.phase6_key_attestation`. Its `key_possession` signature is over the report's `report_data`. Since 2026-12-07 it is also the TLS serving key (first row). | Before 2026-12-07 it was distinct from the TLS serving key (its SPKI was not `tls_public_keys[0]`). It closes the gateway's dedicated-evidence-key and serving-key slices of the old residual; it is binder-8 class, not EAT M2, and is not complete zero-operator trust. |
 | Measurement signing key | Offline Ed25519 private key. Only its public document is served over HTTPS; it is separate from the gateway keyset. | Compromise of that public document/HTTPS publication path is a distinct reference-distribution risk from compromise of a serving guest. |
@@ -601,7 +632,7 @@ The publication surface consists of these public documents at
 | Document | Schema | Purpose |
 |---|---|---|
 | [`tee-measurements-registry.json`](https://kubetee.ai/.well-known/tee-measurements-registry.json) | `kubetee.tee-measurements-registry/1` | **Authoritative signed allowlist** of backend (`nim-terminator`, TDX) reference records — the matching surface for backend evidence and the gateway circuit breaker. |
-| [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) | `kubetee.tee-measurements/2`, current **v17** | Signed SNP role record for `litellm`: primary `.22` provenance plus three measured `.22`/`.24` release tuples, launch `host_data`, TCB and identity metadata. It has no `chain` and no `not_after`. |
+| [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) | `kubetee.tee-measurements/2` | Signed SNP role record for `litellm`: `provenance` of the current release, `snp` (launch measurement, `host_data`, policy, TCB), `attestation` (endpoint, machine identity, observed pods), `previous`, the `release_measurements` admission list (see "Release admission" below) and `signature`. Its `version` moves with every release. It has no `chain` and no `not_after`. |
 | [`tee-measurements-sglang.tdx.json`](https://kubetee.ai/.well-known/tee-measurements-sglang.tdx.json) | `kubetee.tee-measurements/1` | Historical single-record TDX projection. Matching consumers use the multi-record backend registry. |
 | [`tee-reference-values.cbor`](https://kubetee.ai/.well-known/tee-reference-values.cbor) (+ `.sig`, `.sha256`, human `.json`) | `kubetee.tee-reference-values/1` | Detached-signed CoRIM twin of one registry record, prepared for ingestion; not itself a live RVPS registration or stock-policy appraisal. |
 | [`tee-measurements-signing-key-2026.json`](https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json) | — | Independently published Ed25519 public verification key. |
@@ -618,10 +649,13 @@ evidence; it validates against the separately scoped
 Its placeholder signature remains an unsigned marker, and neither schema makes a
 current-deployment, application/model-identity or raw-GPU-verification claim.
 
-**SNP and backend versions are independent.** Current SNP **v17** uses schema
-`kubetee.tee-measurements/2`, carries all three AMD gateway `CHIP_ID`s in
-`active[]` with `revoked: []`, and has **no transition chain and no
-`not_after`**. The separately signed backend **registry v3** remains schema
+**SNP and backend versions are independent.** The SNP document uses schema
+`kubetee.tee-measurements/2`, carries the AMD gateway `CHIP_ID`s in
+`attestation.machine_identity` (`active[]`, `revoked[]`, policy `required`),
+and has **no transition chain and no `not_after`**; a returning verifier keeps
+the highest SNP `version` it accepted as a floor (`reference-anti-rollback`).
+On 2026-12-03 (v17) `active[]` held three `CHIP_ID`s and `revoked` was empty.
+The separately signed backend **registry** (version 3 on 2026-12-08) remains schema
 `kubetee.tee-measurements-registry/1` and owns its valid transition chain; never
 apply that chain or its version numbering to SNP. AMD structural report versions
 3–5 are a third version domain, with any effective v5 mitigation appraisal
@@ -629,20 +663,71 @@ applied separately. Any successor SNP schema remains **proposed** until its wire
 format and fresh-head design are reviewed; `/1` is history, not that successor.
 
 The signed AMD active/revoked identity publication and separate custody metadata
-are live in v17, but signed metadata is not exclusive physical custody. The
-standalone matcher's revocation-first/active-second selection is at
-`registry.rs:722-744`; that source path and PR #430 consumer enforcement are
-distinct from signed publication. Vendor custody, co-located relay and the lack
+are live (first published in v17, 2026-12-03), but signed metadata is not
+exclusive physical custody. The independent verifier enforces the identity
+list: its `snp-machine-identity` check requires the report's `CHIP_ID` to be
+allowlisted. The standalone matcher's revocation-first/active-second selection
+is at `registry.rs:722-744`; PR #430 consumer enforcement is distinct from
+signed publication. Vendor custody, co-located relay and the lack
 of an exclusive-instance guarantee remain explicit limits. There is still **no
 live TDX PIID publication**. Strict standalone production matching also needs
-per-record TDX `machine_identity` and `machine_custody`, which public backend v3
-lacks, so no successful strict live TDX identity read-back is claimed.
+per-record TDX `machine_identity` and `machine_custody`, which the public backend
+registry (v3 on 2026-12-08) lacks, so no successful strict live TDX identity read-back is claimed.
 
 CoRIM remains a bounded Kimi-only format twin, not a general matcher or Veraison
 SEV-SNP appraisal. Safe multi-record CoRIM-set and RVPS ingest work is prepared
 `RegisterReferenceValue` material only, with no live RVPS registration and no
 stock-policy appraisal inferred. The signed multi-record JSON backend registry
 remains the matching authority.
+
+### Release admission (`release_measurements`)
+
+The SNP document `tee-measurements.json` carries `release_measurements`, a
+signed allowlist of gateway release entries. Each entry names one
+`(image_ref, measurement, host_data)` tuple with `measured_at` and `pods`. A
+production entry signed before its rollout also carries a `derivation` block
+(`production-initdata-from-staging-measurement`).
+
+Admission rules for a verifier:
+
+- Verify the document's Ed25519 signature (`reference-signature`) and reject a
+  `version` below the highest one you have accepted (`reference-anti-rollback`)
+  before using any entry.
+- When `release_measurements` is present, a report is admitted only if its
+  launch measurement, `HOST_DATA` and report version match one entry
+  (`reference-measurement`; the PASS line names the matched `image_ref`).
+- The top-level current record, `previous`, status, current or previous labels
+  and document version numbers are not admission gates. Staging entries and
+  both generations of a production rollout are entries, so each verifies
+  during and after the rollout.
+
+How a gateway release is signed:
+
+1. **Staging.** Staging InitData uses role `staging-litellm`. The staging
+   release is measured and signed as an entry.
+2. **Production, before rollout.** Production InitData uses role `litellm`, so
+   its `host_data` differs from staging. The launch measurement is the same in
+   both. The production `host_data` is recomputed from the production Fleet
+   configuration and the production entry is signed before the rollout, with
+   the `derivation` block.
+3. **Production, after rollout.** `verify-release.py` authenticates every
+   production replica's report against the signed entry. Then
+   `promote-production-release` makes that release the top-level current
+   record.
+4. **Config-only releases.** Since 2026-12-08 an InitData-only change (same
+   `image_ref`, new `host_data`) is signed the same way, as its own entry.
+
+**Publisher rule for the TCB minimum.** The verifier compares the launch TCB,
+not only the reported TCB, with the signed minimum (`snp.tcb`). After a host
+firmware update, relaunch the gateway guests before raising the signed
+minimum; a guest launched before the update still reports its old launch TCB
+and would fail `snp-tcb-minimum`.
+
+The document version and the number of entries change several times a day;
+this specification names none of them as current. An admitted entry shows that
+a report matches a signed release composition. It does not show that the
+replica is uncompromised after launch. The KBS does not compare `host_data`
+with these entries; it releases secrets against its own RVPS references (§7).
 
 ### Registry matching policy
 
@@ -833,15 +918,17 @@ conformance checks.
 ### Provenance and signature
 
 Every record links source → signed build → digest. The gateway record
-identifies:
+identifies the current release in its signed `provenance` member; a verifier's
+PASS line names the matched `image_ref`. The values in the last column are the
+2026-12-03 SNP v17 read-back, kept as a historical record:
 
-| Field | Value |
-|---|---|
-| Source (SNP v17 primary) | `KubeTEE-AI/litellm`, `kubetee-prod@ab5e9056b76471d9ad9839879f28112389495951` |
-| Image (SNP v17 primary) | `ghcr.io/kubetee-ai/litellm-database:1.110.2-kubetee.22@sha256:2229f0f967c3a09789bc3e31dfa04b36285f3390e79d5629d6c36bb598b224e4` |
-| GitHub build (SNP v17 primary) | [run `46728933559`](https://github.com/KubeTEE-AI/litellm/actions/runs/46728933559) |
-| Guest | Kata 4.4.0, AMD EPYC-v4, 9 effective vCPUs; measured agent policy denies `ExecProcessRequest` and guest evidence write streams. |
-| Measurement derivation | Independently recomputed with `sev-snp-measure` and compared with live signed reports. |
+| Field | Signed member | 2026-12-03 SNP v17 primary (historical) |
+|---|---|---|
+| Source | `provenance.source_repo`, `provenance.source_commit` | `KubeTEE-AI/litellm`, `kubetee-prod@ab5e9056b76471d9ad9839879f28112389495951` |
+| Image | `provenance.image_ref`, `provenance.amd64_manifest_digest` | `ghcr.io/kubetee-ai/litellm-database:1.110.2-kubetee.22@sha256:2229f0f967c3a09789bc3e31dfa04b36285f3390e79d5629d6c36bb598b224e4` |
+| GitHub build | `provenance.build_run`; signing `provenance.cosign_bundle`, `cosign_identity`, `cosign_oidc_issuer` | [run `46728933559`](https://github.com/KubeTEE-AI/litellm/actions/runs/46728933559) |
+| Guest | `snp` (Kata 4.4.0, `exec_process_allowed: false`) | Kata 4.4.0, AMD EPYC-v4, 9 effective vCPUs; measured agent policy denies `ExecProcessRequest` and guest evidence write streams. |
+| Measurement derivation | `snp.launch_measurement` (recomputed with `sev-snp-measure` 0.0.13) | Independently recomputed with `sev-snp-measure` and compared with live signed reports. |
 
 Backend record provenance (fork commit, CI run, image digest, validation node)
 is carried per record in the registry and reproduced in
@@ -909,7 +996,9 @@ connection:
 
 1. Require explicit `tee` and `tee_type` equal to `snp`,
    `runtime_class=kata-qemu-snp-runtime-rs` and
-   `evidence.snp.schema=kubetee.snp-evidence/1`.
+   `evidence.snp.schema=kubetee.snp-evidence/1`. AMD evidence is SEV-SNP
+   only: reject legacy SEV and SEV-ES evidence, and VLEK-signed reports (VCEK
+   only).
 2. Decode CoCo's unsigned-byte JSON fields with their native sizes. Require a
    supported structural report version (3–5), VMPL0 and valid certificate
    roles. Keep structural support separate from an effective v5 mitigation
@@ -925,8 +1014,11 @@ connection:
    the whole §6 end-to-end policy; an equivalent independent implementation is
    also permitted. Check appropriate intermediate revocation material from the
    authenticated parent-ARK chain rather than assuming an ASK self-CRL.
-4. Compare against the selected SNP release tuple: exact measurement and
-   `HOST_DATA`, exact debug/migration/SMT/ABI/`guest_policy` tuple, and
+4. Verify the signed SNP document and reject a `version` below your saved
+   floor, then compare against the matching `release_measurements` entry (§5
+   "Release admission"): exact measurement and `HOST_DATA`. Require the
+   report's `CHIP_ID` in the signed `attestation.machine_identity` active list.
+   Compare the exact debug/migration/SMT/ABI/`guest_policy` tuple and
    component-wise TCB minimum floors. Validate the full served InitData TOML
    digest and mirror, v5 mitigation bits where required, and authenticated
    `PLATFORM_INFO.ALIAS_CHECK_COMPLETE` (bit 5) where required. Higher TCB
@@ -962,6 +1054,32 @@ connection:
    optional and compatible with independent hardware appraisal; never infer
    producer EAR unavailability from absence or substitute a boot EAR for
    current request binding/TLS possession.
+
+The independent verifier
+([`KubeTEE-AI/kubetee-attestation-verifier`](https://github.com/KubeTEE-AI/kubetee-attestation-verifier))
+runs the gateway steps as fifteen named checks: `protocol-label`, `amd-chain`,
+`request-binding`, `deployment-config`, `reference-signature`,
+`reference-anti-rollback`, `reference-measurement`, `snp-machine-identity`,
+`snp-guest-policy`, `snp-vmpl`, `snp-tcb-minimum`, `registry-signature`,
+`registry-anti-rollback`, `key-possession` and `tls-key-custody`. On the public
+SNP envelope it reports `trustee-ear` and `registry-match` as SKIP. What each
+check proves, the two floors a returning client keeps, and the client skill
+that collects the evidence and the leaf on one connection are in
+[CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md#what-a-verifier-pass-consists-of).
+Skill version 0.3.0 was merged to `main` of
+[KubeTEE-AI/kubetee-skills](https://github.com/KubeTEE-AI/kubetee-skills) on
+2026-12-08 and pins verifier commit `9f286f1`. The Skills Hub has
+served version 0.3.0 since 2026-12-08. An installed version 0.2.0 captures the
+TLS leaf on a separate connection and performs fewer checks: update it. Hub
+skills are scanned statically before release; a clean static scan is not a
+proof of behaviour, and the gateway attestation does not cover the scanner.
+The verifier compares the reported, committed, launch and current TCB with
+the signed minimum. It does not check VCEK revocation (no CRL), does not support VLEK-signed reports,
+and does not compare `family_id`, `image_id`, `guest_svn` or `platform_info`
+(SMT, TSME and the other platform flags). It refuses a report with an FMC TCB
+component, for which the reference has no minimum.
+This section's requirements still apply where the verifier does not check
+them.
 
 Accept backend evidence only after the TDX counterpart succeeds:
 
@@ -1006,10 +1124,14 @@ this checklist is in [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.
 | Does anyone outside the guest hold the gateway's TLS key? | **Not for an attesting client's session (2026-12-07).** The key is generated in the guest at each container start and never leaves it, no KBS-released serving key remains, and the client checks that the key of the connection that fetched the evidence is the quote-bound key. This holds per attesting session, not name-wide: see the boundaries below. |
 | Is backend evidence fresh? | **Yes, on two tiers.** `X-KubeTEE-Nonce` mints a fresh CPU + 8-GPU composite per caller nonce (rate-limited 1/min/key); `X-KubeTEE-Proof` returns the routed pod's cached evidence plus a gateway signature binding it to the response (unlimited). Without either header: one hardware quote per epoch (≤ 1 per 5 minutes per replica) with an optional per-request caller binding. |
 | Are measurements publicly available? | **Yes.** The signed registry (authoritative backend allowlist), the SNP record, the CoRIM twin, schema and independent Ed25519 public key are live at the links in §5. |
-| Are all gateway instances exactly a released image? | No continuous all-replica or full-contract acceptance is claimed. SNP v17 signs primary `.22` provenance and three measured `.22`/`.24` release tuples (2026-12-03 read-back; the live document is v57); verification selects the exact matching release tuple for each report. Earlier captured replicas were independently verified at their recorded times; that is historical. On 2026-12-07 every production and staging replica (3/3 each) passed the independent verifier with `tls-key-custody` PASS and VERDICT PASS; that is a dated observation, not continuous status or full-contract acceptance. Each session still requires its own possession check. |
+| Are all gateway instances exactly a released image? | No continuous all-replica or full-contract acceptance is claimed. The signed SNP document admits the entries in `release_measurements` (§5 "Release admission"); verification selects the entry that matches each report. Before a production release becomes the current record, `verify-release.py` authenticates every replica's report. The signed document also carries `attestation.all_replicas_verified` and `observed_pod_identities`; these record a verification at a recorded time, not continuous status. On 2026-12-03 SNP v17 signed primary `.22` provenance and three measured `.22`/`.24` release tuples. Earlier captured replicas were independently verified at their recorded times; that is historical. On 2026-12-07 every production and staging replica (3/3 each) passed the independent verifier with `tls-key-custody` PASS and VERDICT PASS; that is a dated observation, not continuous status or full-contract acceptance. Each session still requires its own possession check. |
 | Does this establish zero-operator trust? | **No.** Trustee/KBS release authority, protected administration/storage, infrastructure control and reusable identities remain explicit trust boundaries. |
 | Is the served model's identity (image, flags, weights) attested? | **No.** Backend launch registers and InitData are shared across models; the measured agent policy does not pin the serving image or arguments; no weights digest is measured. |
 | Is the model output itself marked or bound to the backend guest? | **No.** A KBS-keyed SGLang text watermark is designed ([Phase 6 §3.6](./ATTESTATION-PHASE6-TRUST-BOOTSTRAP.md)) but not enabled. When enabled it identifies a holder of the watermark key; it is not a weights or model proof. |
+| What does the gateway attestation cover? | **The SNP gateway guest and the TLS key of the checked connection only.** It does not cover backend GPU guests, model weights, a given prompt or completion, the Skills Hub scanner guest, or Trustee. The scanner is a separate AMD SEV-SNP guest with its own InitData and KBS grants (§1). |
+| Is every request hardware-verified? | **No.** A client verifies one evidence fetch on one connection; the gateway does not attest per request. An HTTP 200 or an unsigned summary is not verification. |
+| Does the public gateway envelope carry backend evidence or an EAR? | **No (2026-12-08).** Top-level `quote` and `cc_eventlog` are null and no `appraisal` is present, so the verifier reports `registry-match` and `trustee-ear` as SKIP. |
+| What does the KBS compare before releasing secrets? | Trustee v0.23.0 compares SNP guests to RVPS launch-measurement and TCB references. It compares TDX guests to no measurement (a genuine quote, TCB `UpToDate` and debug off suffice), so release only to approved measurements holds for SNP, not TDX. On neither TEE does it compare InitData or a machine identity; the launcher declares the role that selects secrets in InitData. The RVPS `snp_*` references lapse 2027-11-19/20 unless re-registered. |
 
 Further boundaries are normative, not optional cautions:
 
@@ -1041,8 +1163,8 @@ Further boundaries are normative, not optional cautions:
   full set remains distinct from the public protocol claim.
 - The locally reviewed exact-registry-byte/floor and publication-generation
   safeguards are preparation, not approval for a new deployment or
-  publication. The live signed registry remains **v3**; no replacement v4 has
-  been signed or published. Separate legacy HTTP compatibility sidecars must
+  publication. On 2026-12-08 the live signed registry was still **v3**; no
+  replacement v4 had been signed or published. Separate legacy HTTP compatibility sidecars must
   not be described as one atomically visible generation.
 
 - Launch measurement and boot appraisal do not rule out **runtime compromise**
@@ -1061,7 +1183,8 @@ Further boundaries are normative, not optional cautions:
   gateways' ACME account keys, and can change the release policy. The CAA
   account pin therefore limits issuance to an account whose key the operator
   can read; it does not limit issuance to attested guests. Attesting clients
-  reject any certificate whose key is not quote-bound.
+  reject any certificate whose key is not quote-bound. Trustee's EAR signing
+  key is a Kubernetes Secret.
 - **Whoever controls the DNS zone (the operator) can change CAA** and obtain a
   certificate from another CA or account. This cannot be prevented, only
   detected through Certificate Transparency; attesting clients reject such a
@@ -1071,12 +1194,16 @@ Further boundaries are normative, not optional cautions:
   The KBS releases the gateway's secrets by InitData role with an affirming
   launch measurement; it does not pin each guest's exact InitData digest
   (`HOST_DATA`). That pin is planned once the KBS itself runs confidentially.
+  The same holds on TDX (`MRCONFIGID`), and on neither TEE does the KBS
+  compare a machine identity (see the table above).
 - A genuine co-located guest can relay evidence. There is **no exclusive
-  physical-instance guarantee and no deployed TDX PIID pin**. SNP v17 publishes
-  signed active/revoked AMD `CHIP_ID` metadata for three gateway replicas, but
-  publication is separate from PR #430 consumer enforcement and signed custody
-  metadata remains vendor-supplied, not exclusive custody. Strict live TDX
-  identity read-back remains unavailable because backend v3 has no per-record
+  physical-instance guarantee and no deployed TDX PIID pin**. The SNP document
+  publishes signed active/revoked AMD `CHIP_ID` metadata for the gateway
+  replicas, and the independent verifier enforces it (`snp-machine-identity`).
+  PR #430 consumer enforcement is separate, and signed custody metadata
+  remains vendor-supplied, not exclusive custody. Strict live TDX
+  identity read-back remains unavailable because the backend registry (v3 on
+  2026-12-08) has no per-record
   `machine_identity`/`machine_custody`.
 - The signed Kimi CoRIM is a **format twin**. It does not supply a general
   matcher or actual Veraison SEV-SNP appraisal; the signed JSON registry is the
