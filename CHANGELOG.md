@@ -9,6 +9,33 @@ and versioning policy lives in
 
 ### Documentation
 
+- Phase 1 docs no longer mention a subnet-owner miner: only external miners
+  are onboarded and scored, and the owner runs the control plane and no miner.
+  `TOKENOMICS.md` gains "What the subnet owner pays for" (the AMD SEV-SNP CPU
+  confidential cluster, production and staging: gateway, MCP servers, Skills
+  Hub and CoCo Trustee / KBS today, A2A planned; and a separate Rancher /
+  Fleet management cluster), linked from the README.
+- Corrections: Rancher / Fleet runs on a separate management cluster that is
+  not a TEE today (a confidential cluster is planned, now a Phase 2 roadmap
+  item), and the README no longer says it runs in a TEE. MCP is live on the
+  gateway; only `/a2a` and Armada-backed jobs remain future work.
+- Roadmap: Confidential model catalogue, Agent Skills Hub and the Desearch
+  SN22 search tool are ticked; the catalogue's per-model sub-items are
+  replaced by a link to the public Model Hub. Removed: the Armada
+  carry-over item, the binary infrastructure validator gate, permissionless
+  no-KYC token usage and Phase 1 Alpha / TAO paid jobs (paid jobs stay
+  Phase 2); links that pointed at them now point at Phase 2.
+- `COMPETITIVE-PRICING.md` rewritten to match validator v1.5.0: the shared
+  three-provider `market.json` (Targon PAYOUT/h, Lium Earned p75, Chutes
+  24 h payout median) and `max(floor, 1.05 x highest)` with no card
+  ceiling. Lium and Chutes are documented as live; only the demand-driven
+  target price and price-competitiveness scoring remain design. Hopper
+  classes (H100, H200) are removed: SN90 is Blackwell-only.
+- `NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md`: the Agent Skills Hub is
+  described as live (subnet skill sources stay planned); the dated SN11 /
+  SN121 emission-status sentence is removed; new candidate rows for Vidaio
+  (SN85, hosted MCP video tools, planned) and Yanez (SN54, MIID identity
+  and Pulse human approval, planned with the agent harness gateway).
 - Emission vector and Gamma docs match the 2026-12-08 on-chain change
   (Finney block 9679905, runtime 499). `TOKENOMICS.md` gains a "Current
   emission vector and gamma emission shares" section: owner 18%, validator
