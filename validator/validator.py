@@ -420,6 +420,7 @@ class Validator:
             self.chain.moving_price(),
             tao_usd,
         )
+        self._record_emission_metrics(cfg.netuid)
 
         # Resolve once for the cycle: publisher reads shared inputs without
         # duplicate store reads, and the maximum-only v1 feed uses the same
@@ -544,6 +545,7 @@ class Validator:
         usd = scores.miner_usd
         total_earned = sum(usd.values())
         owner_usd = max(0.0, emission_pool_usd - total_earned)
+        self._record_miner_pool(emission_pool_usd, total_earned)
         total_pool = emission_pool_usd
         parts = []
         for uid, amount in sorted(usd.items()):
@@ -685,6 +687,46 @@ class Validator:
                 _dashboard.publish_dashboard(self.hippius, snapshot)
             except Exception as exc:  # noqa: BLE001
                 log.warning("dashboard publish failed: %s", exc)
+
+    def _record_emission_metrics(self, netuid: int) -> None:
+        """Export the vector read, the share in use and MinerBurned."""
+        try:
+            metrics.record_emission_vector(
+                self.chain.last_emission_read,
+                self.chain.miner_emission_share,
+                self.chain.emission_vector,
+            )
+            miner_burned = self.chain.miner_burned(netuid)
+            metrics.record_miner_burned(miner_burned)
+            vector = self.chain.emission_vector
+            log.info(
+                "emission vector: read=%s miner_slot=%s gamma_total=%s "
+                "miner_burned=%s",
+                self.chain.last_emission_read,
+                f"{vector.slots['miner']:.6f}" if vector else "n/a",
+                f"{vector.gamma_total:.6f}" if vector else "n/a",
+                (
+                    f"{miner_burned:.4f}"
+                    if isinstance(miner_burned, float)
+                    else "n/a"
+                ),
+            )
+        except Exception as exc:  # noqa: BLE001 - metrics never break a cycle
+            log.debug("emission metrics not recorded: %s", exc)
+
+    def _record_miner_pool(self, pool_usd: float, owed_usd: float) -> None:
+        """Export the miner pool, the USD owed and their ratio."""
+        try:
+            priced = self.chain.last_pool_priced is True
+            metrics.record_miner_pool(pool_usd, owed_usd, priced)
+            log.info(
+                "miner pool: owed $%.2f of $%.2f (underpayment_ratio=%.4f)",
+                owed_usd,
+                pool_usd,
+                metrics.underpayment_ratio(owed_usd, pool_usd, priced),
+            )
+        except Exception as exc:  # noqa: BLE001 - metrics never break a cycle
+            log.debug("miner pool metrics not recorded: %s", exc)
 
     def _resolve_card(
         self,

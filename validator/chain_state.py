@@ -16,6 +16,12 @@ from bittensor.sp_core import CRYPTO_SR25519
 
 log = logging.getLogger("validator")
 
+# Emission weight vector parts are u64 parts of u64::MAX, in slot order.
+U64_MAX = 2**64 - 1
+SLOT_NAMES = ("burn", "recycle", "owner", "validator", "miner")
+# MinerBurned is a U96F32 fixed-point value: 32 fractional bits.
+_U96F32_ONE = 2**32
+
 
 @dataclass(frozen=True)
 class Miner:
@@ -24,6 +30,59 @@ class Miner:
     uid: int
     hotkey: str
     is_validator: bool
+
+
+@dataclass(frozen=True)
+class EmissionVector:
+    """The subnet's live emission split, as shares of its emission (0..1).
+
+    ``slots`` maps each of the five slots to its share; ``gamma_shares`` maps
+    each gamma target netuid to its share. The slots and the gamma shares
+    together sum to 1.
+    """
+
+    slots: dict[str, float]
+    gamma_shares: dict[int, float]
+
+    @property
+    def gamma_total(self) -> float:
+        return sum(self.gamma_shares.values())
+
+
+def _vector_from_info(info, weights: list[int]) -> EmissionVector:
+    slots = {
+        name: int(part) / U64_MAX for name, part in zip(SLOT_NAMES, weights)
+    }
+    raw_gamma = getattr(info, "gamma_shares", None)
+    gamma: dict[int, float] = {}
+    if isinstance(raw_gamma, dict):
+        for target, part in raw_gamma.items():
+            try:
+                gamma[int(target)] = int(part) / U64_MAX
+            except (TypeError, ValueError):
+                continue
+    return EmissionVector(slots=slots, gamma_shares=gamma)
+
+
+def decode_miner_burned(raw) -> float | None:
+    """Decode a ``MinerBurned`` storage value (U96F32) to a 0..1 ratio.
+
+    The SDK returns the fixed-point value as ``{"bits": n}``; a bare integer
+    is read as the same bits. Anything outside 0..1 is a decode error.
+    """
+    if isinstance(raw, dict):
+        raw = raw.get("bits")
+    if isinstance(raw, bool) or raw is None:
+        return None
+    if isinstance(raw, int):
+        value = raw / _U96F32_ONE
+    elif isinstance(raw, float):
+        value = raw
+    else:
+        return None
+    if not 0.0 <= value <= 1.0:
+        return None
+    return value
 
 
 def derive_hotkey_keypair(seed: str) -> Keypair:
@@ -144,6 +203,28 @@ class ChainState:
     # moves part of the miner slot to gamma shares underpays every miner.
     DEFAULT_MINER_EMISSION_SHARE = 0.5
     _miner_emission_share = DEFAULT_MINER_EMISSION_SHARE
+    # The last good vector (None before the first good read), the outcome of
+    # the latest read (ok | error | unusable | None before any read), and
+    # whether the latest emission_pool_usd() was priced from chain data
+    # rather than its 1.0 fallback.
+    _emission_vector: EmissionVector | None = None
+    _last_emission_read: str | None = None
+    _last_pool_priced = False
+
+    @property
+    def emission_vector(self) -> EmissionVector | None:
+        """The last good emission vector read, or None."""
+        return self._emission_vector
+
+    @property
+    def last_emission_read(self) -> str | None:
+        """Outcome of the latest vector read: ok, error or unusable."""
+        return self._last_emission_read
+
+    @property
+    def last_pool_priced(self) -> bool:
+        """False when the latest pool fell back to 1.0 (no chain data)."""
+        return self._last_pool_priced
 
     @property
     def miner_emission_share(self) -> float:
@@ -161,12 +242,14 @@ class ChainState:
         try:
             info = self._subtensor.subnets.subnet_emission_weights(netuid)
         except Exception as exc:  # noqa: BLE001 - keep the last good share
+            self._last_emission_read = "error"
             log.warning(
                 "emission weights read failed, keeping miner share %.4f: %s",
                 self._miner_emission_share,
                 exc,
             )
             return self._miner_emission_share
+        self._last_emission_read = "unusable"
         weights = list(getattr(info, "weights", None) or ())
         if len(weights) < 5:
             log.warning(
@@ -185,7 +268,26 @@ class ChainState:
             )
             return self._miner_emission_share
         self._miner_emission_share = miner / (validator + miner)
+        self._emission_vector = _vector_from_info(info, weights)
+        self._last_emission_read = "ok"
         return self._miner_emission_share
+
+    def miner_burned(self, netuid: int) -> float | None:
+        """``MinerBurned(netuid)``: the part of last tempo's miner emission
+        the chain withheld from miners (paid to owner-owned hotkeys, then
+        recycled or burned), 0..1. None when the read or decode fails.
+        """
+        try:
+            raw = self._subtensor.query(
+                bt.storage.SubtensorModule.MinerBurned, [netuid]
+            )
+        except Exception as exc:  # noqa: BLE001 - observational read only
+            log.warning("MinerBurned read failed: %s", exc)
+            return None
+        value = decode_miner_burned(raw)
+        if value is None:
+            log.warning("MinerBurned value not decodable: %r", raw)
+        return value
 
     def emission_pool_usd(self, tao_usd: float) -> float:
         """Miner-accessible USD emission pool per epoch (on-chain).
@@ -196,6 +298,7 @@ class ChainState:
 
         pool_usd = total_emission_alpha × miner_share × tao_usd × spot_price
         """
+        self._last_pool_priced = False
         emissions = self.emissions()
         if not emissions:
             return 1.0
@@ -203,6 +306,7 @@ class ChainState:
         spot = self.spot_price()
         if total_alpha <= 0 or spot <= 0 or tao_usd <= 0:
             return 1.0
+        self._last_pool_priced = True
         return total_alpha * self._miner_emission_share * tao_usd * spot
 
     def tao_usd_price(self) -> dict | None:
