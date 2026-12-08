@@ -28,7 +28,7 @@ The `latest` tag always points to the most recent build. The Fleet deployment pi
 
 1. **Verify tests pass** on `main`:
    ```bash
-   cd validator && python -m pytest tests/ -q
+   pytest validator/tests -q
    ```
 
 2. **Tag the release** on the `kubetee-subnet` repo:
@@ -43,15 +43,21 @@ The `latest` tag always points to the most recent build. The Fleet deployment pi
    gh run watch -R KubeTEE-AI/kubetee-subnet --workflow release-image.yml
    ```
 
-4. **Update the Fleet deployment** in the `kubetee-fleet` repo to the new tag:
-   ```yaml
-   # fleet-gitops/infrastructure/kubetee-validator-proxy/staging/deployment.yaml
-   image: ghcr.io/kubetee-ai/kubetee-validator:v1.0.0
+4. **Pin the new image by tag and digest** in `pamanseau/fleet-k3s`
+   (`infrastructure/kubetee-validator-proxy/staging/deployment.yaml`), through
+   a pull request. Read the digest from the tag build, never from `latest`:
+   ```bash
+   docker buildx imagetools inspect ghcr.io/kubetee-ai/kubetee-validator:v1.0.0 \
+     --format '{{json .Manifest.Digest}}'
+   gh attestation verify oci://ghcr.io/kubetee-ai/kubetee-validator:v1.0.0 -R KubeTEE-AI/kubetee-subnet
    ```
-   Commit + push, then force-resync:
+   ```yaml
+   image: ghcr.io/kubetee-ai/kubetee-validator:v1.0.0@sha256:<digest>
+   ```
+   Fleet syncs the merge on its own; to force a content resync:
    ```bash
    kubectl --context stagingrancher annotate gitrepo \
-     kubetee-validator-proxy-staging -n fleet-default \
+     kubetee-validator-proxy-staging -n fleet-k3s \
      fleet.cattle.io/force-update="$(date +%s)" --overwrite
    ```
 

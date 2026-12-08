@@ -7,6 +7,57 @@ and versioning policy lives in
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-08
+
+### Added
+
+- Validator metrics, exported every cycle: `kubetee_validator_miner_burned_ratio`
+  (`MinerBurned(90)` from chain storage), `kubetee_validator_miner_emission_share`,
+  `kubetee_validator_emission_slot_share{slot}`, `kubetee_validator_gamma_share{target_netuid}`,
+  `kubetee_validator_gamma_share_total`,
+  `kubetee_validator_emission_vector_reads_total{outcome}`,
+  `kubetee_validator_emission_vector_last_success_timestamp_seconds`,
+  `kubetee_validator_miner_pool_usd`, `kubetee_validator_miner_owed_usd` and
+  `kubetee_validator_miner_underpayment_ratio` (owed / pool; above 1 every
+  miner is paid pro rata under its USD target).
+- The whole emission vector is read every cycle (five slots and every gamma
+  share, in exact parts) and checked to sum to u64::MAX, as the chain
+  requires; a read that does not is discarded and the last good vector kept
+  (`kubetee_validator_emission_vector_parts_deviation`).
+- A slot change between cycles is logged (`emission vector changed …`) and
+  counted (`kubetee_validator_emission_vector_changes_total{slot}`,
+  `…_last_change_timestamp_seconds`, `…_chain_last_change_block`).
+- Miner-pool cross-check: miner slot x alpha emitted per epoch, against the
+  payout pool (`kubetee_validator_miner_pool_alpha{method}`,
+  `kubetee_validator_miner_pool_crosscheck_ratio`). The payout formula is
+  unchanged.
+- Two log lines per cycle: `emission vector: …` (every slot, gamma shares,
+  both pools) and `miner pool: owed … (underpayment_ratio=…)`.
+- CI: import smoke test inside the built image; tests that keep the Dockerfile
+  SDK pins equal to `pyproject.toml` and the base image pinned by digest.
+
+### Changed
+
+- SDK: bittensor 11.3.8 and bittensor-core 0.1.15 (from 11.3.7 / 0.1.14), in
+  `pyproject.toml`, `uv.lock` and the image. The emission vector is now read
+  through the `get_subnet_emission_weights_v2` runtime API (runtime 498), with
+  the same result.
+- Base image: `python:3.14.10-slim-trixie`, pinned by digest. Python 3.15 waits
+  for bittensor (`Requires-Python <3.15`) and a cp315 wheel of `ckzg`.
+
+### Removed
+
+- The UID 56 owner-staging-miner exception (`OWNER_MINER_UID`): it was forced
+  ready and its CC-off TDX GPUs counted. UID 56 now follows the same readiness
+  and GPU policy as every miner. No on-chain change: it had no qualifying GPUs
+  and earned no weight under v1.4.6.
+
+### Fixed
+
+- The miner-pool fix listed below (`miner / (validator + miner)` from the live
+  vector) ships in this release; v1.4.6 still priced the pool at 0.5.
+- Weights are set only after a good emission vector read since start and while it is at most 12960 s (three tempos) old; otherwise the cycle is skipped (`skip_total{reason="emission_vector"}`).
+
 ### Added
 
 - CI: ruff correctness gate (undefined names / syntax class) alongside the

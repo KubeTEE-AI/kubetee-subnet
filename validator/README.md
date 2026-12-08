@@ -100,7 +100,7 @@ A reader validator:
 
 A reader needs only: a valid Bittensor hotkey registered on SN90 with `validator_permit=True` + a Taostats API key. No Rancher account, no manual onboarding.
 
-**Phase 1 transition — external miners only:** the owner staging miner UID **56** (`na-us-oakland-56`) is decommissioned from miner capacity, scoring, and emissions. Only external miners are onboarded, with one readiness policy for all participants. The Phase 0 `OWNER_MINER_UID = 56` CC-off scoring exception must not carry over to Phase 1 participant scoring; the legacy behavior in `config.py` and `validator.py` remains a Phase 0 implementation until the corresponding code retirement lands. Owner control-plane infrastructure is not a replacement miner.
+**Phase 1 transition — external miners only:** the owner staging miner UID **56** (`na-us-oakland-56`) is decommissioned from miner capacity, scoring, and emissions. Only external miners are onboarded, with one readiness policy for all participants. The Phase 0 `OWNER_MINER_UID = 56` CC-off scoring exception was removed in v1.5.0: UID 56 is scored by the same readiness and GPU-qualification policy as every other miner, with no exception by UID. Owner control-plane infrastructure is not a replacement miner.
 
 ### Owner mode (subnet-owner only)
 
@@ -212,13 +212,31 @@ proxy 200: hotkey=5EKt…STEE version=1.1.5 path=/v3/clusters items=4 bytes=3513
 
 ## Metrics
 
-Prometheus metrics on port 9100:
+Prometheus metrics on port 9100 (`validator_metrics.py` is the full list):
 
-- `kubetee_validator_cycles_total` — epoch cycles completed
-- `kubetee_validator_skips_total{reason}` — cycles skipped (by reason)
-- `kubetee_validator_weights_set_total` — successful `set_weights` calls
-- `kubetee_validator_publish_total{kind,ok}` — S3 publish attempts
-- `kubetee_validator_earning_miners` — number of miners with non-zero score
+- `kubetee_validator_cycles_total{outcome}` — cycles, `ok` or `skip`
+- `kubetee_validator_skip_total{reason}` — cycles skipped, by reason
+- `kubetee_validator_last_completed_cycle_timestamp_seconds` — last full cycle
+- `kubetee_validator_miners_earning` — miners that earned weight this cycle
+- `kubetee_validator_uid_weight{uid}`, `kubetee_validator_owner_weight` — the weights set
+- `kubetee_hippius_publish_total{object,outcome}` — S3 publish attempts
+- `kubetee_validator_miner_emission_share` — miner / (validator + miner) from the live vector
+- `kubetee_validator_emission_slot_share{slot}`, `kubetee_validator_gamma_share{target_netuid}`,
+  `kubetee_validator_gamma_share_total` — the live emission vector
+- `kubetee_validator_emission_vector_reads_total{outcome}`,
+  `kubetee_validator_emission_vector_last_success_timestamp_seconds` — vector reads
+  (a failed read keeps the last good share)
+- `kubetee_validator_emission_vector_parts_deviation` — slots + gamma minus u64::MAX (0 = ok;
+  anything else discards the read)
+- `kubetee_validator_emission_vector_changes_total{slot}`,
+  `kubetee_validator_emission_vector_last_change_timestamp_seconds`,
+  `kubetee_validator_emission_vector_chain_last_change_block` — vector changes
+- `kubetee_validator_miner_pool_alpha{method}`, `kubetee_validator_miner_pool_crosscheck_ratio` —
+  payout pool (metagraph) against miner slot × alpha_out × tempo (vector)
+- `kubetee_validator_miner_burned_ratio` — `MinerBurned(netuid)` from chain storage
+- `kubetee_validator_miner_pool_usd`, `kubetee_validator_miner_owed_usd`,
+  `kubetee_validator_miner_underpayment_ratio` — owed / pool; above 1, every
+  miner is paid pro rata under its USD target
 
 ## Local development
 
