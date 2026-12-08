@@ -1,6 +1,6 @@
 # Deploying in a TEE — Challenge and debugging
 
-A confidential pod is a virtual machine with an encrypted, attested memory boundary, not a namespaced process on the host. From Phase 1, workloads run on **external miner clusters** with CC on and guest debug off. **Only external miners are onboarded.** The subnet-owner staging miner UID 56 (`na-us-oakland-56`), previously the CC-off debug target, is retired as a miner. Subnet-owner control-plane infrastructure is not a replacement miner. There is no staging promotion workflow.
+A confidential pod is a virtual machine with an encrypted, attested memory boundary, not a namespaced process on the host. From Phase 1, workloads run on **external miner clusters** with CC on and guest debug off. **Only external miners are onboarded and scored.** The subnet owner runs the control plane and no miner. There is no staging promotion workflow.
 
 ## Runtime classes (Kata 4.4.0)
 
@@ -36,11 +36,9 @@ TDX guests use **erofs + host-pull** (`IfNotPresent`). Nydus is installed only; 
 
 Never `kubectl delete --force --grace-period=0` a Kata/CC pod. After a CC GPU node reboot, **cordon** until `kata-deploy` has finished extracting and the shim overlay hash is applied — a pod that starts on the stock shim can leave a leftover VM holding all GPUs.
 
-## Phase 0 staging history and the external-miner boundary
+## The external-miner boundary
 
-During Phase 0, the subnet-owner staging miner UID 56 (`na-us-oakland-56`) ran TEE-CC-capable nodes with guest debug off by default. For diagnostics, an operator could disable CC on a staging node or enable guest debug per pod. [CoCo Trustee](https://github.com/confidential-containers/trustee) (KBS) attested only the non-debug guests.
-
-That staging-miner role and its CC-off diagnostic exception are **retired**. No replacement owner-operated staging miner is onboarded. External miner clusters keep CC on and guest debug off; Trustee appraises those guests. For TDX guests the appraisal compares no measurement: a genuine quote, TCB `UpToDate` and debug off are enough. External miners must not reproduce the historical staging CC-off configuration for production capacity.
+External miner clusters keep CC on and guest debug off; [CoCo Trustee](https://github.com/confidential-containers/trustee) (KBS) appraises those guests. For TDX guests the appraisal compares no measurement: a genuine quote, TCB `UpToDate` and debug off are enough. A CC-off node or a debug-enabled guest is not production capacity and is not scored.
 
 ## Supply-chain CI
 
@@ -50,4 +48,4 @@ Ordinary supply-chain CI (SAST, image CVE, IaC, provenance) is a **design refere
 
 Workload secrets live in CoCo Trustee / KBS and are released only to an appraised guest (guest debug off). They must not appear in Git, Helm, or image layers. KBS compares SNP guests to RVPS launch-measurement and TCB references and TDX guests to no measurement. On neither TEE does KBS compare InitData or a machine identity: the role that selects secrets is declared by the launcher in InitData. Trustee itself runs outside a TEE and its EAR signing key is a Kubernetes Secret. The RVPS `snp_*` references lapse 2027-11-19/20 unless re-registered.
 
-See the [README external-miner transition](../README.md#phase-1-transition) and [Miner Onboarding](./MINER-ONBOARDING.md).
+See the [README Phase 1 miner model](../README.md#phase-1-miner-model) and [Miner Onboarding](./MINER-ONBOARDING.md).
