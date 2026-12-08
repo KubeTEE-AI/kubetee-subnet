@@ -255,7 +255,7 @@ target_price[c] = competitor_avg[c]
 Where:
 
 - `targon_payout_per_gpuhr[c]` is derived from the stats API: per-miner `payout` divided by `cards` and normalized to a per-GPU-hour figure using the epoch length — the supply-side anchor that keeps SN90 miner compensation competitive with SN4. **This term is the first to be implemented** ([above](#the-live-payout-feed-spec)); the demand-side terms below are not.
-- `alpha` is a published, bounded coefficient (the glide path, not surprise) — the same "programmatic commitment, not discretion" posture as the [no-treasury](./TOKENOMICS.md) policy.
+- `alpha` is a published, bounded coefficient (the glide path, not surprise) — the same "programmatic commitment, not discretion" posture as the [no-treasury](./TOKENOMICS.md#securities-posture--no-treasury) policy.
 - `confidential_premium[c]` is bounded by the observed Targon-payout-vs-Lium-rental gap, so SN90 never claims a premium larger than the market already pays for confidentiality.
 - The formula is **monotonic and published** — anyone can recompute the target price from the same public feeds and confirm the validator used it. No discretionary pricing.
 

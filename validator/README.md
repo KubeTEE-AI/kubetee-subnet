@@ -167,7 +167,7 @@ Each cycle (default 360s ≈ one chain epoch):
 6. **Set weights** — once per epoch, respecting `weights_rate_limit` cooldown
 7. **Publish** (owner only) — price card, payout snapshot (with `tao_usd` + `alpha_to_tao`), dashboard to Hippius S3
 
-Whatever miners do not earn is set as weight on the **owner UID** — the protocol's recycle/burn sink. Under SN90's `recycle_or_burn=recycle` hyperparameter, that alpha returns to unissued supply and **never credits the owner's key**; it is equivalent to a burn from the owner's perspective ([Bittensor subnet guide](https://www.bittensor.com/docs/guides/subnets)). The owner's only emission is the protocol-fixed 18% owner cut.
+Whatever miners do not earn is set as weight on the **owner UID** — the protocol's recycle/burn sink. Under SN90's `recycle_or_burn=recycle` hyperparameter, that alpha returns to unissued supply and **never credits the owner's key**; it is equivalent to a burn from the owner's perspective ([Bittensor subnet guide](https://www.bittensor.com/docs/guides/subnets)). The owner's emission is its owner slot in the owner-configured emission vector (18% today); the gamma emission shares (8% today) arrive as non-redeemable service credit on other subnets, not on the owner UID. The miner pool is `Emission[] × miner / (validator + miner)` from the live vector (33 / 74 ≈ 0.4459 today); when miners' USD targets exceed it, every miner is paid pro rata under its target.
 
 ## Fallback chain
 
