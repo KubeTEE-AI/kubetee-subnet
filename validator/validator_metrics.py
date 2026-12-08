@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 
 from prometheus_client import Counter, Gauge, start_http_server
@@ -58,6 +59,107 @@ PUBLISH = Counter(
     "Hippius publish attempts by the owner validator.",
     ["object", "outcome"],  # payout|price-card x ok|error
 )
+
+# Emission economics (v1.5.0): what the miner pool is priced with, what the
+# chain withheld from miners, and whether miners are owed more than the pool.
+MINER_BURNED = Gauge(
+    "kubetee_validator_miner_burned_ratio",
+    "MinerBurned(netuid) from chain storage: part of the last tempo's miner "
+    "emission withheld from miners and recycled or burned (0..1).",
+)
+MINER_BURNED_READS = Counter(
+    "kubetee_validator_miner_burned_reads_total",
+    "MinerBurned storage reads, partitioned by outcome.",
+    ["outcome"],  # ok | error
+)
+MINER_EMISSION_SHARE = Gauge(
+    "kubetee_validator_miner_emission_share",
+    "Miner slot / (validator + miner slots) the miner pool is priced with "
+    "(the last good vector read; 0.5 before the first).",
+)
+EMISSION_SLOT_SHARE = Gauge(
+    "kubetee_validator_emission_slot_share",
+    "Live emission weight vector: share of subnet emission per slot "
+    "(last good read, 0..1).",
+    ["slot"],  # burn | recycle | owner | validator | miner
+)
+GAMMA_SHARE = Gauge(
+    "kubetee_validator_gamma_share",
+    "Live gamma share of subnet emission per target subnet "
+    "(last good read, 0..1).",
+    ["target_netuid"],
+)
+GAMMA_SHARE_TOTAL = Gauge(
+    "kubetee_validator_gamma_share_total",
+    "Sum of the live gamma shares (last good read, 0..1).",
+)
+EMISSION_VECTOR_READS = Counter(
+    "kubetee_validator_emission_vector_reads_total",
+    "Emission weight vector reads, partitioned by outcome. On error or "
+    "unusable the last good miner share is kept.",
+    ["outcome"],  # ok | error | unusable
+)
+EMISSION_VECTOR_LAST_OK = Gauge(
+    "kubetee_validator_emission_vector_last_success_timestamp_seconds",
+    "Unix time of the last good emission weight vector read.",
+)
+MINER_POOL_USD = Gauge(
+    "kubetee_validator_miner_pool_usd",
+    "Miner-accessible emission pool this epoch, in USD.",
+)
+MINER_OWED_USD = Gauge(
+    "kubetee_validator_miner_owed_usd",
+    "Sum of the miners' USD targets this epoch, before pro-rata scaling.",
+)
+MINER_UNDERPAYMENT = Gauge(
+    "kubetee_validator_miner_underpayment_ratio",
+    "Miner owed USD / miner pool USD. Above 1, every miner is paid pro rata "
+    "under its USD target. NaN while the pool is unpriced.",
+)
+
+EMISSION_VECTOR_PARTS_DEVIATION = Gauge(
+    "kubetee_validator_emission_vector_parts_deviation",
+    "Sum of the five slots and the gamma shares minus u64::MAX, in parts, at "
+    "the latest decodable read. The chain only accepts 0; anything else "
+    "marks the read unusable (the last good vector is kept).",
+)
+EMISSION_VECTOR_CHANGES = Counter(
+    "kubetee_validator_emission_vector_changes_total",
+    "Changes of the emission vector seen between two good reads, per slot "
+    "(gamma = any gamma share).",
+    ["slot"],  # burn | recycle | owner | validator | miner | gamma
+)
+EMISSION_VECTOR_LAST_CHANGE = Gauge(
+    "kubetee_validator_emission_vector_last_change_timestamp_seconds",
+    "Unix time the validator last saw the emission vector change.",
+)
+EMISSION_VECTOR_CHAIN_LAST_CHANGE_BLOCK = Gauge(
+    "kubetee_validator_emission_vector_chain_last_change_block",
+    "Block of the owner's last vector change, as the chain records it "
+    "(0 = never).",
+)
+MINER_POOL_ALPHA = Gauge(
+    "kubetee_validator_miner_pool_alpha",
+    "Miner alpha per epoch by method: metagraph = combined per-UID emission "
+    "x miner/(validator+miner) (what payouts use); vector = miner slot x "
+    "alpha_out_emission x tempo (independent cross-check).",
+    ["method"],  # metagraph | vector
+)
+MINER_POOL_CROSSCHECK = Gauge(
+    "kubetee_validator_miner_pool_crosscheck_ratio",
+    "metagraph miner pool / vector miner pool - 1. Near 0 while root's cut "
+    "is in Emission[]; NaN when an input is missing.",
+)
+
+_VECTOR_OUTCOMES = ("ok", "error", "unusable")
+_CHANGE_SLOTS = ("burn", "recycle", "owner", "validator", "miner", "gamma")
+_READ_OUTCOMES = ("ok", "error")
+for _outcome in _VECTOR_OUTCOMES:
+    EMISSION_VECTOR_READS.labels(_outcome)
+for _outcome in _READ_OUTCOMES:
+    MINER_BURNED_READS.labels(_outcome)
+for _slot in _CHANGE_SLOTS:
+    EMISSION_VECTOR_CHANGES.labels(_slot)
 
 
 def start_metrics_server(port: int) -> None:
@@ -117,3 +219,92 @@ def record_cycle(
 
 def record_publish(obj: str, ok: bool) -> None:
     PUBLISH.labels(obj, "ok" if ok else "error").inc()
+
+
+def record_emission_vector(
+    outcome, miner_share, vector, changes=(), parts_deviation=None
+) -> None:
+    """Record one emission vector read and the share in use.
+
+    ``outcome`` is ok, error or unusable; ``vector`` is the last good
+    ``chain_state.EmissionVector`` (or None). The slot and gamma gauges keep
+    the last good values when a read fails, like the share itself.
+    """
+    if outcome not in _VECTOR_OUTCOMES:
+        return
+    EMISSION_VECTOR_READS.labels(outcome).inc()
+    if isinstance(parts_deviation, int) and not isinstance(
+        parts_deviation, bool
+    ):
+        EMISSION_VECTOR_PARTS_DEVIATION.set(parts_deviation)
+    if outcome == "ok":
+        EMISSION_VECTOR_LAST_OK.set(time.time())
+    if isinstance(miner_share, (int, float)):
+        MINER_EMISSION_SHARE.set(float(miner_share))
+    if outcome != "ok" or vector is None:
+        return
+    for slot, share in vector.slots.items():
+        EMISSION_SLOT_SHARE.labels(slot).set(share)
+    changed = [slot for slot in changes or () if slot in _CHANGE_SLOTS]
+    for slot in changed:
+        EMISSION_VECTOR_CHANGES.labels(slot).inc()
+    if changed:
+        EMISSION_VECTOR_LAST_CHANGE.set(time.time())
+    if vector.last_change_block is not None:
+        EMISSION_VECTOR_CHAIN_LAST_CHANGE_BLOCK.set(vector.last_change_block)
+    _reset_gauge_family(GAMMA_SHARE, ("target_netuid",))
+    for target, share in vector.gamma_shares.items():
+        GAMMA_SHARE.labels(str(target)).set(share)
+    GAMMA_SHARE_TOTAL.set(vector.gamma_total)
+
+
+def record_miner_burned(value) -> None:
+    """Record a MinerBurned read; None counts as a failed read."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        MINER_BURNED.set(float(value))
+        MINER_BURNED_READS.labels("ok").inc()
+    else:
+        MINER_BURNED_READS.labels("error").inc()
+
+
+def underpayment_ratio(owed_usd: float, pool_usd: float, priced: bool):
+    """owed / pool, or NaN when the pool is unpriced or not positive."""
+    if not priced or pool_usd <= 0:
+        return math.nan
+    return owed_usd / pool_usd
+
+
+def record_miner_pool(pool_usd: float, owed_usd: float, priced: bool) -> None:
+    """Record the miner pool, what miners are owed, and their ratio."""
+    MINER_POOL_USD.set(pool_usd if priced else math.nan)
+    MINER_OWED_USD.set(owed_usd)
+    MINER_UNDERPAYMENT.set(underpayment_ratio(owed_usd, pool_usd, priced))
+
+
+def _positive(value) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and value > 0
+    )
+
+
+def pool_crosscheck_ratio(metagraph_alpha, vector_alpha):
+    """metagraph / vector - 1, or NaN when either pool is missing."""
+    if not (_positive(metagraph_alpha) and _positive(vector_alpha)):
+        return math.nan
+    return metagraph_alpha / vector_alpha - 1.0
+
+
+def record_pool_crosscheck(metagraph_alpha, vector_alpha) -> None:
+    """Record both miner pools (alpha per epoch) and their difference."""
+    for method, value in (
+        ("metagraph", metagraph_alpha),
+        ("vector", vector_alpha),
+    ):
+        MINER_POOL_ALPHA.labels(method).set(
+            float(value) if _positive(value) else math.nan
+        )
+    MINER_POOL_CROSSCHECK.set(
+        pool_crosscheck_ratio(metagraph_alpha, vector_alpha)
+    )

@@ -4,9 +4,14 @@
 # source reference; the Python SDK comes from the official PyPI release.
 # Optional: --build-arg VERSION=1.1.6  (propagates to KUBETEE_VALIDATOR_VERSION
 # and the BT-Validator-Version proxy header / User-Agent).
-FROM python:3.14-slim AS base
+#
+# Base image pinned by digest (multi-arch index: amd64 + arm64). Python 3.15
+# is not usable yet: bittensor 11.3.8 declares Requires-Python <3.15 and
+# ckzg 2.1.8 (via eth-account) ships no cp315 wheel. Move the tag and the
+# digest together.
+FROM python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS base
 
-ARG VERSION=1.4.3
+ARG VERSION=1.5.0
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -23,10 +28,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 
 # Official stable PyPI SDK. Keep the native core explicitly pinned together
 # with the SDK so every architecture uses the same release pair; abi3 wheels
-# cover AMD64 and ARM64 without a Rust source build.
+# cover AMD64 and ARM64 without a Rust source build. These two pins must equal
+# pyproject.toml (validator/tests/test_version.py checks it): a Dependabot bump
+# of pyproject.toml alone does not reach the image.
 RUN pip install --no-cache-dir \
-    "bittensor==11.3.7" \
-    "bittensor-core==0.1.14" \
+    "bittensor==11.3.8" \
+    "bittensor-core==0.1.15" \
     "httpx>=0.27" \
     "prometheus-client>=0.20"
 

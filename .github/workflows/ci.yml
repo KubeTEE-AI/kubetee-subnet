@@ -84,3 +84,11 @@ jobs:
           persist-credentials: false
       - name: Build the validator image
         run: docker build -f validator/Dockerfile -t kubetee-validator:ci .
+      - name: Import smoke test inside the image
+        # Proves the pinned SDK pair imports on the image's own Python (the
+        # pytest job runs on setup-python, not on the base image).
+        run: >-
+          docker run --rm kubetee-validator:ci python -c
+          "import importlib.metadata as m, bittensor, chain_state,
+          validator_metrics, validator;
+          print(m.version('bittensor'), m.version('bittensor-core'))"

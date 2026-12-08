@@ -102,7 +102,13 @@ _MINER_39 = 7194272410637486654
 
 
 def _vector(miner):
-    return SimpleNamespace(weights=[0, 0, _OWNER, _VALIDATOR, miner])
+    # The chain only holds vectors whose slots and gamma shares sum to
+    # u64::MAX: the part moved out of the miner slot is a gamma share.
+    gamma = 2**64 - 1 - (_OWNER + _VALIDATOR + miner)
+    return SimpleNamespace(
+        weights=[0, 0, _OWNER, _VALIDATOR, miner],
+        gamma_shares={64: gamma} if gamma else {},
+    )
 
 
 def _combined_100():

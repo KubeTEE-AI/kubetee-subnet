@@ -7,7 +7,6 @@ The subnet-owner also publishes the public dashboard to Hippius S3.
 
 from __future__ import annotations
 
-import dataclasses
 import logging
 import os
 import sys
@@ -420,6 +419,7 @@ class Validator:
             self.chain.moving_price(),
             tao_usd,
         )
+        self._record_emission_metrics(cfg.netuid)
 
         # Resolve once for the cycle: publisher reads shared inputs without
         # duplicate store reads, and the maximum-only v1 feed uses the same
@@ -450,19 +450,11 @@ class Validator:
                 nodes_by_cluster,
                 self.rancher.cluster_id,
             )
-            if not verdict.ready and miner.uid == cfg.owner_miner_uid:
-                log.info(
-                    "owner staging miner uid=%d override: NOT ready -> ready",
-                    miner.uid,
-                )
-                verdict = dataclasses.replace(verdict, ready=True)
-            include_tdx_non_cc = miner.uid == cfg.owner_miner_uid
             gpu_class, workers, breakdown = self._miner_gpu_posture(
                 miner.hotkey,
                 clusters,
                 nodes_by_cluster,
                 verdict.ready,
-                include_tdx_non_cc=include_tdx_non_cc,
             )
             if verdict.ready:
                 log.info(
@@ -544,6 +536,7 @@ class Validator:
         usd = scores.miner_usd
         total_earned = sum(usd.values())
         owner_usd = max(0.0, emission_pool_usd - total_earned)
+        self._record_miner_pool(emission_pool_usd, total_earned)
         total_pool = emission_pool_usd
         parts = []
         for uid, amount in sorted(usd.items()):
@@ -587,6 +580,14 @@ class Validator:
         if not weights:
             log.warning("skip cycle: no weight vector produced")
             metrics.record_skip("scoring")
+            return
+
+        # The share prices the whole pool: never set weights from the 0.5
+        # default before a good read, nor from a read past the age bound.
+        usable, why = self.chain.emission_vector_usable()
+        if not usable:
+            log.warning("skip cycle: no set_weights: %s", why)
+            metrics.record_skip("emission_vector")
             return
 
         weights = self._pad_to_metagraph(weights, miners)
@@ -685,6 +686,73 @@ class Validator:
                 _dashboard.publish_dashboard(self.hippius, snapshot)
             except Exception as exc:  # noqa: BLE001
                 log.warning("dashboard publish failed: %s", exc)
+
+    def _record_emission_metrics(self, netuid: int) -> None:
+        """Export the vector read, the share in use and MinerBurned."""
+        try:
+            metrics.record_emission_vector(
+                self.chain.last_emission_read,
+                self.chain.miner_emission_share,
+                self.chain.emission_vector,
+                changes=self.chain.last_vector_changes,
+                parts_deviation=self.chain.last_parts_deviation,
+            )
+            miner_burned = self.chain.miner_burned(netuid)
+            metrics.record_miner_burned(miner_burned)
+            pool_metagraph = self.chain.miner_pool_alpha()
+            pool_vector = self.chain.vector_miner_pool_alpha()
+            metrics.record_pool_crosscheck(pool_metagraph, pool_vector)
+            vector = self.chain.emission_vector
+            slots = (
+                " ".join(f"{k}={v:.6f}" for k, v in vector.slots.items())
+                if vector
+                else "n/a"
+            )
+            log.info(
+                "emission vector: read=%s %s gamma=%s gamma_total=%s "
+                "miner_burned=%s pool_alpha metagraph=%s vector=%s "
+                "(crosscheck=%+.4f)",
+                self.chain.last_emission_read,
+                slots,
+                (
+                    {t: round(v, 6) for t, v in vector.gamma_shares.items()}
+                    if vector
+                    else "n/a"
+                ),
+                f"{vector.gamma_total:.6f}" if vector else "n/a",
+                (
+                    f"{miner_burned:.4f}"
+                    if isinstance(miner_burned, float)
+                    else "n/a"
+                ),
+                (
+                    f"{pool_metagraph:.4f}"
+                    if isinstance(pool_metagraph, float)
+                    else "n/a"
+                ),
+                (
+                    f"{pool_vector:.4f}"
+                    if isinstance(pool_vector, float)
+                    else "n/a"
+                ),
+                metrics.pool_crosscheck_ratio(pool_metagraph, pool_vector),
+            )
+        except Exception as exc:  # noqa: BLE001 - metrics never break a cycle
+            log.debug("emission metrics not recorded: %s", exc)
+
+    def _record_miner_pool(self, pool_usd: float, owed_usd: float) -> None:
+        """Export the miner pool, the USD owed and their ratio."""
+        try:
+            priced = self.chain.last_pool_priced is True
+            metrics.record_miner_pool(pool_usd, owed_usd, priced)
+            log.info(
+                "miner pool: owed $%.2f of $%.2f (underpayment_ratio=%.4f)",
+                owed_usd,
+                pool_usd,
+                metrics.underpayment_ratio(owed_usd, pool_usd, priced),
+            )
+        except Exception as exc:  # noqa: BLE001 - metrics never break a cycle
+            log.debug("miner pool metrics not recorded: %s", exc)
 
     def _resolve_card(
         self,
@@ -857,9 +925,12 @@ class Validator:
         hotkey: str,
         clusters,
         nodes_by_cluster,
-        include_tdx_non_cc: bool = False,
     ) -> dict[str, int]:
-        """{gpu_class: total GPU count}, summed per qualifying node per class."""
+        """{gpu_class: total GPU count}, summed per qualifying node per class.
+
+        Only GPUs on nodes with VFIO passthrough and a Kata confidential
+        runtime qualify, for every miner alike.
+        """
         bound = [c for c in clusters if hotkey_of(c) == hotkey]
         if not bound:
             return {}
@@ -882,19 +953,7 @@ class Validator:
                     count = 0
             if count < 8:
                 continue
-            cc_ok = p.vm_passthrough and p.kata_confidential_runtime
-            if cc_ok:
-                breakdown[p.gpu_class] = breakdown.get(p.gpu_class, 0) + count
-                continue
-            if include_tdx_non_cc and (
-                labels.get("intel.feature.node.kubernetes.io/tdx") == "true"
-                or labels.get(
-                    "feature.node.kubernetes.io/cpu-security.tdx.enabled"
-                )
-                == "true"
-                or "tdx" in (labels.get("nvidia.com/cc.mode", "").lower())
-                or labels.get("katacontainers.io/kata-runtime") == "true"
-            ):
+            if p.vm_passthrough and p.kata_confidential_runtime:
                 breakdown[p.gpu_class] = breakdown.get(p.gpu_class, 0) + count
         return breakdown
 
@@ -904,16 +963,12 @@ class Validator:
         clusters,
         nodes_by_cluster,
         ready: bool,
-        include_tdx_non_cc: bool = False,
     ) -> tuple[str | None, int, dict[str, int]]:
         """Dominant (highest-value) gpu class + its GPU count + per-class counts."""
         if not ready:
             return None, 0, {}
         breakdown = self._miner_gpu_breakdown(
-            hotkey,
-            clusters,
-            nodes_by_cluster,
-            include_tdx_non_cc=include_tdx_non_cc,
+            hotkey, clusters, nodes_by_cluster
         )
         if not breakdown:
             return None, 0, breakdown
