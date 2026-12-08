@@ -56,8 +56,8 @@ dev = [
     "pytest-cov>=5.0",
     # Formatters/linters are pinned for deterministic output; keep these
     # two pins in sync with .github/workflows/ci.yml.
-    "black==26.10.1",
-    "ruff==0.14.13",
+    "black==26.12.0",
+    "ruff==0.17.6",
 ]
 
 # The `validator/` directory is a flat unit of bare-import modules, not an
