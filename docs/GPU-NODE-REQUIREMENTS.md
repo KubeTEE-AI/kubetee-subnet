@@ -11,11 +11,9 @@
 > GPU runtime classes and the validator does not score it. The separate owner
 > AMD SEV-SNP CPU gateway is not evidence of SNP GPU-miner delivery and does not
 > relax these requirements or this phase boundary.
-> **Phase 1 — external miners only:** the owner staging miner UID 56
-> (`na-us-oakland-56`) is retired. Only
-> external miners are onboarded, and this entire document applies equally to
-> every external miner. No owner-operated miner or scoring exception replaces
-> the retired staging role.
+> **Phase 1 — external miners only:** only external miners are onboarded,
+> and this entire document applies equally to every external miner. The
+> subnet owner runs no miner, and no scoring exception applies to any miner.
 
 ---
 

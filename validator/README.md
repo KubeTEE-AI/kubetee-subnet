@@ -100,7 +100,7 @@ A reader validator:
 
 A reader needs only: a valid Bittensor hotkey registered on SN90 with `validator_permit=True` + a Taostats API key. No Rancher account, no manual onboarding.
 
-**Phase 1 transition — external miners only:** the owner staging miner UID **56** (`na-us-oakland-56`) is decommissioned from miner capacity, scoring, and emissions. Only external miners are onboarded, with one readiness policy for all participants. The Phase 0 `OWNER_MINER_UID = 56` CC-off scoring exception was removed in v1.5.0: UID 56 is scored by the same readiness and GPU-qualification policy as every other miner, with no exception by UID. Owner control-plane infrastructure is not a replacement miner.
+**Phase 1 — external miners only:** only external miners are onboarded and scored, under one readiness and GPU-qualification policy for every participant, with no exception by UID. The subnet owner runs the control plane and no miner.
 
 ### Owner mode (subnet-owner only)
 

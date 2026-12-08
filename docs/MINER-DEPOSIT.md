@@ -7,10 +7,9 @@ committed to the SLA it agreed to, and it is the same rate for every miner.
 This document is the full reference: what the primitive is, what it can and
 cannot do, and the runbooks for the subnet owner, external miners, and validators.
 
-From Phase 1, only external miners are onboarded and scored. The former
-owner-operated staging miner UID 56 (`na-us-oakland-56`) is decommissioned, is
-not a collateral participant or emissions recipient, and receives no exception
-from this uniform external-miner requirement. The subnet owner's collateral
+From Phase 1, only external miners are onboarded and scored, and the subnet
+owner runs no miner. No miner receives an exception from this uniform
+requirement. The subnet owner's collateral
 configuration applies to every external miner; the owner control plane is not
 a miner that posts this deposit.
 

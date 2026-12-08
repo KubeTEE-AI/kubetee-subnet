@@ -73,7 +73,7 @@ As a member of the [Confidential Computing Consortium (CCC)](https://confidentia
   - [What Ships Today](#what-ships-today)
 - [The Confidential Compute Challenge: Problems We Solve](#the-confidential-compute-challenge-problems-we-solve)
 - [Deploying in a TEE: The Engineering Challenge](#deploying-in-a-tee-the-engineering-challenge)
-- [Phase 0 staging & Phase 1 transition](#phase-1-transition)
+- [Phase 1 miner model](#phase-1-miner-model)
 - [Architecture](#architecture)
   - [Confidential Computing (Kata + CoCo)](#confidential-computing-kata--coco)
   - [Infrastructure](#infrastructure) — RKE2 HA; Armada for the batch-job service
@@ -86,7 +86,7 @@ As a member of the [Confidential Computing Consortium (CCC)](https://confidentia
 - [Subnet Economics](#subnet-economics)
   - [Incentive Mechanism: Infrastructure](#incentive-mechanism-infrastructure)
   - [Payment methods](#payment-methods)
-  - [Staging vs Production](#staging-vs-production)
+  - [External Miner Production](#external-miner-production)
 - [Tokenomics — Utility Token & DePIN Model](#tokenomics--utility-token--depin-model)
 - [Validator Scoring & Attestation](#validator-scoring--attestation)
   - [Validator Runtime (TEE)](#validator-runtime-tee)
@@ -112,7 +112,7 @@ As a member of the [Confidential Computing Consortium (CCC)](https://confidentia
 
 KubeTEE AI Factory provides enterprise-grade confidential computing for **SOTA AI services** on a decentralized multi-cluster Kubernetes RKE2 infrastructure. Services run inside Trusted Execution Environments (TEE) so that data and models are protected **at rest, in transit, and in use** — and never leave the confidential computing boundary. **Batch jobs** (fine-tune, eval, pipelines) are a secondary service on the same clusters, submitted to Armada queues when needed.
 
-Each miner cluster is identified by a permanent Bittensor **hotkey/coldkey** pair. **SOTA AI services** run as Kubernetes pods under a confidential `runtimeClassName` so they are hardware-isolated and attested. When that service is a batch job, Armada dispatches it. TEE classes are **`kata-qemu-nvidia-gpu-tdx-runtime-rs`** (GPU) and **`kata-qemu-tdx-runtime-rs`** (CPU-only). Miner clusters keep CC on and guest debug **off**; CoCo Trustee attests those guests. **From Phase 1, only external miners are onboarded and scored:** the subnet-owner staging miner **UID 56** (`na-us-oakland-56`) was decommissioned as a miner at that transition and is not a capacity or emissions source. Subnet-owner infrastructure runs the control plane, not a scored miner.
+Each miner cluster is identified by a permanent Bittensor **hotkey/coldkey** pair. **SOTA AI services** run as Kubernetes pods under a confidential `runtimeClassName` so they are hardware-isolated and attested. When that service is a batch job, Armada dispatches it. TEE classes are **`kata-qemu-nvidia-gpu-tdx-runtime-rs`** (GPU) and **`kata-qemu-tdx-runtime-rs`** (CPU-only). Miner clusters keep CC on and guest debug **off**; CoCo Trustee attests those guests. **Only external miners are onboarded and scored.** The subnet owner runs the control plane and no miner.
 
 The RKE2 baseline is **[FIPS-140-2 validated](https://docs.rke2.io/security/fips_support)** today; FIPS-140-3 is a [Phase 3](#phase-3--job-typeservices-growth) target. Both are referred to below simply as the FIPS-validated baseline.
 
@@ -120,7 +120,7 @@ The RKE2 baseline is **[FIPS-140-2 validated](https://docs.rke2.io/security/fips
 
 ### Phase 1: Expansion and external miners
 
-**Early Access (Phase 0) is complete. KubeTEE is now in Phase 1.** The subnet is expanding as a multi-cluster network of **external miners**: each participant operates its own RKE2 cluster, with CC on and Kata guest debug off, and is evaluated by the validator. The subnet owner operates the control plane, validator, and platform services—not a scored miner. **UID 56 (`na-us-oakland-56`), the former owner-operated staging miner, is decommissioned** and receives no miner capacity score or emissions. See [Phase 0 staging and the Phase 1 transition](#phase-1-transition).
+**Early Access (Phase 0) is complete. KubeTEE is now in Phase 1.** The subnet is expanding as a multi-cluster network of **external miners**: each participant operates its own RKE2 cluster, with CC on and Kata guest debug off, and is evaluated by the validator. The subnet owner operates the control plane, validator, and platform services and runs no miner. See [Phase 1 miner model](#phase-1-miner-model).
 
 Phase 0 established the confidential Kata + CoCo runtime, the initial validator incentive mechanism, the Armada multi-cluster scheduling design, and the external-miner onboarding path. Phase 1 uses that foundation without naming individual miners or specific miner clusters in this public overview.
 
@@ -132,15 +132,14 @@ This README documents both what runs in the KubeTEE infrastructure and what is d
 
 | Area | Exists today (infrastructure / design) | Designed / to be built |
 |------|--------------------|--------------------|
-| **Miner&nbsp;fleet** | **Phase 1:** only external miners are eligible for onboarding and scoring. Each qualifying miner operates its own RKE2 cluster with CC on and guest debug off. Owner staging UID 56 is decommissioned and receives no miner capacity score or emissions | Demand-driven Blackwell expansion. Permissionless external registration remains Phase 1 work, not a deployed feature ([Roadmap](#phase-1--expansion)) |
+| **Miner&nbsp;fleet** | **Phase 1:** only external miners are eligible for onboarding and scoring. Each qualifying miner operates its own RKE2 cluster with CC on and guest debug off. The subnet owner runs no miner | Demand-driven Blackwell expansion. Permissionless external registration remains Phase 1 work, not a deployed feature ([Roadmap](#phase-1--expansion)) |
 | **Confidential&nbsp;runtime** | Gateway: Kata **4.4.0** **AMD SEV-SNP** guests (`kata-qemu-snp-runtime-rs`), debug off. External-miner GPU backends: TDX/NVIDIA-CC (`kata-qemu-nvidia-gpu-tdx-runtime-rs`) | Extend measured external-miner capacity, including further Blackwell validation ([Phase 1](#phase-1--expansion)) |
 | **Service&nbsp;transport** | Cloudflare DNS-only + Traefik TLS passthrough into LiteLLM's SNP guest. Attested CDH-delivered keys and native TLS/mTLS from the gateway to external-miner model backends | Expand independently verified backend routes. Current gateway evidence and signed measurements are [published](./docs/ATTESTATION-SPEC-v2.md) |
-| **Owner&nbsp;staging&nbsp;miner** | **Decommissioned as Phase 1 begins** — UID 56 (`na-us-oakland-56`) is not a scored miner or source of miner emissions. Owner control-plane infrastructure is separate from miner eligibility | — |
 | **Security&nbsp;gate** | Supply-chain CI is a **design reference** (manual/advisory practice) — automation removed from the roadmap (2026-10-19) | — |
 | **Validator&nbsp;scoring** | **v1 live on Finney:** binary infrastructure-readiness gate (hotkey binding, Rancher readiness, HA topology, capacity, 8-GPU passthrough, confidential runtime handler) + USD-denominated compensation pricing via Taostats + Targon SN4 supply-side clamp + [KubeTEE Validator/Miners Dashboard](https://s3.hippius.com/kubetee-validator/index.html) (hosted on Hippius) | `PROBATION`→`EARNING` state machine; fresh TEE attestation, Armada job metrics, serving probes, workload identity |
 | **Validator&nbsp;pricing** | **v1.3 live:** Taostats compensation feed (`api/dtao/pool/latest/v1`) + Targon SN4 payout feed (snapshot API `statistics.getSnapshot` — highest live $/card per class, MAX-payout fallback for classes with no supply) + per-GPU price card (H100 $4 / H200 $5.50 / B200 $8 / B300 $10 / RTX6000 $2.50 /GPU/hr) with manual per-class floors on the published card; one `set_weights` per epoch with rate-limit cooldown | Lium / Chutes demand-side scrape, per-job-class target price, price-competitiveness weighting |
 | **Validator&nbsp;runtime** | **v1 live:** flat self-contained Python unit (`validator/`, with a pytest suite gated in CI) running as a container on the operator's machine; sets weights once per epoch | Run inside a Kata + CoCo TEE pod on the control plane with CoCo remote attestation (the referee itself attested) ([Phase 2](#phase-2--paid-jobsservicesinference)) |
-| **Armada** | **Not deployed** — Phase 0 scoped the Server on the owner control plane and the Executor on each miner cluster | Finish the Phase 1 carry-over deployment; move into Kata + CoCo TEE pods with attestation-gated TLS in [Phase 2](#phase-2--paid-jobsservicesinference) |
+| **Armada** | **Not deployed** — Phase 0 scoped the Server on the owner control plane and the Executor on each miner cluster | Deploy into Kata + CoCo TEE pods with attestation-gated TLS in [Phase 2](#phase-2--paid-jobsservicesinference) |
 | **Miner&nbsp;onboarding** | KubeTEE onboards **external miners** and applies the hotkey binding; no owner-operated miner is eligible | Permissionless self-service external-miner registration is Phase 1 work in progress ([Roadmap](#phase-1--expansion)) |
 | **Miner&nbsp;deposit** | **Not collected during Phase 0 Early Access** | 10 TAO/node deposit measurement → enforcement, plus on-chain collateral bonding: Phase 1 work in progress ([Roadmap](#phase-1--expansion)) |
 | **Payments** | **TAO is live on Base** (Chainlink CCIP-bridged ERC-20, Aerodrome TAO/USDC — [ForeverMoney](https://x.com/forevermoney_ai/status/2090469070248235027), 2026-08-21) — an available Base asset, not a deployed KubeTEE payment integration | **Live:** SN90's Gamma service ([`services.json`](https://llm.kubetee.ai/gamma/services.json)); a customer's Gamma mint for SN90 burns SN90 Alpha. **WIP:** Alpha/TAO paid jobs, USDC/TAO-on-Base billing and their service-revenue Alpha burn ([Phase 1](#phase-1--expansion)). Unused-miner-emission recycling remains a distinct flow |
@@ -178,20 +177,19 @@ While bringing up a 2.5 TB Kimi-K3 inference pod (8× B300 GPU passthrough) unde
 
 KubeTEE's Kata base is **4.4.0** (upstream commit `f9cbda4d235b345340bf461e4aaba8c89e841d8d`, kata-deploy chart `4.4.0+kubetee.1`), deployed on external-miner clusters. Stock Kata ships lazy-accept `edk2-stable202608` via [#13717](https://github.com/kata-containers/kata-containers/pull/13717), so the OVMF overlay is retired; [#13535](https://github.com/kata-containers/kata-containers/issues/13535) closed completed 2026-10-27. The **`v4.4.0-fix11649-t15t16-vsocktimeout`** shim overlay (branch `kubetee-fix11649-t15t16-440`, [`KubeTEE-AI/kata-containers`](https://github.com/KubeTEE-AI/kata-containers); host shim `82cd97b52ac8…`) remains for [#11649](https://github.com/kata-containers/kata-containers/issues/11649) (deterministic duplicate block-device ID after init-container unplug) and the T15/T16 missing-task teardown path ([#13665](https://github.com/kata-containers/kata-containers/issues/13665)/[#13746](https://github.com/kata-containers/kata-containers/issues/13746)). Retired 4.2.0/4.3.1 overlay details are historical, not current recovery instructions. See [TEE deployment](./docs/TEE-DEPLOYMENT-AND-CICD.md#runtime-classes-kata-440).
 
-This is the Phase 0 model that established KubeTEE's upstream engineering practice: isolate failures using the staging-debug environment and the distro OVMF comparison, file reproducible root causes and fix proposals, and carry a local workaround until the upstream fix lands. The owner-operated staging miner is decommissioned from Phase 1; the external-miner-only boundary does not require a replacement staging miner. KubeTEE maintains a fork branch with pre-built lazy-accept OVMF from `edk2-stable202608` (202605 + the TDVF below-4G fix) and a reproducible build workflow for pipeline testing.
+This is the Phase 0 model that established KubeTEE's upstream engineering practice: isolate failures with a reproducible comparison (here, the distro OVMF), file reproducible root causes and fix proposals, and carry a local workaround until the upstream fix lands. KubeTEE maintains a fork branch with pre-built lazy-accept OVMF from `edk2-stable202608` (202605 + the TDVF below-4G fix) and a reproducible build workflow for pipeline testing.
 
 ---
 
-## Phase 1 transition
+## Phase 1 miner model
 
 
-**As Phase 1 begins, the subnet-owner staging miner role is decommissioned. UID 56 is withdrawn from miner capacity, scoring, and emissions. From now on, only external miners are onboarded.** The owner-operated control plane, validator, and platform services are infrastructure, funded by the owner's emission share—not miner scoring or capacity payments.
+**Only external miners are onboarded and scored. The subnet owner runs no miner.** The owner-operated control plane, validator, and platform services are infrastructure, paid for by the owner (see [what the owner pays for](./docs/TOKENOMICS.md#what-the-subnet-owner-pays-for))—not miner scoring or capacity payments.
 
 ```mermaid
 flowchart LR
     Services["AI services and jobs"] --> Miners["External miner clusters<br/>CC on, guest debug off<br/>CoCo Trustee attests"]
-    Owner["Subnet-owner control plane<br/>no scored miner"] -.->|platform operation| Miners
-    Retired["UID 56 owner staging miner<br/>DECOMMISSIONED as Phase 1 begins"] -.->|no capacity or emissions| Miners
+    Owner["Subnet-owner control plane<br/>runs no miner"] -.->|platform operation| Miners
 ```
 
 Supply-chain CI (SAST, Trustee secrets, image CVE, IaC) is a design reference — automating it is no longer a roadmap deliverable — see [the security gate](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#6-stage-0--supply-chain-security-gate). Detail: [Deploying in a TEE](./docs/TEE-DEPLOYMENT-AND-CICD.md).
@@ -269,9 +267,10 @@ Armada addresses Kubernetes batch limitations that matter for the Factory: singl
 
 #### Subnet Owner Infrastructure
 
-The owner operates the control plane, not a scored miner. From Phase 1, one external organization owns each miner cluster; no owner-operated staging miner is included in this production footprint.
-- Global Multi-Cluster Control Plane with Rancher on Confidential Computing TEE
-- Rancher Multi-Cluster Management with Fleet for GitOps
+The owner operates the control plane and runs no miner; one external organization owns each miner cluster. The owner pays for this infrastructure: see [what the subnet owner pays for](./docs/TOKENOMICS.md#what-the-subnet-owner-pays-for).
+- AMD SEV-SNP CPU confidential cluster (production and staging): the gateway, MCP servers, Skills Hub and CoCo Trustee / KBS; A2A is planned
+- Global Multi-Cluster Control Plane with Rancher on a separate management cluster. It is not a TEE today; moving it into a confidential cluster is planned
+- Rancher Multi-Cluster Management with Fleet for GitOps, which deploys this stack to the miner clusters:
   - RKE2 Rancher Kubernetes (FIPS-validated baseline)
   - Kata Containers (TEE)
   - [Confidential Containers](https://confidentialcontainers.org/docs/overview/) Operator
@@ -293,7 +292,7 @@ The owner operates the control plane, not a scored miner. From Phase 1, one exte
 
 > The **Validator** runs on the subnet-owner control plane; moving it into a confidential Kata + CoCo TEE pod is a [Phase 2](#phase-2--paid-jobsservicesinference) item (see [Validator Runtime (TEE)](#validator-runtime-tee)). The **Armada Server** and **Executors** are drawn here as designed. Their Phase 0 deployment milestone was not completed; they remain carry-over work before moving into TEE pods in [Phase 2](#phase-2--paid-jobsservicesinference) ([What Ships Today](#what-ships-today)).
 >
-> **Phase 1 topology.** Every qualifying miner cluster belongs to an external miner, keeps CC on with guest debug off, and is identified by its registered hotkey. The owner staging miner UID 56 (`na-us-oakland-56`) is **decommissioned as Phase 1 begins** and is not carried forward as a miner or emissions recipient; owner infrastructure operates the control plane only. This public overview does not enumerate participants or miner locations. See [For Miners (Infrastructure)](#for-miners-infrastructure) and [Phase 1 transition](#phase-1-transition).
+> **Phase 1 topology.** Every qualifying miner cluster belongs to an external miner, keeps CC on with guest debug off, and is identified by its registered hotkey. Owner infrastructure operates the control plane only and runs no miner. This public overview does not enumerate participants or miner locations. See [For Miners (Infrastructure)](#for-miners-infrastructure) and [Phase 1 miner model](#phase-1-miner-model).
 
 ---
 
@@ -348,13 +347,13 @@ Full detail — the attestation-gated TLS protocol, the NIM Operator experimenta
 
 ### Incentive Mechanism: Infrastructure
 
-KubeTEE uses a **single Infrastructure incentive mechanism** with two sides. In Phase 1, only **external miners** participate on the **supply side**, earning Bittensor emissions for providing confidential compute capacity and reliably executing Armada-scheduled jobs; emissions are distributed per resources provided (GPU nodes), weighted by attested TEE health, job-execution quality, and uptime. On the **demand side**, consumers pay Alpha or TAO at a published **resources price per hour** for the compute they consume (demand-side paid jobs are Phase 1 work in progress, not a deployed billing flow—[Roadmap](#phase-1--expansion)).
+KubeTEE uses a **single Infrastructure incentive mechanism** with two sides. In Phase 1, only **external miners** participate on the **supply side**, earning Bittensor emissions for providing confidential compute capacity and reliably executing Armada-scheduled jobs; emissions are distributed per resources provided (GPU nodes), weighted by attested TEE health, job-execution quality, and uptime. On the **demand side**, consumers pay Alpha or TAO at a published **resources price per hour** for the compute they consume (demand-side paid jobs are [Phase 2](#phase-2--paid-jobsservicesinference) work, not a deployed billing flow).
 
 **TEE attestation is mandatory** — Intel TDX/SGX and NVIDIA CC must be proven, and **no attestation means no emissions**. Compliance is enforced rather than requested, higher-tier GPU nodes earn more, and a miner is paid on capacity it makes available *and can prove*.
 
 #### Payment methods
 
-**Subnet 90 Alpha, other subnets' Alpha, and TAO** are all accepted at the published resources-per-hour price (demand-side paid jobs are Phase 1 work in progress, not a deployed billing flow—[Roadmap](#phase-1--expansion)). There are **no discounts and no referrer or reseller program**: SN90 compute is already priced competitively because it is subsidized by subnet emissions, so a discount layer would simply be gamed (see the [Tokenomics](#tokenomics--utility-token--depin-model) boundary conditions).
+**Subnet 90 Alpha, other subnets' Alpha, and TAO** are all accepted at the published resources-per-hour price (demand-side paid jobs are [Phase 2](#phase-2--paid-jobsservicesinference) work, not a deployed billing flow). There are **no discounts and no referrer or reseller program**: SN90 compute is already priced competitively because it is subsidized by subnet emissions, so a discount layer would simply be gamed (see the [Tokenomics](#tokenomics--utility-token--depin-model) boundary conditions).
 
 **TAO is live on Base** (2026-08-21) as a Chainlink CCIP-bridged ERC-20 — announced by [ForeverMoney](https://x.com/forevermoney_ai/status/2090469070248235027), tradeable against USDC on Aerodrome (`0xf3081494b87e8d5fb7960f066e931d1d0e6e3d67`). A consumer can buy TAO from USDC or ETH in a Base wallet, without a Bittensor-native wallet, then spend it for SN90 compute. Finney TAO and TAO-on-BASE are the same asset on two rails; CCIP is the canonical bridge ([forevermoney.ai](https://forevermoney.ai/)). This is an available TAO acquisition path, not a deployed payment rail. Job/service settlement acquires Alpha and permanently burns it (live for Gamma, planned for the other rails); unused miner-emission recycling is a distinct protocol path (see [Tokenomics](./docs/TOKENOMICS.md#phase-1-revenue-direction-all-service-revenue-is-burned)).
 
@@ -364,14 +363,10 @@ KubeTEE uses a **single Infrastructure incentive mechanism** with two sides. In 
 
 The price itself is **competitive** (benchmarked against Targon/Lium/Chutes) and **dynamic with queue depth** — see [Competitive Pricing](#competitive-pricing). **USDC-on-BASE and TAO-on-BASE billing** plus **reviewed receipt-bound settlement to permanent Alpha burn** is planned for [Phase 1](#phase-1--expansion). The Base rail is no longer a custom-bridge problem: TAO itself is the Base asset.
 
-#### Staging vs Production
+#### External Miner Production
 
-**Owner staging miner** (Phase 0, retired):
-- UID 56 (`na-us-oakland-56`) was the CC-capable owner staging miner. Its CC-off and per-pod guest-debug diagnostics are **retired from Phase 1**, alongside its mining and emissions role
-- Subnet-owner control-plane services are platform infrastructure, not a replacement for the retired staging miner
-
-**External miner production** (Phase 1 onward — minimum qualification and collateral):
-- **Only external miners are onboarded.** No new owner-operated staging or production miner is eligible
+**Minimum qualification and collateral:**
+- **Only external miners are onboarded.** The subnet owner runs no miner; its control-plane services are platform infrastructure
 - Each participating cluster is owned and operated by an independent external miner; individual participants and locations are not enumerated here
 - Multi-cluster — one per data center per external miner hotkey
 - Must pass minimum requirements (hardware, HA topology, 8-GPU workers, passthrough wiring), TEE attestation, and infrastructure-readiness validation
@@ -402,10 +397,9 @@ The validator is the subnet's referee. It scores each external miner (one hotkey
 > it scores registered miner clusters on a single Infrastructure mechanism and
 > sets weights once per epoch (boundary-aligned, with `weights_rate_limit`
 > cooldown). Phase 0 validated the external-miner registration, infrastructure,
-> scoring, and emissions path. **Phase 1 policy:** owner
-> staging UID 56 is decommissioned and receives no CC-off scoring exception,
-> miner capacity score, or miner emissions; only external miners are onboarded.
-> The legacy code exception was removed in validator v1.5.0. The KubeTEE Validator/Miners Dashboard is published to Hippius S3 every cycle at
+> scoring, and emissions path. **Phase 1 policy:** only
+> external miners are onboarded and scored, under one readiness policy with no
+> per-UID exception. The KubeTEE Validator/Miners Dashboard is published to Hippius S3 every cycle at
 > [https://s3.hippius.com/kubetee-validator/index.html](https://s3.hippius.com/kubetee-validator/index.html).
 > The sections below
 > describe both the running v1 and the future-scoring dimensions on top of it.
@@ -494,7 +488,7 @@ Two things follow. First, an internal AI service or pipeline deployed in the Kub
 
 #### Inference providers and TEE fallbacks
 
-[sayGM (SN28)](https://saygm.com/) was connected to the KubeTEE LiteLLM gateway as an **inference provider** during Phase 0. The dated Oakland-era-era model names and buyer routes are historical, not the Phase 1 catalogue. Current provider relationships follow the retained external-miner backends.
+[sayGM (SN28)](https://saygm.com/) was connected to the KubeTEE LiteLLM gateway as an **inference provider** during Phase 0. The dated Phase 0 model names and buyer routes are historical, not the Phase 1 catalogue. Current provider relationships follow the retained external-miner backends.
 
 **Primary:** external-miner-cluster TEE backends (Kata + NVIDIA CC). **Fallbacks** are other networks that already serve models **in TEE** — not plaintext public cloud:
 
@@ -506,15 +500,15 @@ Two things follow. First, an internal AI service or pipeline deployed in the Kub
 
 LiteLLM router fallbacks ([docs](https://docs.litellm.ai/docs/proxy/reliability)) send the same `model` to the next TEE backend after cooldown (`allowed_fails` / `cooldown_time`). Do **not** configure the same gateway as its own fallback: forwarding KubeTEE → `llm.kubetee.ai` would create a routing loop.
 
-> **Status:** inbound sayGM → LiteLLM → external-miner TEE was established in Phase 0; withdrawn Oakland-era-era routes are not current. New routes require a live external-miner backend. Router fallbacks to Chutes / Phala / Near AI are the HA design—credentials stay out-of-band (Trustee / KBS), TEE-only backends only.
+> **Status:** inbound sayGM → LiteLLM → external-miner TEE was established in Phase 0; withdrawn Phase 0 routes are not current. New routes require a live external-miner backend. Router fallbacks to Chutes / Phala / Near AI are the HA design—credentials stay out-of-band (Trustee / KBS), TEE-only backends only.
 
-> **Current deployment:** LiteLLM (the release named in the signed [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json)) runs in **AMD SEV-SNP** with guest debug off on the `kubetee` cluster. Traefik TLS passes into the LiteLLM guest; no Traefik private key or Cloudflare proxy terminates the public session. Fresh SNP request evidence, TLS possession and independent measurements support client verification. External TDX/NVIDIA-CC SGLang backends use attested mTLS. `/mcp`, `/a2a` and Armada-backed jobs remain future work. See [What Ships Today](#what-ships-today).
+> **Current deployment:** LiteLLM (the release named in the signed [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json)) runs in **AMD SEV-SNP** with guest debug off on the `kubetee` cluster. Traefik TLS passes into the LiteLLM guest; no Traefik private key or Cloudflare proxy terminates the public session. Fresh SNP request evidence, TLS possession and independent measurements support client verification. External TDX/NVIDIA-CC SGLang backends use attested mTLS. `/a2a` and Armada-backed jobs remain future work. See [What Ships Today](#what-ships-today).
 
 ### SN28 sayGM — idle capacity, not the product
 
 **SN90 is not an inference subnet.** It hosts **SOTA AI services** for enterprises. Serving models to the general public is not the product. Factory services on external-miner clusters always get priority. [sayGM (SN28)](https://saygm.com/) can receive **idle GPU headroom** from those clusters—capacity that would otherwise sit warm and unused. Any such integration requires a live external-miner backend.
 
-The channel went live in **Phase 0** on **2026-08-19**: buyers used the OpenAI-compatible sayGM API and requests were forwarded to `llm.kubetee.ai` inside Intel TDX + NVIDIA CC. Those Oakland-era deployment paths and their buyer models were withdrawn; they are not current Phase 1 backends. In collaboration with sayGM, KubeTEE was the first to serve Ornith-1.5-397B worldwide on 2026-08-20.
+The channel went live in **Phase 0** on **2026-08-19**: buyers used the OpenAI-compatible sayGM API and requests were forwarded to `llm.kubetee.ai` inside Intel TDX + NVIDIA CC. Those Phase 0 deployment paths and their buyer models were withdrawn; they are not current Phase 1 backends. In collaboration with sayGM, KubeTEE was the first to serve Ornith-1.5-397B worldwide on 2026-08-20.
 
 A future channel may offer spare capacity on already-live external-miner clusters; that is utilization, not a reason to onboard capacity ahead of Factory demand.
 
@@ -626,43 +620,19 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 ### Phase 0 — Early Access (Completed)
 
 - [x] Kata **4.2.0** + CoCo TEE runtime-rs classes (`kata-qemu-nvidia-gpu-tdx-runtime-rs`, `kata-qemu-tdx-runtime-rs`)
-- [x] Owner staging cluster (Phase 0) — every node was TEE CC capable (H200/B200), with CC-off diagnostics available. Retired as a miner as Phase 1 begins (see [Phase 1 transition](#phase-1-transition))
-- [x] Kata guest debug **off** on the Phase 0 staging cluster — CoCo Trustee attests non-debug guests. This owner-specific diagnostic configuration is not carried into Phase 1 mining.
+- [x] Kata guest debug **off** — CoCo Trustee attests non-debug guests
 - [x] [Attestation-gated TLS](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#2-attestation-gated-confidential-communication) on the served backend (Kata runtime deployed) — in-guest keypairs, certificates issued only against a valid TDX quote verified through Intel Trust Authority, ingress on TLS passthrough, termination inside the guest
 - [x] **SN28 (sayGM) idle-capacity channel + LiteLLM inference provider** — launched 2026-08-19. Factory AI services kept priority and SN28 received spare headroom. Buyer offers included `z-ai/glm-5.2`, `z-ai/glm-5.3`, `ornith/ornith-1.5-397b`, and `xiaomi/mimo-v2.6-pro-ultraspeed`; these dated offers were withdrawn and are not the Phase 1 roster. **Ornith-1.5-397B** had first worldwide availability in collaboration with SN28 sayGM on 2026-08-20. Free window closed at 14,812,329,857 tokens.
-- [x] **Remote miner-cluster backends on the gateway** — Phase 0 expanded beyond the owner staging miner to external production miner clusters serving Factory SKUs in TEE behind attested mTLS: image generation (2026-09-19) and video+audio generation (2026-09-21) both live end-to-end through `llm.kubetee.ai`, weights and prompts confined to attested guests. Spec + live-verification record: [EAST-WEST-ATTESTED-MTLS.md](./docs/EAST-WEST-ATTESTED-MTLS.md).
-- [ ] **Confidential model catalogue** — more TEE-served models on `llm.kubetee.ai` (and optionally extra SN28 SKUs). SN28 is a demand channel, **not** the exclusive path to public inference. Every model published in all three [serving configurations](#serving-configurations--every-service-requires-fast-inference) and billed at below-OpenRouter prices per token on the gateway (a demand channel, **not** an SN90 discounted reseller tier — see [Payment methods](#payment-methods)):
-  - [x] **Kimi-K3.1-Pro** — served on an external-miner B300 cluster (`llm.kubetee.ai`)
-  - [x] **GLM-5.2** — deployed in Phase 0 on H200 FP8 and evaluated on B200 NVFP4. Subsequently withdrawn; not a current Phase 1 backend or offer
-  - [x] **Ornith-1.5-397B** — deployed in Phase 0 on H200 FP8 and delivered worldwide first in collaboration with SN28 sayGM (2026-08-20). Subsequently retired and withdrawn
-  - [x] **MiMo-V2.6-Pro** — deployed in Phase 0 on B200 nodes (2 replicas), MIT-licensed, with DFLASH speculative decoding; offered on sayGM as `xiaomi/mimo-v2.6-pro-ultraspeed`. Subsequently withdrawn
-  - [x] **DeepSeek-V4.1-Flash** — deployed in Phase 0 on H200 nodes (live 2026-09-21; replaced withdrawn `deepseek-v4-flash-0731`). Subsequently withdrawn
-  - [x] **Mistral-Large-4** — **RETIRED 2026-11-03**. The backend was decommissioned, its buyer offer withdrawn, and its gateway route removed. The Mistral MaaS commercial-license gate was never cleared — resolved by retirement; do not re-offer without the license.
-  - [x] **GLM-5.3** — deployed in Phase 0 on B200 nodes (RadixArk NVFP4, 2 replicas; NVIDIA NVFP4 + FP8 builds evaluated as fallbacks). Subsequently withdrawn
-  - [x] **GLM-5.3-Flash** — H200 nodes (5 replicas 2026-10-16 burst canary); **withdrawn 2026-10-26**
-  - [x] **Nemotron-3-Nano-Omni** — any-to-any multimodal **understanding** (text / image / video / audio → text, with reasoning + tool calling) evaluated on **1× H100** in Phase 0. Smoke- and load-tested (128 concurrent mixed-modality requests, 0% errors, ~50 tok/s per stream). **Evaluation-only** until the Nemotron commercial license grant is confirmed — not billed and not on SN28. [Nemotron-3-Nano-Omni Multimodal API](./docs/NEMOTRON-OMNI-MULTIMODAL-API.md)
-  - [x] **MiniMax-H3** — Phase 0 deployment on H200 nodes with joint video+audio generation in TEE through the gateway's OpenAI-compatible `/v1/videos` (create → poll → content), launched 2026-09-21. Combined-mode serving (`t2va`, `fl2va`, `ref2va`) added 2026-10-05. Artifacts remained in-guest memory only. API reference: [H3-VIDEO-GENERATION-API.md](./docs/H3-VIDEO-GENERATION-API.md). The MiniMax H3 Community License excludes the US/EU/UK/KR; the historical US service had **written US authorization from MiniMax**
-  - [x] **MiniMax-Music3 + MOSS-TTS** — music and speech generation evaluated through the gateway's TTS/music pass-throughs in Phase 0 (2026-10-08); not a current Phase 1 deployment
-  - [ ] **SOTA embedding model**
-  - [ ] **Rerank** — retrieval reranking models on the gateway `/rerank` endpoint
-  - [x] **Images** — **FLUX.2-klein-4B** (Apache-2.0) served on the gateway `/v1/images/generations` in Phase 0, launched 2026-09-19 (b64_json delivery through LiteLLM). Cosmos3-Super was also available via its native passthrough; these historical backends are not a current Phase 1 claim
-  - [x] **Videos** — **MiniMax-H3** served on the gateway `/v1/videos` in Phase 0, 4–15 s clips at 768p with native stereo audio, fully in-TEE. The Cosmos3-Super SGLang path was evaluated and retired the same day (no sound head, OOM on long prompts)
-  - [ ] **OCR (NeMo)** — document OCR served through [NVIDIA NeMo Platform](#nvidia-nemo-platform--bittensor-subnet-integrations)
-  - [ ] **Specialised models for vectorization, LLM-as-judge, and document retrieval** — served through [NVIDIA NeMo Platform](#nvidia-nemo-platform--bittensor-subnet-integrations) (NeMo Retriever + Evaluator)
+- [x] **Remote miner-cluster backends on the gateway** — Phase 0 added external production miner clusters serving Factory SKUs in TEE behind attested mTLS: image generation (2026-09-19) and video+audio generation (2026-09-21) both live end-to-end through `llm.kubetee.ai`, weights and prompts confined to attested guests. Spec + live-verification record: [EAST-WEST-ATTESTED-MTLS.md](./docs/EAST-WEST-ATTESTED-MTLS.md).
+- [x] **Confidential model catalogue** — TEE-served models on `llm.kubetee.ai`. The current catalogue is the public [Model Hub](https://llm.kubetee.ai/ui/model_hub_table/).
 - [x] **Phase 0: validate multi-cluster operation** — one cluster per hotkey, with each cluster's nodes co-located in a single data center. Registration, binding, infrastructure validation, scoring, and emissions were validated end to end. *The fleet is moving to **Blackwell-only, multi-cluster** operation — new clusters are Blackwell at the 3-node same-type minimum, and Hopper clusters are windowed out as Blackwell clusters come online (target November 2026).*
-- [ ] **Armada deployment — carried into Phase 1:** the Server on the subnet-owner control plane and Executors on miner clusters were scoped in Phase 0 but are not deployed. Moving Armada into confidential TEE pods remains Phase 2 work
-- [ ] Binary Infrastructure validator gate (hotkey binding identity, Rancher readiness, HA, capacity, GPU/runtime wiring, TEE attestations)
 - [x] Validator Rancher v3 API access: a validator authenticates by **signing a challenge with its Bittensor hotkey**; the subnet owner's proxy (`validator/rancher_proxy.py`) checks the signature, the timestamp window and the hotkey's validator permit, then forwards only `GET /v3/clusters` and `GET /v3/nodes?clusterId=…` to Rancher. Every other path and every other method (POST, PUT, PATCH, DELETE) is refused with 403. The validator's own Rancher client (`validator/rancher_client.py`) sends GET requests only
 - [x] Phase 0 emissions rewards for external miners providing confidential compute capacity (supply-side) — external miners earned from scored epochs during Early Access
 - [x] Competitive pricing, supply side: implement live Targon (SN4), Lium (SN51), and Chutes (SN64) price feeds to clamp the GPU price card (one publisher, all validators read), and the per-GPU price paid to miners
 
 ### Phase 1 — Expansion
 
-- [x] **Decommission the subnet-owner staging miner for Phase 1** — retire UID 56 (`na-us-oakland-56`) from miner capacity, scoring, and emissions at the transition. Only external miners are onboarded; owner-operated platform infrastructure is not a scored miner.
-
-- [ ] Permissionless, no KYC usage of KubeTEE services with TAO/ALPHA tokens (Pre-Gamma token)
-- [ ] Alpha / TAO paid jobs/services (demand-side) — compute priced at a resources price per hour, dynamic with Armada queue depth and wait time per job class
-- [ ] **USDC-on-BASE** and **TAO-on-BASE** job/service deposits — layered on top of the Alpha / TAO resources-per-hour pricing.
+- [ ] **USDC-on-BASE** and **TAO-on-BASE** job/service deposits.
 - [x] **Gamma integration** — provider spending, signed request verification, budget controls, durable idempotent accounting and protected operations. SN90's Gamma service is live on the production gateway ([`services.json`](https://llm.kubetee.ai/gamma/services.json)) and customer Gamma mints for SN90 burn SN90 Alpha.
 - [ ] Automated receipt-bound **USDC-on-BASE** (or **TAO-on-BASE**)→ Finney TAO → Alpha acquisition and permanent burn; unused-miner-emission recycling remains a distinct flow
 - [ ] **Permissionless external-miner onboarding** — a self-service flow where a registered **external miner** proves control of its own cluster and the `kubetee.ai/hotkey` binding is applied without operator involvement (today KubeTEE performs onboarding — see [Miner onboarding](#miner-onboarding)). Onboarding rate is **demand-driven**: new miner capacity is added to match proven Factory demand, not ahead of it. Spare GPUs on live clusters may go to [SN28](#sn28-saygm--idle-capacity-not-the-product); that does not justify onboarding extra miners.
@@ -674,11 +644,11 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 - [ ] Validator scoring expansion: TEE attestation + Armada job metrics + infrastructure health (replacing the Phase 0 liveness stand-in)
 - [ ] **KubeTEE Added services** on `llm.kubetee.ai` 
   - [ ] **Smart model routing** — optional selection of efficient or capable models using tool-aware and decision-model approaches. Evaluate [NVIDIA Switchyard](https://github.com/NVIDIA-NeMo/Switchyard), [REAX SN92](https://reax.co/), and [Fugal SN70](https://www.fugalai.com/) on completed-task quality, latency, cost, and data protection
-  - [ ] **Agent Skills Hub** — offer a curated catalog of KubeTEE service skills and selected ecosystem skills for supported agents, beginning with competition-produced candidates from [TrajectoryRL SN11](https://trajrl.com/) and [sundae_bar SN121](https://www.sundaebar.ai/). Published capabilities will be independently reviewed for safety, attribution, and usefulness, with availability subject to compatible gateway and client support. *Status (2026-12-08): the Hub serves KubeTEE service skills on the gateway. Submissions are statically scanned in a separate AMD SEV-SNP guest with its own InitData and KBS grants, which the gateway reaches over east-west TLS 1.3 with its client certificate; it has run in staging and production since 2026-12-08. The scan is static only, and the gateway attestation does not cover the scanner guest.*
+  - [x] **Agent Skills Hub** — offer a curated catalog of KubeTEE service skills and selected ecosystem skills for supported agents, beginning with competition-produced candidates from [TrajectoryRL SN11](https://trajrl.com/) and [sundae_bar SN121](https://www.sundaebar.ai/). Published capabilities will be independently reviewed for safety, attribution, and usefulness, with availability subject to compatible gateway and client support. *Status (2026-12-08): the Hub serves KubeTEE service skills on the gateway. Submissions are statically scanned in a separate AMD SEV-SNP guest with its own InitData and KBS grants, which the gateway reaches over east-west TLS 1.3 with its client certificate; it has run in staging and production since 2026-12-08. The scan is static only, and the gateway attestation does not cover the scanner guest.*
   - [ ] **MCP servers** (published through the gateway's `/mcp` surface)
   - [ ] **AIQ Deep Research Agent** — NVIDIA [AI-Q Blueprint](https://github.com/KubeTEE-AI-Blueprints/aiq) workflows as managed confidential services for agents:
     - [x] **Firecrawl search tool**
-    - [ ] **[Desearch SN22](https://desearch.ai/) search tool**
+    - [x] **[Desearch SN22](https://desearch.ai/) search tool**
   - [ ] **RAG** (ingestion / query) in TEE Multi-Tenants
   - [ ] **Knowledge Graph**
   - [ ] **Agent Memory (Memgraph)**
@@ -691,12 +661,13 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 
 ### Phase 2 — Paid Jobs/Services/Inference
 
-- [ ] **Armada in TEE** — after the carry-over deployment lands, move the Server and Executors onto Kata + CoCo TEE pods, with [attestation-gated TLS](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#2-attestation-gated-confidential-communication) on the Server-to-Executor control channel (see [Armada Multi-Cluster Batch Scheduling](#armada-multi-cluster-batch-scheduling))
+- [ ] **Armada in TEE** — deploy the Server and Executors on Kata + CoCo TEE pods, with [attestation-gated TLS](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#2-attestation-gated-confidential-communication) on the Server-to-Executor control channel (see [Armada Multi-Cluster Batch Scheduling](#armada-multi-cluster-batch-scheduling))
 - [ ] Armada fair-use + gang scheduling hardening
 - [ ] Automated TEE attestation cronjobs
 - [ ] Confidential job templates — NeMo / NIM / Blueprint, for subnet owners and approved integrators
 - [ ] **LiteLLM TEE fallbacks** — if an in-cluster TEE backend is down or overloaded, router fallbacks to TEE-served models on [Chutes](https://chutes.ai/), [Phala](https://phala.network/), and [Near AI](https://near.ai/) through sayGM but not in loop. See [Inference providers and TEE fallbacks](#inference-providers-and-tee-fallbacks).
 - [ ] Validator runs in a TEE (Kata + CoCo) on the control plane; CoCo attestation proves the validator code is unmodified
+- [ ] Rancher / Fleet management in a confidential cluster
 - [ ] Extend scoring with fresh TEE attestation, Armada job metrics, serving probes, workload identity, and KeyLease freshness
 
 ### Phase 3 — Job-Type/Services Growth
@@ -720,7 +691,7 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 - [Cluster Naming Convention](./docs/CLUSTER_NAMING_CONVENTION.md) — `kubetee.ai/*` labels and Fleet GitOps targeting
 - [FIPS-140-3 Target](./docs/FIPS-140-3.md) — RKE2 + Kata + CoCo FIPS stack research
 - [Confidential Containers Certification](./docs/certification-confidential-containers.md) — CC standards and Kata runtime mapping
-- [Deploying in a TEE — Challenge & debugging](./docs/TEE-DEPLOYMENT-AND-CICD.md) — Kata 4.4.0 runtime-rs classes, why TEE deployment is hard, the Phase 0 owner-staging debug history and its Phase 1 retirement, external-miner-only capacity, guest debug off, CoCo Trustee attestation
+- [Deploying in a TEE — Challenge & debugging](./docs/TEE-DEPLOYMENT-AND-CICD.md) — Kata 4.4.0 runtime-rs classes, why TEE deployment is hard, external-miner-only capacity, guest debug off, CoCo Trustee attestation
 - [Workflow Orchestration — Airflow & Metaflow](./docs/WORKFLOW-ORCHESTRATION.md) — orchestrating multi-step confidential pipelines on Armada
 - [Tokenomics — Utility Token & DePIN Model](./docs/TOKENOMICS.md) — current emission vector and gamma emission shares, service-revenue burn (live for Gamma), securities posture, TAO-on-BASE (CCIP), and historical economic analysis
 - [Competitive Pricing & Miner Scoring](./docs/COMPETITIVE-PRICING.md) — pricing SN90 against Targon/Lium/Chutes and how price becomes weights
