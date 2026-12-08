@@ -176,6 +176,9 @@ logs/
 # CLAUDE.md
 CLAUDE.md
 
+# Local Claude Code detail docs split out of CLAUDE.md (private, never commit)
+.claude/docs/
+
 # .markdownlint.json
 .markdownlint.json
 
