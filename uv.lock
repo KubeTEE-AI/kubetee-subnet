@@ -629,7 +629,7 @@ wheels = [
 
 [[package]]
 name = "kubetee-validator"
-version = "0.1.0"
+version = "1.4.6"
 source = { editable = "." }
 dependencies = [
     { name = "bittensor" },
