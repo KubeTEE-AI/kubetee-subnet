@@ -7,7 +7,6 @@ The subnet-owner also publishes the public dashboard to Hippius S3.
 
 from __future__ import annotations
 
-import dataclasses
 import logging
 import os
 import sys
@@ -451,19 +450,11 @@ class Validator:
                 nodes_by_cluster,
                 self.rancher.cluster_id,
             )
-            if not verdict.ready and miner.uid == cfg.owner_miner_uid:
-                log.info(
-                    "owner staging miner uid=%d override: NOT ready -> ready",
-                    miner.uid,
-                )
-                verdict = dataclasses.replace(verdict, ready=True)
-            include_tdx_non_cc = miner.uid == cfg.owner_miner_uid
             gpu_class, workers, breakdown = self._miner_gpu_posture(
                 miner.hotkey,
                 clusters,
                 nodes_by_cluster,
                 verdict.ready,
-                include_tdx_non_cc=include_tdx_non_cc,
             )
             if verdict.ready:
                 log.info(
@@ -926,9 +917,12 @@ class Validator:
         hotkey: str,
         clusters,
         nodes_by_cluster,
-        include_tdx_non_cc: bool = False,
     ) -> dict[str, int]:
-        """{gpu_class: total GPU count}, summed per qualifying node per class."""
+        """{gpu_class: total GPU count}, summed per qualifying node per class.
+
+        Only GPUs on nodes with VFIO passthrough and a Kata confidential
+        runtime qualify, for every miner alike.
+        """
         bound = [c for c in clusters if hotkey_of(c) == hotkey]
         if not bound:
             return {}
@@ -951,19 +945,7 @@ class Validator:
                     count = 0
             if count < 8:
                 continue
-            cc_ok = p.vm_passthrough and p.kata_confidential_runtime
-            if cc_ok:
-                breakdown[p.gpu_class] = breakdown.get(p.gpu_class, 0) + count
-                continue
-            if include_tdx_non_cc and (
-                labels.get("intel.feature.node.kubernetes.io/tdx") == "true"
-                or labels.get(
-                    "feature.node.kubernetes.io/cpu-security.tdx.enabled"
-                )
-                == "true"
-                or "tdx" in (labels.get("nvidia.com/cc.mode", "").lower())
-                or labels.get("katacontainers.io/kata-runtime") == "true"
-            ):
+            if p.vm_passthrough and p.kata_confidential_runtime:
                 breakdown[p.gpu_class] = breakdown.get(p.gpu_class, 0) + count
         return breakdown
 
@@ -973,16 +955,12 @@ class Validator:
         clusters,
         nodes_by_cluster,
         ready: bool,
-        include_tdx_non_cc: bool = False,
     ) -> tuple[str | None, int, dict[str, int]]:
         """Dominant (highest-value) gpu class + its GPU count + per-class counts."""
         if not ready:
             return None, 0, {}
         breakdown = self._miner_gpu_breakdown(
-            hotkey,
-            clusters,
-            nodes_by_cluster,
-            include_tdx_non_cc=include_tdx_non_cc,
+            hotkey, clusters, nodes_by_cluster
         )
         if not breakdown:
             return None, 0, breakdown
