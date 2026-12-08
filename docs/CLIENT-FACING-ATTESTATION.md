@@ -857,9 +857,11 @@ execution, other connections or future connections.
 
 **Client skill workflow.** Skill version 0.3.0 was merged to `main` of
 [KubeTEE-AI/kubetee-skills](https://github.com/KubeTEE-AI/kubetee-skills) on
-2026-12-08 and pins verifier commit `9f286f1`. Check which version the Skills
-Hub serves before installing from it: version 0.2.0 captures the TLS leaf on a
-separate connection and performs fewer checks. Its
+2026-12-08 and pins verifier commit `9f286f1`. The Skills Hub has
+served version 0.3.0 since 2026-12-08. An installed version 0.2.0 captures the
+TLS leaf on a separate connection and performs fewer checks: update it. Hub
+skills are scanned statically before release; a clean static scan is not a
+proof of behaviour, and the gateway attestation does not cover the scanner. Its
 helper `attestation_audit.py` needs no API key and makes no inference call; it
 runs on POSIX only. In brief:
 

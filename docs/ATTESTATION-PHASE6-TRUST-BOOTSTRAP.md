@@ -42,9 +42,11 @@ The checks a client PASS consists of are listed in
 [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md#what-a-verifier-pass-consists-of).
 Skill version 0.3.0 was merged to `main` of
 [KubeTEE-AI/kubetee-skills](https://github.com/KubeTEE-AI/kubetee-skills) on
-2026-12-08 and pins verifier commit `9f286f1`. Check which version the Skills
-Hub serves before installing from it: version 0.2.0 captures the TLS leaf on a
-separate connection and performs fewer checks.
+2026-12-08 and pins verifier commit `9f286f1`. The Skills Hub has
+served version 0.3.0 since 2026-12-08. An installed version 0.2.0 captures the
+TLS leaf on a separate connection and performs fewer checks: update it. Hub
+skills are scanned statically before release; a clean static scan is not a
+proof of behaviour, and the gateway attestation does not cover the scanner.
 Verifier source:
 [kubetee-attestation-verifier](https://github.com/KubeTEE-AI/kubetee-attestation-verifier).
 
