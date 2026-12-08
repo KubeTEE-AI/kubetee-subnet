@@ -4,6 +4,7 @@ Until v1.5.0 UID 56 (the retired owner staging miner) was forced ready and
 had CC-off TDX GPUs counted. Both special cases are gone.
 """
 
+import dataclasses
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -13,6 +14,7 @@ import config
 import validator_metrics as metrics
 from chain_state import Miner
 from test_infrastructure_validation import _healthy_cluster, _node
+import validator as validator_module
 from validator import Validator
 
 _TDX_CC_OFF = {
@@ -47,6 +49,8 @@ def _validator(clusters, nodes, miners):
     chain.metagraph.return_value = miners
     chain.emissions.return_value = {}
     chain.refresh_miner_emission_share.return_value = 0.5
+    chain.emission_vector_usable.return_value = (True, "")
+    chain.last_pool_priced = True
     chain.emission_pool_usd.return_value = 1_000_000.0
     chain.alpha_out_emission.return_value = 1.0
     chain.moving_price.return_value = 0.01
@@ -140,3 +144,30 @@ def test_cc_on_gpus_still_qualify():
     obj.rancher.cluster_id.side_effect = lambda c: c["id"]
     breakdown = obj._miner_gpu_breakdown("hk3", clusters, nodes)
     assert breakdown == {"H200": 16}
+
+
+@pytest.mark.parametrize(
+    "vm_passthrough, kata_cc",
+    [(True, False), (False, True), (False, False)],
+)
+def test_gpus_need_both_vfio_and_kata_cc(vm_passthrough, kata_cc):
+    clusters, nodes = _healthy_cluster("hk3")
+    obj = object.__new__(Validator)
+    obj.rancher = MagicMock()
+    obj.rancher.cluster_id.side_effect = lambda c: c["id"]
+    real = validator_module.node_posture
+
+    def profile(node):
+        p = real(node)
+        if p.gpu_class:
+            return dataclasses.replace(
+                p,
+                vm_passthrough=vm_passthrough,
+                kata_confidential_runtime=kata_cc,
+            )
+        return p
+
+    with patch.object(validator_module, "node_posture", profile):
+        assert obj._miner_gpu_breakdown("hk3", clusters, nodes) == {}
+    # The same nodes with both flags real still qualify.
+    assert obj._miner_gpu_breakdown("hk3", clusters, nodes) == {"H200": 16}

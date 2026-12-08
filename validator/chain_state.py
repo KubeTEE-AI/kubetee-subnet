@@ -8,6 +8,7 @@ so it is passed directly as the wallet.
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass
 
 import bittensor as bt
@@ -140,7 +141,7 @@ def derive_hotkey_keypair(seed: str) -> Keypair:
 
 
 class ChainState:
-    """Thin wrapper over the official bittensor SDK (subtensor v493)."""
+    """Thin wrapper over the official bittensor SDK (subtensor v498)."""
 
     def __init__(self, network: str, endpoint: str, hotkey_seed: str) -> None:
         network = (network or "finney").strip()
@@ -254,6 +255,36 @@ class ChainState:
     _last_vector_changes: tuple[str, ...] = ()
     _last_parts_deviation: int | None = None
     _last_pool_priced = False
+    # Weights are set only from a vector read that succeeded since process
+    # start and is at most this old: three SN90 tempos (3 x 360 blocks x
+    # 12 s = 12960 s, 3.6 h). Before the first good read the share is the
+    # 0.5 default, which underpays every miner once the owner moves part of
+    # the miner slot to gamma shares; a last good read older than the bound
+    # may predate a vector change the validator has not seen.
+    EMISSION_VECTOR_MAX_AGE_SECONDS = 3 * 360 * 12
+    _last_good_read_monotonic: float | None = None
+
+    def emission_vector_age_seconds(self) -> float | None:
+        """Seconds since the last good vector read, None before the first."""
+        if self._last_good_read_monotonic is None:
+            return None
+        return time.monotonic() - self._last_good_read_monotonic
+
+    def emission_vector_usable(self) -> tuple[bool, str]:
+        """Whether weights may be set from the share in use, and why not."""
+        age = self.emission_vector_age_seconds()
+        if age is None:
+            return False, (
+                "no good emission vector read since start "
+                f"(latest read: {self._last_emission_read or 'none'})"
+            )
+        if age > self.EMISSION_VECTOR_MAX_AGE_SECONDS:
+            return False, (
+                f"last good emission vector read is {age:.0f}s old "
+                f"(bound {self.EMISSION_VECTOR_MAX_AGE_SECONDS}s, latest "
+                f"read: {self._last_emission_read or 'none'})"
+            )
+        return True, ""
 
     @property
     def last_vector_changes(self) -> tuple[str, ...]:
@@ -289,7 +320,8 @@ class ChainState:
         """Re-read the miner part of the combined emission from the chain.
 
         A failed or unusable read keeps the last good value (0.5 before the
-        first read), so one RPC error cannot swing every payout. The epoch
+        first read), so one RPC error cannot swing every payout. Weights are
+        set only while emission_vector_usable() holds. The epoch
         right after a vector change is priced with the previous epoch's
         combined emission and the new split; later epochs are exact.
         """
@@ -366,6 +398,7 @@ class ChainState:
         self._miner_emission_share = miner / (validator + miner)
         self._emission_vector = vector
         self._last_emission_read = "ok"
+        self._last_good_read_monotonic = time.monotonic()
         return self._miner_emission_share
 
     def miner_pool_alpha(self) -> float | None:

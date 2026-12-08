@@ -599,3 +599,33 @@ def test_validator_logs_and_exports_the_crosscheck(caplog):
     assert _sample(
         "kubetee_validator_miner_pool_crosscheck_ratio"
     ) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_gamma_gauges_are_reset_when_a_target_leaves():
+    vector_three = _chain_vector(_MINER_33, _GAMMA)
+    metrics.record_emission_vector("ok", 0.4459, vector_three)
+    assert _sample(
+        "kubetee_validator_gamma_share", target_netuid="22"
+    ) == pytest.approx(0.005, abs=1e-9)
+    # SN22 is dropped and its parts go to SN28.
+    two = {28: _GAMMA_28 + _GAMMA_22, 64: _GAMMA_64}
+    metrics.record_emission_vector("ok", 0.4459, _chain_vector(_MINER_33, two))
+    assert _sample("kubetee_validator_gamma_share", target_netuid="22") == 0
+    assert _sample(
+        "kubetee_validator_gamma_share", target_netuid="28"
+    ) == pytest.approx((_GAMMA_28 + _GAMMA_22) / U64_MAX)
+    # A failed read does not touch the gauges.
+    metrics.record_emission_vector("error", 0.4459, None)
+    assert _sample(
+        "kubetee_validator_gamma_share", target_netuid="28"
+    ) == pytest.approx((_GAMMA_28 + _GAMMA_22) / U64_MAX)
+
+
+def _chain_vector(miner, gamma):
+    chain, fake = _chain()
+    fake.subnets.subnet_emission_weights.return_value = _info_full(
+        miner, gamma
+    )
+    chain.refresh_miner_emission_share(90)
+    assert chain.last_emission_read == "ok"
+    return chain.emission_vector

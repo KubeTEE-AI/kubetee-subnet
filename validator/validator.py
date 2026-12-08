@@ -582,6 +582,14 @@ class Validator:
             metrics.record_skip("scoring")
             return
 
+        # The share prices the whole pool: never set weights from the 0.5
+        # default before a good read, nor from a read past the age bound.
+        usable, why = self.chain.emission_vector_usable()
+        if not usable:
+            log.warning("skip cycle: no set_weights: %s", why)
+            metrics.record_skip("emission_vector")
+            return
+
         weights = self._pad_to_metagraph(weights, miners)
         if self.dry_run:
             log.info("dry-run: would set_weights on %d uids", len(weights))
