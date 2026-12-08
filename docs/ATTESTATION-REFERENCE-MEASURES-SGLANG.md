@@ -145,10 +145,12 @@ session check, or backend GPU evidence checks; complete the full procedure in
 [§3.4 of the normative spec](./ATTESTATION-SPEC-v2.md#34-current-binding--kubeteeattestationv2-quote-bound-per-boot-key).
 This dated derivation capture is not current full-contract acceptance: the
 current context must be `llm.kubetee.ai/tls-possession/` plus the independently
-recomputed `sha256:<64 lowercase hex>` JCS keyset digest, and the separate
-TLS-serving-key nonce proof remains a distinct open gap on the sampled `.22`
-path. An arbitrary or prefix-only context and quote-bound `key_possession`
-alone do not close it.
+recomputed `sha256:<64 lowercase hex>` JCS keyset digest, and TLS possession
+additionally needs the client's own nonce comparison and its check that the
+leaf of the evidence connection carries the quote-bound key (delivered for the
+gateway 2026-12-07; the separate serving-key nonce proof was retired that
+day). An arbitrary or prefix-only context, or quote-bound `key_possession`
+without those checks, does not close it.
 
 ### 2.2 Measured agent policy
 
