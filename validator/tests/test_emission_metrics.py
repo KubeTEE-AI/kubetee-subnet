@@ -325,3 +325,277 @@ def test_metric_errors_never_break_the_cycle():
     v = _validator_with(broken)
     v._record_emission_metrics(90)
     v._record_miner_pool(10.0, 5.0)
+
+
+# --- v1.5.0 scope addition: the whole vector, changes, pool cross-check ---
+
+_SLOTS_TODAY = {
+    "burn": 0,
+    "recycle": 0,
+    "owner": _OWNER,
+    "validator": _VALIDATOR,
+    "miner": _MINER_41,
+}
+
+
+def _info_full(miner, gamma=None, owner=_OWNER, last_change=None, extra=0):
+    return SimpleNamespace(
+        weights=[0, 0, owner, _VALIDATOR, miner + extra],
+        gamma_shares=gamma or {},
+        last_change_block=last_change,
+    )
+
+
+def _metagraph(total_alpha, tempo=360, alpha_out_rao=10**9):
+    return SimpleNamespace(
+        neurons=[
+            SimpleNamespace(
+                uid=0, emission=SimpleNamespace(amount=total_alpha * 0.25)
+            ),
+            SimpleNamespace(
+                uid=1, emission=SimpleNamespace(amount=total_alpha * 0.75)
+            ),
+        ],
+        price=0.5,
+        tempo=tempo,
+        raw={"alpha_out_emission": alpha_out_rao},
+    )
+
+
+def test_every_slot_of_pierres_vector_is_read_and_exported():
+    chain, fake = _chain()
+    fake.subnets.subnet_emission_weights.return_value = _info_full(
+        _MINER_33, _GAMMA, last_change=9_680_000
+    )
+    chain.refresh_miner_emission_share(90)
+    vector = chain.emission_vector
+    assert vector.parts == {
+        "burn": 0,
+        "recycle": 0,
+        "owner": _OWNER,
+        "validator": _VALIDATOR,
+        "miner": _MINER_33,
+    }
+    assert vector.gamma_parts == _GAMMA
+    assert vector.parts_sum == U64_MAX and vector.sums_to_one
+    assert chain.last_parts_deviation == 0
+    metrics.record_emission_vector(
+        chain.last_emission_read,
+        chain.miner_emission_share,
+        vector,
+        changes=chain.last_vector_changes,
+        parts_deviation=chain.last_parts_deviation,
+    )
+    expected = {
+        "burn": 0.0,
+        "recycle": 0.0,
+        "owner": _OWNER / U64_MAX,
+        "validator": _VALIDATOR / U64_MAX,
+        "miner": _MINER_33 / U64_MAX,
+    }
+    for slot, share in expected.items():
+        assert _sample(
+            "kubetee_validator_emission_slot_share", slot=slot
+        ) == pytest.approx(share, abs=1e-12)
+    for target, parts in _GAMMA.items():
+        assert _sample(
+            "kubetee_validator_gamma_share", target_netuid=str(target)
+        ) == pytest.approx(parts / U64_MAX, abs=1e-12)
+    assert _sample("kubetee_validator_emission_vector_parts_deviation") == 0
+    assert (
+        _sample("kubetee_validator_emission_vector_chain_last_change_block")
+        == 9_680_000
+    )
+
+
+@pytest.mark.parametrize("extra", [1, -1, 10**12])
+def test_a_vector_that_does_not_sum_to_one_is_unusable(extra):
+    """The chain rejects any vector whose parts do not sum to u64::MAX
+    (EmissionWeightsDoNotSumToOne), so such a read is a bad read: keep the
+    last good share and vector."""
+    chain, fake = _chain()
+    fake.subnets.subnet_emission_weights.return_value = _info_full(
+        _MINER_33, _GAMMA
+    )
+    good = chain.refresh_miner_emission_share(90)
+    good_vector = chain.emission_vector
+    fake.subnets.subnet_emission_weights.return_value = _info_full(
+        _MINER_41, extra=extra
+    )
+    # Today's vector plus `extra` parts on the miner slot.
+    assert chain.refresh_miner_emission_share(90) == good
+    assert chain.last_emission_read == "unusable"
+    assert chain.emission_vector is good_vector
+    assert chain.last_parts_deviation == extra
+    assert chain.last_vector_changes == ()
+    metrics.record_emission_vector(
+        chain.last_emission_read,
+        chain.miner_emission_share,
+        chain.emission_vector,
+        parts_deviation=chain.last_parts_deviation,
+    )
+    assert (
+        _sample("kubetee_validator_emission_vector_parts_deviation") == extra
+    )
+    assert _sample(
+        "kubetee_validator_emission_slot_share", slot="miner"
+    ) == pytest.approx(_MINER_33 / U64_MAX)
+
+
+def test_vector_changes_are_detected_logged_and_counted(caplog):
+    chain, fake = _chain()
+    fake.subnets.subnet_emission_weights.return_value = _info_full(_MINER_41)
+    chain.refresh_miner_emission_share(90)
+    assert chain.last_vector_changes == ()  # first read: nothing to compare
+
+    fake.subnets.subnet_emission_weights.return_value = _info_full(_MINER_41)
+    chain.refresh_miner_emission_share(90)
+    assert chain.last_vector_changes == ()
+
+    before = {
+        s: _count_slot(s) for s in ("miner", "gamma", "owner", "validator")
+    }
+    fake.subnets.subnet_emission_weights.return_value = _info_full(
+        _MINER_33, _GAMMA
+    )
+    with caplog.at_level("WARNING", logger="validator"):
+        chain.refresh_miner_emission_share(90)
+    assert chain.last_vector_changes == ("miner", "gamma")
+    assert "emission vector changed (miner, gamma)" in caplog.text
+    assert "miner 0.410002 -> 0.330000" in caplog.text
+    metrics.record_emission_vector(
+        chain.last_emission_read,
+        chain.miner_emission_share,
+        chain.emission_vector,
+        changes=chain.last_vector_changes,
+    )
+    assert _count_slot("miner") == before["miner"] + 1
+    assert _count_slot("gamma") == before["gamma"] + 1
+    assert _count_slot("owner") == before["owner"]
+    assert (
+        _sample(
+            "kubetee_validator_emission_vector_last_change_timestamp_seconds"
+        )
+        > 0
+    )
+
+    # The owner moves part of its own slot to the validator slot.
+    fake.subnets.subnet_emission_weights.return_value = SimpleNamespace(
+        weights=[0, 0, _OWNER - 10**15, _VALIDATOR + 10**15, _MINER_33],
+        gamma_shares=_GAMMA,
+    )
+    chain.refresh_miner_emission_share(90)
+    assert chain.last_vector_changes == ("owner", "validator")
+
+    # A failed read reports no change and keeps the vector.
+    kept = chain.emission_vector
+    fake.subnets.subnet_emission_weights.side_effect = RuntimeError("rpc")
+    chain.refresh_miner_emission_share(90)
+    assert chain.last_vector_changes == ()
+    assert chain.emission_vector is kept
+
+
+def _count_slot(slot):
+    return (
+        _sample("kubetee_validator_emission_vector_changes_total", slot=slot)
+        or 0.0
+    )
+
+
+def test_unknown_change_labels_are_ignored():
+    chain, fake = _chain()
+    fake.subnets.subnet_emission_weights.return_value = _info_full(_MINER_41)
+    chain.refresh_miner_emission_share(90)
+    metrics.record_emission_vector(
+        "ok", 0.5, chain.emission_vector, changes=("bogus",)
+    )
+    assert (
+        _sample(
+            "kubetee_validator_emission_vector_changes_total", slot="bogus"
+        )
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "miner, gamma", [(_MINER_41, None), (_MINER_33, _GAMMA)]
+)
+def test_pool_crosscheck_agrees_when_root_is_in_emission(miner, gamma):
+    """Emission[] sums to (validator + miner) x alpha_out x tempo, root's
+    cut included (it is part of the epoch's dividend budget), so the
+    metagraph pool equals miner slot x alpha_out x tempo."""
+    chain, fake = _chain()
+    fake.subnets.subnet_emission_weights.return_value = _info_full(
+        miner, gamma
+    )
+    chain.refresh_miner_emission_share(90)
+    slot_v, slot_m = _VALIDATOR / U64_MAX, miner / U64_MAX
+    chain._last_metagraph = _metagraph(360 * 1.0 * (slot_v + slot_m))
+    metagraph_pool = chain.miner_pool_alpha()
+    vector_pool = chain.vector_miner_pool_alpha()
+    assert vector_pool == pytest.approx(360 * slot_m)
+    assert metagraph_pool == pytest.approx(vector_pool)
+    metrics.record_pool_crosscheck(metagraph_pool, vector_pool)
+    assert _sample(
+        "kubetee_validator_miner_pool_crosscheck_ratio"
+    ) == pytest.approx(0.0, abs=1e-9)
+    assert _sample(
+        "kubetee_validator_miner_pool_alpha", method="vector"
+    ) == pytest.approx(360 * slot_m)
+
+
+def test_pool_crosscheck_flags_root_alpha_left_out_of_emission():
+    """When root's alpha is recycled before the epoch (the network's summed
+    EMA price at or under 1), Emission[] lacks root's cut and the metagraph
+    pool is too small: miners would be paid over target."""
+    chain, fake = _chain()
+    fake.subnets.subnet_emission_weights.return_value = _info_full(
+        _MINER_33, _GAMMA
+    )
+    chain.refresh_miner_emission_share(90)
+    root = 0.1868
+    slot_v, slot_m = _VALIDATOR / U64_MAX, _MINER_33 / U64_MAX
+    chain._last_metagraph = _metagraph(360 * (slot_v + slot_m - root))
+    ratio = metrics.pool_crosscheck_ratio(
+        chain.miner_pool_alpha(), chain.vector_miner_pool_alpha()
+    )
+    assert ratio == pytest.approx(-root / (slot_v + slot_m), rel=1e-6)
+    assert ratio < -0.2
+
+
+def test_pool_crosscheck_missing_inputs():
+    chain, fake = _chain()
+    assert chain.miner_pool_alpha() is None
+    assert chain.vector_miner_pool_alpha() is None
+    fake.subnets.subnet_emission_weights.return_value = _info_full(_MINER_41)
+    chain.refresh_miner_emission_share(90)
+    chain._last_metagraph = _metagraph(100.0, tempo=0)
+    assert chain.vector_miner_pool_alpha() is None
+    chain._last_metagraph = _metagraph(100.0, alpha_out_rao=0)
+    assert chain.vector_miner_pool_alpha() is None
+    metrics.record_pool_crosscheck(None, 5.0)
+    assert math.isnan(_sample("kubetee_validator_miner_pool_crosscheck_ratio"))
+    assert math.isnan(
+        _sample("kubetee_validator_miner_pool_alpha", method="metagraph")
+    )
+    assert math.isnan(metrics.pool_crosscheck_ratio(5.0, 0.0))
+
+
+def test_validator_logs_and_exports_the_crosscheck(caplog):
+    chain, fake = _chain()
+    fake.subnets.subnet_emission_weights.return_value = _info_full(
+        _MINER_33, _GAMMA
+    )
+    fake.query.return_value = {"bits": 0}
+    chain.refresh_miner_emission_share(90)
+    chain._last_metagraph = _metagraph(
+        360 * (_VALIDATOR + _MINER_33) / U64_MAX
+    )
+    with caplog.at_level("INFO", logger="kubetee-validator"):
+        _validator_with(chain)._record_emission_metrics(90)
+    assert "owner=0.179995" in caplog.text
+    assert "miner=0.330000" in caplog.text
+    assert "crosscheck=+0.0000" in caplog.text
+    assert _sample(
+        "kubetee_validator_miner_pool_crosscheck_ratio"
+    ) == pytest.approx(0.0, abs=1e-9)

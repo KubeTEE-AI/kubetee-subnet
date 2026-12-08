@@ -695,21 +695,48 @@ class Validator:
                 self.chain.last_emission_read,
                 self.chain.miner_emission_share,
                 self.chain.emission_vector,
+                changes=self.chain.last_vector_changes,
+                parts_deviation=self.chain.last_parts_deviation,
             )
             miner_burned = self.chain.miner_burned(netuid)
             metrics.record_miner_burned(miner_burned)
+            pool_metagraph = self.chain.miner_pool_alpha()
+            pool_vector = self.chain.vector_miner_pool_alpha()
+            metrics.record_pool_crosscheck(pool_metagraph, pool_vector)
             vector = self.chain.emission_vector
+            slots = (
+                " ".join(f"{k}={v:.6f}" for k, v in vector.slots.items())
+                if vector
+                else "n/a"
+            )
             log.info(
-                "emission vector: read=%s miner_slot=%s gamma_total=%s "
-                "miner_burned=%s",
+                "emission vector: read=%s %s gamma=%s gamma_total=%s "
+                "miner_burned=%s pool_alpha metagraph=%s vector=%s "
+                "(crosscheck=%+.4f)",
                 self.chain.last_emission_read,
-                f"{vector.slots['miner']:.6f}" if vector else "n/a",
+                slots,
+                (
+                    {t: round(v, 6) for t, v in vector.gamma_shares.items()}
+                    if vector
+                    else "n/a"
+                ),
                 f"{vector.gamma_total:.6f}" if vector else "n/a",
                 (
                     f"{miner_burned:.4f}"
                     if isinstance(miner_burned, float)
                     else "n/a"
                 ),
+                (
+                    f"{pool_metagraph:.4f}"
+                    if isinstance(pool_metagraph, float)
+                    else "n/a"
+                ),
+                (
+                    f"{pool_vector:.4f}"
+                    if isinstance(pool_vector, float)
+                    else "n/a"
+                ),
+                metrics.pool_crosscheck_ratio(pool_metagraph, pool_vector),
             )
         except Exception as exc:  # noqa: BLE001 - metrics never break a cycle
             log.debug("emission metrics not recorded: %s", exc)

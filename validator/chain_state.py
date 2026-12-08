@@ -34,34 +34,76 @@ class Miner:
 
 @dataclass(frozen=True)
 class EmissionVector:
-    """The subnet's live emission split, as shares of its emission (0..1).
+    """The subnet's live emission split, in exact u64 parts of u64::MAX.
 
-    ``slots`` maps each of the five slots to its share; ``gamma_shares`` maps
-    each gamma target netuid to its share. The slots and the gamma shares
-    together sum to 1.
+    ``parts`` maps each of the five slots to its parts; ``gamma_parts`` maps
+    each gamma target netuid to its parts. The chain only accepts a vector
+    whose five slots and gamma shares sum to exactly u64::MAX
+    (emission_weights.rs, EmissionWeightsDoNotSumToOne), so ``sums_to_one``
+    false means the read itself is wrong. ``last_change_block`` is the
+    chain's record of the owner's last change (0 = never), when the SDK
+    gives it.
     """
 
-    slots: dict[str, float]
-    gamma_shares: dict[int, float]
+    parts: dict[str, int]
+    gamma_parts: dict[int, int]
+    last_change_block: int | None = None
+
+    @property
+    def parts_sum(self) -> int:
+        return sum(self.parts.values()) + sum(self.gamma_parts.values())
+
+    @property
+    def sums_to_one(self) -> bool:
+        return self.parts_sum == U64_MAX
+
+    @property
+    def slots(self) -> dict[str, float]:
+        """Each slot as a share of the subnet's emission (0..1)."""
+        return {name: part / U64_MAX for name, part in self.parts.items()}
+
+    @property
+    def gamma_shares(self) -> dict[int, float]:
+        """Each gamma target's share of the subnet's emission (0..1)."""
+        return {t: part / U64_MAX for t, part in self.gamma_parts.items()}
 
     @property
     def gamma_total(self) -> float:
-        return sum(self.gamma_shares.values())
+        return sum(self.gamma_parts.values()) / U64_MAX
+
+    def changes_from(self, previous: "EmissionVector | None") -> list[str]:
+        """Slots whose parts differ from ``previous`` (``gamma`` for any
+        gamma share), in slot order; empty for the first read."""
+        if previous is None:
+            return []
+        changed = [
+            name
+            for name in SLOT_NAMES
+            if self.parts.get(name) != previous.parts.get(name)
+        ]
+        if self.gamma_parts != previous.gamma_parts:
+            changed.append("gamma")
+        return changed
 
 
 def _vector_from_info(info, weights: list[int]) -> EmissionVector:
-    slots = {
-        name: int(part) / U64_MAX for name, part in zip(SLOT_NAMES, weights)
-    }
+    parts = {name: int(part) for name, part in zip(SLOT_NAMES, weights)}
     raw_gamma = getattr(info, "gamma_shares", None)
-    gamma: dict[int, float] = {}
+    gamma: dict[int, int] = {}
     if isinstance(raw_gamma, dict):
         for target, part in raw_gamma.items():
-            try:
-                gamma[int(target)] = int(part) / U64_MAX
-            except (TypeError, ValueError):
-                continue
-    return EmissionVector(slots=slots, gamma_shares=gamma)
+            gamma[int(target)] = int(part)
+    last_change = getattr(info, "last_change_block", None)
+    return EmissionVector(
+        parts=parts,
+        gamma_parts=gamma,
+        last_change_block=(
+            int(last_change)
+            if isinstance(last_change, int)
+            and not isinstance(last_change, bool)
+            else None
+        ),
+    )
 
 
 def decode_miner_burned(raw) -> float | None:
@@ -209,7 +251,19 @@ class ChainState:
     # rather than its 1.0 fallback.
     _emission_vector: EmissionVector | None = None
     _last_emission_read: str | None = None
+    _last_vector_changes: tuple[str, ...] = ()
+    _last_parts_deviation: int | None = None
     _last_pool_priced = False
+
+    @property
+    def last_vector_changes(self) -> tuple[str, ...]:
+        """Slots that changed at the latest good read (empty if none)."""
+        return self._last_vector_changes
+
+    @property
+    def last_parts_deviation(self) -> int | None:
+        """Parts sum minus u64::MAX at the latest decodable read (0 = ok)."""
+        return self._last_parts_deviation
 
     @property
     def emission_vector(self) -> EmissionVector | None:
@@ -239,6 +293,7 @@ class ChainState:
         right after a vector change is priced with the previous epoch's
         combined emission and the new split; later epochs are exact.
         """
+        self._last_vector_changes = ()
         try:
             info = self._subtensor.subnets.subnet_emission_weights(netuid)
         except Exception as exc:  # noqa: BLE001 - keep the last good share
@@ -258,7 +313,29 @@ class ChainState:
                 self._miner_emission_share,
             )
             return self._miner_emission_share
-        validator, miner = int(weights[3]), int(weights[4])
+        try:
+            vector = _vector_from_info(info, weights)
+        except (TypeError, ValueError) as exc:
+            log.warning(
+                "emission vector for netuid %d not decodable, keeping "
+                "%.4f: %s",
+                netuid,
+                self._miner_emission_share,
+                exc,
+            )
+            return self._miner_emission_share
+        self._last_parts_deviation = vector.parts_sum - U64_MAX
+        if not vector.sums_to_one:
+            log.warning(
+                "emission vector for netuid %d sums to %d parts, not "
+                "u64::MAX (off by %d), keeping %.4f",
+                netuid,
+                vector.parts_sum,
+                self._last_parts_deviation,
+                self._miner_emission_share,
+            )
+            return self._miner_emission_share
+        validator, miner = vector.parts["validator"], vector.parts["miner"]
         if validator + miner <= 0:
             log.warning(
                 "emission vector for netuid %d has no validator or miner "
@@ -267,10 +344,61 @@ class ChainState:
                 self._miner_emission_share,
             )
             return self._miner_emission_share
+        changes = vector.changes_from(self._emission_vector)
+        if changes:
+            previous = self._emission_vector
+            log.warning(
+                "emission vector changed (%s): %s; gamma %s -> %s; "
+                "chain last_change_block=%s",
+                ", ".join(changes),
+                ", ".join(
+                    f"{name} {previous.slots[name]:.6f} -> "
+                    f"{vector.slots[name]:.6f}"
+                    for name in changes
+                    if name != "gamma"
+                )
+                or "slots unchanged",
+                previous.gamma_shares,
+                vector.gamma_shares,
+                vector.last_change_block,
+            )
+        self._last_vector_changes = tuple(changes)
         self._miner_emission_share = miner / (validator + miner)
-        self._emission_vector = _vector_from_info(info, weights)
+        self._emission_vector = vector
         self._last_emission_read = "ok"
         return self._miner_emission_share
+
+    def miner_pool_alpha(self) -> float | None:
+        """Miner alpha last epoch, from the metagraph: the combined per-UID
+        emission times miner / (validator + miner). This is what the payout
+        formula prices. None without a metagraph."""
+        emissions = self.emissions()
+        if not emissions:
+            return None
+        return sum(emissions.values()) * self._miner_emission_share
+
+    def vector_miner_pool_alpha(self) -> float | None:
+        """Independent cross-check: miner slot x alpha minted per block x
+        tempo, from the live vector and the metagraph's alpha_out_emission.
+
+        The epoch's Emission[] array sums to the miner + validator slots of
+        every block of the tempo, root's cut included while root sells
+        (run_coinbase.rs, PendingRootAlphaDivs; mechanism.rs,
+        epoch_per_mechanism_with_budgets). When root's alpha is recycled
+        instead, or an epoch covers more or fewer blocks, the two pools
+        differ. None when an input is missing.
+        """
+        vector = self._emission_vector
+        mg = self._last_metagraph
+        if vector is None or mg is None:
+            return None
+        tempo = getattr(mg, "tempo", None)
+        per_block = self.alpha_out_emission()
+        if not isinstance(tempo, (int, float)) or tempo <= 0:
+            return None
+        if per_block <= 0:
+            return None
+        return vector.slots["miner"] * per_block * float(tempo)
 
     def miner_burned(self, netuid: int) -> float | None:
         """``MinerBurned(netuid)``: the part of last tempo's miner emission

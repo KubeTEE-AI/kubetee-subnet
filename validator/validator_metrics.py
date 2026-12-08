@@ -117,12 +117,49 @@ MINER_UNDERPAYMENT = Gauge(
     "under its USD target. NaN while the pool is unpriced.",
 )
 
+EMISSION_VECTOR_PARTS_DEVIATION = Gauge(
+    "kubetee_validator_emission_vector_parts_deviation",
+    "Sum of the five slots and the gamma shares minus u64::MAX, in parts, at "
+    "the latest decodable read. The chain only accepts 0; anything else "
+    "marks the read unusable (the last good vector is kept).",
+)
+EMISSION_VECTOR_CHANGES = Counter(
+    "kubetee_validator_emission_vector_changes_total",
+    "Changes of the emission vector seen between two good reads, per slot "
+    "(gamma = any gamma share).",
+    ["slot"],  # burn | recycle | owner | validator | miner | gamma
+)
+EMISSION_VECTOR_LAST_CHANGE = Gauge(
+    "kubetee_validator_emission_vector_last_change_timestamp_seconds",
+    "Unix time the validator last saw the emission vector change.",
+)
+EMISSION_VECTOR_CHAIN_LAST_CHANGE_BLOCK = Gauge(
+    "kubetee_validator_emission_vector_chain_last_change_block",
+    "Block of the owner's last vector change, as the chain records it "
+    "(0 = never).",
+)
+MINER_POOL_ALPHA = Gauge(
+    "kubetee_validator_miner_pool_alpha",
+    "Miner alpha per epoch by method: metagraph = combined per-UID emission "
+    "x miner/(validator+miner) (what payouts use); vector = miner slot x "
+    "alpha_out_emission x tempo (independent cross-check).",
+    ["method"],  # metagraph | vector
+)
+MINER_POOL_CROSSCHECK = Gauge(
+    "kubetee_validator_miner_pool_crosscheck_ratio",
+    "metagraph miner pool / vector miner pool - 1. Near 0 while root's cut "
+    "is in Emission[]; NaN when an input is missing.",
+)
+
 _VECTOR_OUTCOMES = ("ok", "error", "unusable")
+_CHANGE_SLOTS = ("burn", "recycle", "owner", "validator", "miner", "gamma")
 _READ_OUTCOMES = ("ok", "error")
 for _outcome in _VECTOR_OUTCOMES:
     EMISSION_VECTOR_READS.labels(_outcome)
 for _outcome in _READ_OUTCOMES:
     MINER_BURNED_READS.labels(_outcome)
+for _slot in _CHANGE_SLOTS:
+    EMISSION_VECTOR_CHANGES.labels(_slot)
 
 
 def start_metrics_server(port: int) -> None:
@@ -184,7 +221,9 @@ def record_publish(obj: str, ok: bool) -> None:
     PUBLISH.labels(obj, "ok" if ok else "error").inc()
 
 
-def record_emission_vector(outcome, miner_share, vector) -> None:
+def record_emission_vector(
+    outcome, miner_share, vector, changes=(), parts_deviation=None
+) -> None:
     """Record one emission vector read and the share in use.
 
     ``outcome`` is ok, error or unusable; ``vector`` is the last good
@@ -194,6 +233,10 @@ def record_emission_vector(outcome, miner_share, vector) -> None:
     if outcome not in _VECTOR_OUTCOMES:
         return
     EMISSION_VECTOR_READS.labels(outcome).inc()
+    if isinstance(parts_deviation, int) and not isinstance(
+        parts_deviation, bool
+    ):
+        EMISSION_VECTOR_PARTS_DEVIATION.set(parts_deviation)
     if outcome == "ok":
         EMISSION_VECTOR_LAST_OK.set(time.time())
     if isinstance(miner_share, (int, float)):
@@ -202,6 +245,13 @@ def record_emission_vector(outcome, miner_share, vector) -> None:
         return
     for slot, share in vector.slots.items():
         EMISSION_SLOT_SHARE.labels(slot).set(share)
+    changed = [slot for slot in changes or () if slot in _CHANGE_SLOTS]
+    for slot in changed:
+        EMISSION_VECTOR_CHANGES.labels(slot).inc()
+    if changed:
+        EMISSION_VECTOR_LAST_CHANGE.set(time.time())
+    if vector.last_change_block is not None:
+        EMISSION_VECTOR_CHAIN_LAST_CHANGE_BLOCK.set(vector.last_change_block)
     _reset_gauge_family(GAMMA_SHARE, ("target_netuid",))
     for target, share in vector.gamma_shares.items():
         GAMMA_SHARE.labels(str(target)).set(share)
@@ -229,3 +279,32 @@ def record_miner_pool(pool_usd: float, owed_usd: float, priced: bool) -> None:
     MINER_POOL_USD.set(pool_usd if priced else math.nan)
     MINER_OWED_USD.set(owed_usd)
     MINER_UNDERPAYMENT.set(underpayment_ratio(owed_usd, pool_usd, priced))
+
+
+def _positive(value) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and value > 0
+    )
+
+
+def pool_crosscheck_ratio(metagraph_alpha, vector_alpha):
+    """metagraph / vector - 1, or NaN when either pool is missing."""
+    if not (_positive(metagraph_alpha) and _positive(vector_alpha)):
+        return math.nan
+    return metagraph_alpha / vector_alpha - 1.0
+
+
+def record_pool_crosscheck(metagraph_alpha, vector_alpha) -> None:
+    """Record both miner pools (alpha per epoch) and their difference."""
+    for method, value in (
+        ("metagraph", metagraph_alpha),
+        ("vector", vector_alpha),
+    ):
+        MINER_POOL_ALPHA.labels(method).set(
+            float(value) if _positive(value) else math.nan
+        )
+    MINER_POOL_CROSSCHECK.set(
+        pool_crosscheck_ratio(metagraph_alpha, vector_alpha)
+    )
