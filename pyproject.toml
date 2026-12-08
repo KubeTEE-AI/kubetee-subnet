@@ -38,7 +38,7 @@ dependencies = [
     # Official stable PyPI releases, with the native core pinned alongside
     # the SDK. Prebuilt abi3 wheels cover Linux AMD64 and ARM64.
     "bittensor==11.3.7",
-    "bittensor-core==0.1.14",
+    "bittensor-core==0.1.15",
     "httpx>=0.27",
     "prometheus-client>=0.20",
 ]
