@@ -7,11 +7,14 @@ so it is passed directly as the wallet.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 import bittensor as bt
 from bittensor.keyfiles import Keypair
 from bittensor.sp_core import CRYPTO_SR25519
+
+log = logging.getLogger("validator")
 
 
 @dataclass(frozen=True)
@@ -127,13 +130,62 @@ class ChainState:
     # The metagraph's emission[] array stores the COMBINED per-UID emission
     # (server/miner incentive + validator dividends) — see the pallet's
     # persist_netuid_epoch_terms(), which inserts Emission::<T> from
-    # combined_emission. The chain, however, only ever directs 50% of the
-    # post-owner-cut alpha_out to miners (run_coinbase.rs:
-    # pending_server_alpha = alpha_out × 0.5); the other 50% goes to
-    # validators (minus the root proportion). Summing the combined array
-    # therefore yields a pool ~2x what miners can actually receive, halving
-    # every weight. The pool must be the miner-accessible half.
-    MINER_EMISSION_SHARE = 0.5
+    # combined_emission. Miners draw only on the miner slot of the subnet's
+    # emission weight vector [burn, recycle, owner, validator, miner], and
+    # validators, root included, on its validator slot (run_coinbase.rs:
+    # share(EmissionIndex::Miner) / share(EmissionIndex::Validator)). Burn,
+    # recycle, the owner cut and gamma shares never reach emission[]. The
+    # miner-accessible pool is therefore the miner slot's part of the
+    # combined emission, miner / (validator + miner), read from the live
+    # vector every cycle. Equal slots (SN90's 41/41) give 0.5, the value
+    # used until the first successful read. Summing the combined array
+    # without this factor gives a pool ~2x what miners can receive and
+    # halves every weight (2026-09-15 incident); a stale 0.5 after the owner
+    # moves part of the miner slot to gamma shares underpays every miner.
+    DEFAULT_MINER_EMISSION_SHARE = 0.5
+    _miner_emission_share = DEFAULT_MINER_EMISSION_SHARE
+
+    @property
+    def miner_emission_share(self) -> float:
+        """Miner slot / (validator + miner slots), as last read."""
+        return self._miner_emission_share
+
+    def refresh_miner_emission_share(self, netuid: int) -> float:
+        """Re-read the miner part of the combined emission from the chain.
+
+        A failed or unusable read keeps the last good value (0.5 before the
+        first read), so one RPC error cannot swing every payout. The epoch
+        right after a vector change is priced with the previous epoch's
+        combined emission and the new split; later epochs are exact.
+        """
+        try:
+            info = self._subtensor.subnets.subnet_emission_weights(netuid)
+        except Exception as exc:  # noqa: BLE001 - keep the last good share
+            log.warning(
+                "emission weights read failed, keeping miner share %.4f: %s",
+                self._miner_emission_share,
+                exc,
+            )
+            return self._miner_emission_share
+        weights = list(getattr(info, "weights", None) or ())
+        if len(weights) < 5:
+            log.warning(
+                "no emission weight vector for netuid %d, keeping %.4f",
+                netuid,
+                self._miner_emission_share,
+            )
+            return self._miner_emission_share
+        validator, miner = int(weights[3]), int(weights[4])
+        if validator + miner <= 0:
+            log.warning(
+                "emission vector for netuid %d has no validator or miner "
+                "slot, keeping %.4f",
+                netuid,
+                self._miner_emission_share,
+            )
+            return self._miner_emission_share
+        self._miner_emission_share = miner / (validator + miner)
+        return self._miner_emission_share
 
     def emission_pool_usd(self, tao_usd: float) -> float:
         """Miner-accessible USD emission pool per epoch (on-chain).
@@ -151,7 +203,7 @@ class ChainState:
         spot = self.spot_price()
         if total_alpha <= 0 or spot <= 0 or tao_usd <= 0:
             return 1.0
-        return total_alpha * self.MINER_EMISSION_SHARE * tao_usd * spot
+        return total_alpha * self._miner_emission_share * tao_usd * spot
 
     def tao_usd_price(self) -> dict | None:
         """Mainnet TAO/USD oracle state, including the chain-accepted price.

@@ -1,8 +1,9 @@
-# Phase 6 trust bootstrap — design note (delivery status updated 2026-12-03)
+# Phase 6 trust bootstrap — design note (delivery status updated 2026-12-07)
 
-**Status:** the dedicated gateway per-boot **evidence-key v2 slice is live**, but
-its distinct TLS-serving-key nonce proof is missing on the sampled `.22`
-producer/consumer path and PR #430 consumer work remains incomplete. The backend
+**Status:** the dedicated gateway per-boot **evidence-key v2 slice is live**, and
+since 2026-12-07 that key is also the gateway's TLS serving key, so gateway
+`tls_possession` is **delivered** (status block below); PR #430 consumer work
+remains incomplete. The backend
 registry is separately live at chained **v3** with returning-verifier floors;
 first-contact newest-revocation/complete-history is **OPEN**. Signed AMD active/
 revoked identity publication exists in **SNP v17**, separate from standalone
@@ -12,6 +13,22 @@ RFC 9261 is deferred and Silicon-LTK blocked. §3.5's local fail-closed invarian
 do not make Phase 6 complete. The website/Rust/LiteLLM work mentioned as local
 below is reviewed source implementation with conformance tests, not signed
 publication, deployment, or live read-back.
+
+**Gateway `tls_possession` delivered (2026-12-07).** Both gateways
+(`llm.kubetee.ai` production, `staging-llm.kubetee.ai` staging; three replicas
+each, ACME mode since image `1.112.2-kubetee.7`, now `1.112.2-kubetee.8`) serve TLS with the per-boot v2 key:
+the guest generates it in memory at each container start, its SPKI is the
+quote-bound `pkix_pubkey_b64url`, and Google Trust Services certifies it over
+ACME dns-persist-01. `key_possession` is therefore the TLS-possession proof,
+with no new wire field, and the client adds one check per connection: the TLS
+leaf, captured on the same connection that fetched the evidence, must carry the
+quote-bound key. The separate serving-key nonce signature is retired. The
+independent verifier enforces the check as `tls-key-custody` (`77bb4b52`,
+PR #11), and every replica of both gateways passed it on 2026-12-07; it has no
+caller-nonce input, so freshness for a caller also needs the caller's own nonce
+comparison. Non-possession holds per attesting session, not name-wide, and
+Trustee remains operator-administered outside a TEE (§4). Backend serving keys
+are not covered. Details: §3.1 delivery note (2026-12-07).
 
 **Verified public read-back (2026-11-29):** registry v3, the gateway SNP
 measurement document, the public Ed25519 key and the Kimi CoRIM/detached
@@ -23,7 +40,10 @@ matched the protected v3 artifact. This authenticates those publications, **not*
 current per-replica quotes, exclusive machine custody, byte-reproducible builds
 or every model release.
 
-**Current publication authority (2026-12-03).** The SNP document is **v17**,
+**Current publication authority (2026-12-03).** *(2026-12-07: the live SNP
+document is now **v57**, published for `1.112.2-kubetee.8`. This note does not restate its contents; the v17
+statements here and below describe the 2026-12-03 read-back.)* The SNP
+document is **v17**,
 schema `kubetee.tee-measurements/2`: primary `.22` provenance plus three
 measured `.22`/`.24` release tuples, three active AMD `CHIP_ID`s and `revoked:
 []`, with **no chain and no `not_after`**. Backend registry v3 remains the
@@ -71,9 +91,11 @@ binding).
 **Scope:** Phase 6 of the zero-operator-trust program — initially a **dedicated,
 per-boot in-guest evidence key with its public half bound into hardware-signed
 evidence**, followed by registry, reference-value and instance-identity work.
-The KBS-released **TLS serving identity remains**; per-boot generation of that
-serving key is still open. This note surveys candidate upstream approaches and
-records the composed design without promoting local code to live behavior.
+Since 2026-12-07 that per-boot key is also the gateway's **TLS serving key**
+(§3.1); KBS-released TLS identities remain on the east-west and backend hops,
+and backend per-boot key generation is still open. This note surveys candidate
+upstream approaches and records the composed design without promoting local
+code to live behavior.
 
 ---
 
@@ -87,8 +109,10 @@ Phase 6 must bootstrap trust with **no new hidden trust anchor**:
    a KubeTEE-operated CA, key, or service at verification time.
 2. The dedicated evidence key is **generated in the guest at each boot**, never
    persisted, and its public half is bound into hardware-signed evidence
-   (`REPORTDATA = H(pubkey ‖ nonce)`). Separately replacing the KBS-released TLS
-   serving identity with a per-boot generated key remains future work.
+   (`REPORTDATA = H(pubkey ‖ nonce)`). Since 2026-12-07 the gateway's TLS
+   serving key is this key (the guest's CSR carries it; §3.1), so no
+   KBS-released serving identity remains on the gateway; per-boot backend
+   serving keys remain future work.
 3. The wire format is **standardized** where an interoperable standard exists,
    so third-party verifiers can consume our evidence without KubeTEE-specific
    code.
@@ -105,7 +129,7 @@ Anything that introduces a long-lived signing key held outside a TEE (an
 "admissions CA", "policy key", "coordinator root") fails bar 1 unless the
 relying party verifies it themselves end-to-end and the alternative is worse.
 
-### Delivery matrix (2026-12-03)
+### Delivery matrix (2026-12-03; §3.1 row updated 2026-12-07)
 
 “Live” requires the producer, independent verification, required signed
 publication, conformance evidence and live read-back appropriate to that row.
@@ -115,7 +139,7 @@ merged; producer implementation alone is never end-to-end delivery. “Design”
 
 | Contract element | Normative standard / revision | Producer | Independent verifier | Signed publication | Conformance test | Live read-back |
 |---|---|---|---|---|---|---|
-| §3.1 gateway per-boot **evidence** key and possession | KubeTEE `kubetee.attestation.v2`; AMD SNP report v3–5 structural versions; single-key binder-8, not EAT M2; exact keyset-digest-bearing context | **Live evidence-key leg** LiteLLM gateway; TLS serving key remains KBS-released; sampled `.22` distinct TLS nonce proof absent | Rust checks; SayGM consumer PR #430 incomplete and no EAR appraisal | **SNP `/2` v17 signed** (independent from AMD versions); keyset includes `phase6_key_attestation` | v2 KAT and phase-6 fail-closed tests; present-EAR pinned policy required | **Partial:** v2 keyset-bound `key_possession`; no complete sampled TLS-nonce-proof/sha384/InitData claim |
+| §3.1 gateway per-boot **evidence** key, possession and **TLS serving key** | KubeTEE `kubetee.attestation.v2`; AMD SNP report v3–5 structural versions; single-key binder-8, not EAT M2; exact keyset-digest-bearing context; since 2026-12-07 TLS possession is `key_possession` plus the client's leaf-SPKI equality on the evidence connection | **Live** LiteLLM gateway from `1.112.2-kubetee.7` (now `.8`), production and staging, ACME mode (2026-12-07): the per-boot key is the TLS serving key, certified by Google Trust Services over ACME dns-persist-01; no KBS-released serving key remains; the separate serving-key nonce signature is retired | `kubetee-attestation-verifier` `77bb4b52` (PR #11) requires `tls-key-custody` whenever `--tls-leaf` is given; it has no caller-nonce input. SayGM consumer PR #430 incomplete and no EAR appraisal | **SNP `/2` signed** (v17 at the 2026-12-03 read-back; v57 live on 2026-12-07, not restated here; independent from AMD versions); keyset includes `phase6_key_attestation` | v2 KAT and phase-6 fail-closed tests; present-EAR pinned policy required | **Yes for the gateway TLS key (2026-12-07):** every production and staging replica (3/3 each) passed `tls-key-custody` with VERDICT PASS; per attesting session, not name-wide (§4); no complete sha384/InitData claim |
 | §3.2 transition-hash anti-rollback | KubeTEE `kubetee.registry.transition/1`, **backend** chained registry; not SNP | **Live v3** website publisher | Rust verifier and gateway matcher for returning clients | **Live backend v3**, Ed25519-signed, chained from v2 | `anti_rollback.rs`; registry chain-enforcement and KAT tests | **Partial scope:** revision floors reject downgrade for returning clients; first-contact newest-revocation/complete-history **OPEN**. The bounded witness is reviewed/proposed, not deployed |
 | §3.3 Kimi reference values | CoRIM tags 501/506 + canonical CBOR RFC 8949; JSON registry remains normative | **Live, Kimi-only** CoRIM twin; broader coverage open | RVPS ingestion is bounded and inert to stock policy (namespaced URIs); multi-record ingest preparation is local and prepared-only (no live RVPS registration); **no general CoRIM matcher or Veraison SNP appraisal claimed** | **Live:** detached-signed Kimi CoRIM and human twin | Existing build/cross-checks; broader matcher coverage open | **Yes, bounded:** published Kimi artifacts; namespaced values are inert to stock policy |
 | §3.3 supplementary boot appraisal | Trustee v0.23.0 EAR draft-04 / AR4SI | **Live** boot-time EAR in full bundles; **not** request freshness | Client verifies AS JWS/JWKS independently | Supplement to evidence, not a registry replacement | Parse/display checks; uncommitted LiteLLM hardening is local-only | **Yes, supplementary:** optional full-bundle EAR |
@@ -135,7 +159,7 @@ merged; producer implementation alone is never end-to-end delivery. “Design”
 | **Contrast** (Edgeless Systems) | User-verified Coordinator CA (CLI carries embedded reference values); manifest signed by a workload-owner key | Mesh certs carry attestation-derived X.509 extensions; `REPORTDATA = hash(pubkey ‖ nonce)` | No (project-specific) | **Borrow the manifest history design.** Note its early attestation carries `GHSA-m2qg-wrxv-h898` / `CVE-2026-100833` (9.6, policy no-match-accepts) and `CVE-2026-100835` (machine-ID); do not import its delivery or policy-generation paths |
 | **Veraison + CoRIM/EAR** (Linux Foundation) | Provisioned endorsements/reference values (CoRIM/CoMID — standard, signed, supply-chain-shaped) | n/a (it is a verifier, not a channel) | Yes — IETF RATS (RFC 9334, EAR, AR4SI, CoRIM) | **Adopt the reference-value and result formats** |
 | **Certifier Framework** (CCC) | **Domain policy key** — the Certifier Service holds the private half and signs Admissions Certificates | Attestation names the auth key; short-lived X.509 admissions cert thereafter | No (SDSI/SPKI policy language, project-specific) | **Pass** — centralizes trust in a KubeTEE-held key (fails bar 1); useful ideas (proof artifacts) already covered by our signed registry + offline verification |
-| Current application-layer evidence (`X-KubeTEE-Proof`, v2 + signed registry) | Hardware chain + Ed25519-signed registry | Response signature uses the KBS-released serving identity; a **separate dedicated v2 evidence key is per-boot generated**; backend per-boot evidence-key generation remains open | No (KubeTEE-specific headers) | Baseline to harden into connection and hardware-identity binding |
+| Current application-layer evidence (`X-KubeTEE-Proof`, v2 + signed registry) | Hardware chain + Ed25519-signed registry | Response signature uses the gateway serving key, which since 2026-12-07 is the **per-boot v2 key generated in the guest** (when this survey was written it was the KBS-released serving identity, beside a separate per-boot evidence key); backend per-boot evidence-key generation remains open | No (KubeTEE-specific headers) | Baseline to harden into connection and hardware-identity binding |
 
 Support notes: RA-TLS implementations are uneven across TEEs. At the pinned
 CCC revision the proposal and machine-readable interoperability fixtures are
@@ -189,12 +213,86 @@ above is the deployed wire format (`bindings.report_data_statement` carries the
 JCS statement; `key_possession` proves ECDSA P-256 possession of the bound key
 over `report_data`). That single evidence-key proof is **binder-8 class**, not
 EAT model M2 or a current-connection proof. Normative contract + conformance:
-[ATTESTATION-SPEC-v2.md §3.4](./ATTESTATION-SPEC-v2.md). The KBS-released
-serving identity is still the TLS terminator (the residual — see §4); the v2
-bound key is a dedicated per-boot evidence key, distinct from the TLS serving
-key. Quote-bound evidence-key `key_possession` is not the separate required
-serving-TLS-key nonce proof; that nonce proof remains absent on the sampled
-`.22` producer/consumer path, so complete client acceptance is still partial.
+[ATTESTATION-SPEC-v2.md §3.4](./ATTESTATION-SPEC-v2.md). At that delivery the
+KBS-released serving identity was still the TLS terminator and the v2 bound key
+was a dedicated per-boot evidence key, distinct from the TLS serving key; the
+contract then also required a separate serving-TLS-key nonce proof, which the
+sampled `.22` producer/consumer path lacked, so client acceptance stayed
+partial until the 2026-12-07 delivery below.
+
+**Delivery note (2026-12-07): TLS possession delivered for the gateway.** As
+decided on 2026-12-06, the per-boot key above is also the gateway's TLS serving
+key: the guest generates it in memory at each container start, the
+v2 statement already commits its SPKI as `pkix_pubkey_b64url`, and the guest's
+CSR carries it. `key_possession` is therefore the TLS-possession proof, with no
+new wire field, and the client adds one check per connection: the SPKI of the
+TLS leaf, captured on the same connection that fetched the evidence, must equal
+the quote-bound key. This meets both requirements of `tls_possession`:
+
+1. *The attestation cannot be replayed.* The fresh 32-byte client nonce, the
+   per-boot key and the keyset digest are bound into `report_data`. The
+   client's comparison of the envelope's `nonce` with the nonce it sent makes
+   the evidence fresh for this request, and the same-connection custody check
+   means the evidence cannot be presented on a connection that the attested
+   guest does not terminate.
+2. *The operator does not possess the TLS key.* The key is generated inside
+   the measured guest and never leaves it, no KBS release of a serving key
+   remains, and the client checks that the connection key is the quote-bound
+   key.
+
+Both hold per attesting session (§4). The evidence is bound to the key that
+terminates the connection, not to that connection's handshake; RFC 9261
+binding (§3.4) remains deferred.
+
+Both gateways run this layout on the `kubetee` SNP cluster, three replicas
+each. It shipped in
+`ghcr.io/kubetee-ai/litellm-database:1.112.2-kubetee.7@sha256:353628d8…`;
+since 13:50Z the same day both run
+`ghcr.io/kubetee-ai/litellm-database:1.112.2-kubetee.8@sha256:ecc4e81a…`, the
+same layout with a fix to the gateway's API description:
+`llm.kubetee.ai` (production, cut over 2026-12-07) and `staging-llm.kubetee.ai`
+(staging, earlier the same day). Each container start obtains a publicly
+trusted certificate from Google Trust Services (issuer `CN=WR1`, 90 days) over
+ACME dns-persist-01: a static `_validation-persist.<name>` TXT record
+authorizes that environment's ACME account, so the guest holds no DNS
+credential. Each environment has its own account; its key is a KBS resource
+released only to that environment's measured gateway role inside its sealed
+bundle, and the startup deletes the key file after loading it. CAA pins
+issuance for each gateway name to its account, wildcards are refused at the
+apex, the zone is DNSSEC-signed and Cloudflare Universal SSL is off (records
+and tests: [CLIENT-FACING-ATTESTATION.md §7A](./CLIENT-FACING-ATTESTATION.md)).
+
+The independent verifier, `kubetee-attestation-verifier` from `77bb4b52`
+(PR #11), requires `tls-key-custody` whenever `--tls-leaf` is given;
+`--allow-kbs-tls-key` reports the key UNPROVEN instead and only applies to
+historical static-layout evidence (PR #10, `ca93ac1`, added the check; earlier
+builds needed `--require-guest-tls-key`). It has no caller-nonce input: it
+checks that the statement's nonce equals the envelope's own `nonce` and that
+`report_data` binds that statement, so the caller's own comparison remains
+necessary. With the default verifier every replica passed `tls-key-custody`
+and VERDICT PASS on 2026-12-07: production 3/3 (runs in the 10:00Z hour and at
+12:27Z) and staging 3/3 (11:22Z, six attestations; 12:02Z after an in-place
+container restart; 12:27Z), and again on `1.112.2-kubetee.8` at 13:58Z (3/3 on
+each gateway). Each replica has its own key, so the leaf must come
+from the evidence connection: fetching the evidence with `curl` and the leaf
+with a separate `openssl s_client` failed `tls-key-custody` in 2 of 3 runs on
+`llm.kubetee.ai`, while a same-connection capture passed 6/6 on both gateways.
+
+Retired the same day: the static KBS-released TLS layout (its Let's Encrypt
+certificates revoked; the KBS copies of the static pairs, the sealed bundles
+v1/v2 that carried them and a Kubernetes copy deleted) and the separate
+serving-key signature over `sha256(nonce)` (`tls_possession` block,
+`X-KubeTEE-TLS-Signature` headers; KubeTEE-AI/litellm PR #49, closed
+2026-12-07): once the serving key is bound into the quote, a nonce signed by it
+proves nothing beyond the client's own handshake against the attested SPKI.
+Renewal is by container restart: the gateway's `GET /kubetee/tls-renewal`
+answers 503 once the certificate is due (between 2/3 and 7/9 of its lifetime,
+at a per-key offset), and the liveness probe asks it. Staging exercised it twice
+on 2026-12-07 by stopping one gateway container in place; the restarted
+container unsealed its KBS values, got a new key and GTS certificate and passed
+`tls-key-custody`. The first production renewal is due about 2027-02-05 (every
+rollout restarts the replicas and moves it). This
+is delivered for the gateway only: backend serving keys remain KBS-released.
 
 **Delivery is deliberately NOT the RA-TLS in-cert pattern.** The
 EarlyAttestationBleed line of research (§6) shows early/in-handshake
@@ -211,10 +309,12 @@ no `TEEAttestation` SNP/TDX encoding is claimed or emitted. Delivery stays in th
 application layer where our nonce/rate-limit tiers already live.
 
 Consequences:
-- The KBS-released **TLS serving identity remains** on the serving path and can
-  persist across boots. Only the dedicated gateway **evidence** key is generated
-  per boot; the old client caveat is narrowed to serving and backend keys, not
-  deleted. Backend per-boot evidence-key generation remains open.
+- Since 2026-12-07 no KBS-released **TLS serving identity** remains on the
+  gateway's public serving path: the per-boot key serves TLS and is new at each
+  container start. The old client caveat is narrowed to the backend keys and
+  to the KBS-released identities that remain (east-west identities, the
+  gateways' ACME account keys), not deleted. Backend per-boot evidence-key and
+  serving-key generation remain open.
 - Post-handshake delivery keeps runtime claims and re-attestation possible
   (`X-KubeTEE-Nonce` mint-per-request already demonstrates this).
 - Binding hygiene: domain-separate the report-data derivation (the
@@ -707,6 +807,38 @@ specific image, flags or weights wait for P1–P3.
 - Per-boot key rotation proves key freshness per boot; a *live* guest can still
   be compromised after measurement — runtime policy and KBS release gates
   remain the containment story (unchanged).
+- **Gateway TLS-key non-possession is per attesting session, not name-wide
+  (2026-12-07).** The verifier compares the connection key with the
+  quote-bound key, so the claim covers a session whose leaf was checked on the
+  evidence connection. A client that checks only WebPKI also accepts other
+  valid certificates for the name until they expire: Cloudflare's four
+  `*.kubetee.ai` wildcards (issued by Google Trust Services under Cloudflare's
+  own account, valid to 2027-01-31; no longer served and unable to renew since
+  Universal SSL is off; only Cloudflare Support can revoke them), and revoked
+  certificates if the client ignores revocation.
+- **The independent verifier does not prove freshness for the caller.** It has
+  no caller-nonce input: it checks that the v2 statement's nonce equals the
+  envelope's own `nonce` field and that `report_data` binds that statement,
+  but it does not know the nonce the client sent. The client must compare the
+  envelope's `nonce` with its own (the `kubetee-skills` helper does this with
+  `--expected-nonce`).
+- **Trustee (KBS, AS, RVPS) runs outside a TEE and is administered by the
+  operator.** The operator can read every KBS resource, including the
+  gateways' ACME account keys, and can change the release policy. The CAA
+  account pin therefore limits issuance to an account whose key the operator
+  can read; it does not limit issuance to attested guests. Attesting clients
+  reject any certificate whose key is not quote-bound.
+- **DNS control overrides CAA.** Whoever controls the DNS zone (the operator)
+  can change CAA and obtain a certificate from another CA or account. This
+  cannot be prevented, only detected through Certificate Transparency;
+  attesting clients reject such a certificate. CT monitoring of the gateway
+  names is not yet automated; it is planned with the confidential-Trustee
+  follow-up in §5.
+- **The KBS release policy pins the gateway role, not each guest's InitData.**
+  The KBS releases the gateway's secrets by InitData role with an affirming
+  launch measurement; it does not pin each guest's exact InitData digest
+  (`HOST_DATA`). That pin is planned once the KBS itself runs confidentially
+  (§5).
 - A relayed handshake from a genuine co-located guest passes unless instance
   identity is pinned (§3.4). The live SNP `/2` **v17** signed AMD publication
   carries three active `CHIP_ID`s and `revoked: []`; signed vendor-custody
@@ -754,6 +886,10 @@ specific image, flags or weights wait for P1–P3.
   by paraphrase, absent on greedy requests, and forgeable by any key holder.
 
 ## 5. Execution order (2026-11-29, current work queue)
+
+*(2026-12-07: the gateway TLS serving key, which this queue did not list
+separately, is delivered — §3.1 delivery note. Its follow-up is recorded after
+the list.)*
 
 1. **Live signed AMD `CHIP_ID` machine-identity publication.** Capture only
    authenticated SNP reports, publish `active[]` + `revoked[]` + `capture` with
@@ -811,10 +947,19 @@ proof does not imply current live identity, publication, or signed Processor CA
 absence verification. The AMD/v2 SayGM consumer path remains an upstream review
 and deployment gate, not a merged rollout.
 
+**Follow-up to the gateway TLS delivery (planned, 2026-12-07).** Run Trustee
+(KBS, AS, RVPS) in a TEE; once the KBS itself runs confidentially, pin each
+gateway guest's exact InitData digest (`HOST_DATA`) in its release policy; and
+automate Certificate Transparency monitoring of the gateway names. None of
+these is deployed, so the §4 boundaries on Trustee administration, the release
+policy and CT apply until then.
+
 ## 6. Rollout shape (proposal only — no dates)
 
-**Progress (updated 2026-12-03):** step 1, the **dedicated gateway evidence-key**
-slice of step 3, the backend transition-chain slice of step 5 (**live v3**), and
+**Progress (updated 2026-12-03; step 3 updated 2026-12-07):** step 1, the
+**dedicated gateway evidence-key** slice of step 3 (and, since 2026-12-07, its
+gateway TLS-serving-key slice), the backend transition-chain slice of step 5
+(**live v3**), and
 the SNP `/2` **v17 signed AMD `CHIP_ID` publication** are done only to those
 stated scopes. Signed identity publication is not complete strict client/PR #430
 admission. Returning-verifier floors work, while first-contact newest/complete
@@ -842,9 +987,9 @@ now. **Overall Phase 6 is not complete.**
    `2.23.133.5.4.9`. An authoritative cross-TEE format and fixtures must
    exist before an additive post-handshake encoding can be specified.
 3. Land the dedicated gateway per-boot evidence-key generation + `REPORTDATA`
-   binding in the shim/image line (GitHub Actions build). *(live as v2; the
-   KBS-released TLS serving identity and backend per-boot generation are not
-   covered by this completion note.)*
+   binding in the shim/image line (GitHub Actions build). *(live as v2; since
+   2026-12-07 the gateway also serves TLS with this key — §3.1 delivery note.
+   Backend per-boot generation is not covered by this completion note.)*
 4. Upgrade connection binding: RFC 9261 exported-authenticator evidence
    (binder-9 class) using current connection state/negotiated TLS messages for
    the buyer-facing tier, and Silicon-LTK dual proof-of-possession (EAT model
@@ -895,6 +1040,16 @@ now. **Overall Phase 6 is not complete.**
   not independently replay that partner extraction. Current-publication checks
   were read-only HTTPS reads with source-pinned public key verification and
   tampered-input negative controls, not signing or backend/model probing.
+- **Gateway TLS possession (2026-12-07):** `kubetee-attestation-verifier`
+  commit `77bb4b52c4c2595ed9c2191e4e4d31c2a07184b2` (PR #11; the
+  `tls-key-custody` check came with PR #10, `ca93ac1`); that verifier's
+  per-replica runs against both gateways on 2026-12-07, including the
+  separate-connection versus same-connection leaf-capture comparison;
+  KubeTEE-AI/litellm PR #49 (the separate nonce signature, closed 2026-12-07);
+  the CAA read-back from the Cloudflare API, both authoritative servers,
+  1.1.1.1 and 8.8.8.8 with DNSSEC validation, and the Let's Encrypt
+  staging-directory refusal test. Standards: RFC 8555 (ACME) and RFC 8657 (CAA
+  `accounturi`).
 - **EarlyAttestationBleed (the delivery-decision driver):** Sardar & Bu,
   [paper](https://www.researchgate.net/publication/414529199_EarlyAttestationBleed_Three_Critical-severity_Vulnerabilities_of_CVSS_90_in_Confidential_Computing);
   [IETF UFMRG announcement](https://mailarchive.ietf.org/arch/msg/ufmrg/ZQKdp07P4UeTushAC1q9eBBtp0s/)
