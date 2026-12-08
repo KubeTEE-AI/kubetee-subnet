@@ -127,3 +127,97 @@ def test_emission_pool_validated():
             owner_uid=0,
             emission_pool_usd=0.0,
         )
+
+
+def _one_h200(pool, mult):
+    miners = [
+        MinerInput(0, "owner-hk", ready=False, gpu_class=None, gpu_workers=0),
+        MinerInput(1, "miner-hk", ready=True, gpu_class="H200", gpu_workers=1),
+    ]
+    # target 3.5*8 = 28 USD per window
+    return compute_weights(
+        miners,
+        CARD,
+        usd_per_alpha=1.0,
+        window_hours=1.0,
+        owner_uid=0,
+        emission_pool_usd=pool,
+        remainder_fill_max_mult=mult,
+    )
+
+
+def test_remainder_fill_off_by_default_matches_recycle():
+    scores = _one_h200(100.0, 1.0)
+    assert scores.fill_scale == pytest.approx(1.0)
+    assert scores.weights[1] == pytest.approx(0.28)
+    assert scores.weights[0] == pytest.approx(0.72)
+    assert scores.paid_usd == {1: pytest.approx(28.0)}
+
+
+def test_remainder_fill_capped_by_multiplier():
+    scores = _one_h200(100.0, 1.5)
+    assert scores.fill_scale == pytest.approx(1.5)
+    assert scores.weights[1] == pytest.approx(0.42)
+    assert scores.weights[0] == pytest.approx(0.58)
+    assert scores.owner_weight == pytest.approx(0.58)
+    assert scores.paid_usd == {1: pytest.approx(42.0)}
+    assert _sum(scores.weights) == pytest.approx(1.0)
+
+
+def test_remainder_fill_stops_at_whole_pot():
+    scores = _one_h200(100.0, 10.0)
+    assert scores.fill_scale == pytest.approx(100.0 / 28.0)
+    assert scores.weights[1] == pytest.approx(1.0)
+    assert scores.owner_weight == 0.0
+    assert scores.weights.get(0, 0.0) == 0.0
+    assert _sum(scores.weights) == pytest.approx(1.0)
+
+
+def test_remainder_fill_keeps_proportions_between_miners():
+    miners = [
+        MinerInput(0, "owner-hk", ready=False, gpu_class=None, gpu_workers=0),
+        MinerInput(1, "a", ready=True, gpu_class="H100", gpu_workers=1),  # 24
+        MinerInput(2, "b", ready=True, gpu_class="H200", gpu_workers=1),  # 28
+    ]
+    scores = compute_weights(
+        miners,
+        CARD,
+        usd_per_alpha=1.0,
+        window_hours=1.0,
+        owner_uid=0,
+        emission_pool_usd=104.0,
+        remainder_fill_max_mult=1.5,
+    )
+    assert scores.weights[1] / scores.weights[2] == pytest.approx(24 / 28)
+    assert scores.weights[1] == pytest.approx(36.0 / 104.0)
+    assert scores.weights[0] == pytest.approx(26.0 / 104.0)
+
+
+def test_remainder_fill_no_effect_when_oversubscribed():
+    scores = _one_h200(20.0, 2.0)  # target 28 > pool 20: pro rata
+    assert scores.fill_scale == pytest.approx(1.0)
+    assert scores.weights[1] == pytest.approx(1.0)
+    assert scores.paid_usd == {1: pytest.approx(20.0)}
+
+
+def test_remainder_fill_nothing_ready_still_recycles():
+    miners = [
+        MinerInput(0, "owner-hk", ready=False, gpu_class=None, gpu_workers=0),
+        MinerInput(1, "down", ready=False, gpu_class="B200", gpu_workers=1),
+    ]
+    scores = compute_weights(
+        miners,
+        CARD,
+        usd_per_alpha=1.0,
+        window_hours=1.0,
+        owner_uid=0,
+        emission_pool_usd=1000.0,
+        remainder_fill_max_mult=5.0,
+    )
+    assert scores.weights == {0: 1.0}
+    assert scores.paid_usd == {}
+
+
+def test_remainder_fill_rejects_multiplier_below_one():
+    with pytest.raises(ValueError):
+        _one_h200(100.0, 0.5)

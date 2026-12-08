@@ -13,6 +13,14 @@ earns `usd_per_hour x tenure x window_hours` toward that pot. Miners' earned
 USD is converted to weight proportional to their earned USD; the unallocated
 remainder of the pot (pot minus total earned) is recycled to the owner UID.
 If nothing is earned, everything is recycled to the owner UID.
+
+Remainder fill (opt-in, `remainder_fill_max_mult` > 1): before recycling,
+the earning miners' weights are scaled up together, by at most that
+multiplier of their USD targets, toward the whole pot. Miner incentive on the
+owner UID counts toward the chain's `MinerBurned` proportion, which scales
+the subnet's emission share by (1 - MinerBurned) whether the remainder is
+recycled or burned. Filling the pot lowers that penalty at the cost of paying
+miners above the card. The default 1.0 keeps the recycle behaviour unchanged.
 """
 
 from __future__ import annotations
@@ -43,6 +51,17 @@ class ScoreWeights:
     miner_usd: dict[int, float]  # uid -> usd earned toward the pot this epoch
     owner_weight: float  # the owner's normalized remainder share
     total_pool_usd: float  # miner_earned_usd + owner_remainder
+    fill_scale: float = 1.0  # remainder-fill multiplier applied to miners
+    owner_uid: int | None = None
+
+    @property
+    def paid_usd(self) -> dict[int, float]:
+        """uid -> USD of the pot each miner is weighted for (after fill)."""
+        return {
+            u: w * self.total_pool_usd
+            for u, w in self.weights.items()
+            if u != self.owner_uid and w > 0
+        }
 
     @property
     def miner_shares(self) -> dict[int, float]:
@@ -85,6 +104,7 @@ def compute_weights(
     window_hours: float,
     owner_uid: int,
     emission_pool_usd: float,
+    remainder_fill_max_mult: float = 1.0,
 ) -> ScoreWeights:
     """Split the epoch emission weight between eligible miners and the owner.
 
@@ -93,9 +113,15 @@ def compute_weights(
     denominator, not usd_per_alpha). If the sum of weights > 1, they are
     pro-rata normalized (the chain does this anyway). The remainder is
     recycled to the owner UID (set as weight on the owner's hotkey).
+
+    With `remainder_fill_max_mult` > 1, the miners' weights are first scaled
+    up by min(remainder_fill_max_mult, 1 / total_weight), so at most that
+    multiple of each target is paid and only what is left is recycled.
     """
     if emission_pool_usd <= 0:
         raise ValueError("emission_pool_usd must be positive")
+    if not remainder_fill_max_mult >= 1.0:
+        raise ValueError("remainder_fill_max_mult must be >= 1.0")
 
     miner_usd: dict[int, float] = {}
     owner_present = any(m.uid == owner_uid for m in miners)
@@ -124,6 +150,7 @@ def compute_weights(
             miner_usd,
             owner_weight=1.0,
             total_pool_usd=emission_pool_usd,
+            owner_uid=owner_uid,
         )
 
     total_earned = sum(miner_usd.values())
@@ -142,8 +169,18 @@ def compute_weights(
         weights = {uid: w * scale for uid, w in weights.items()}
         total_weight = 1.0
 
+    # Remainder fill: scale the miners up together toward the whole pot,
+    # capped at remainder_fill_max_mult x their targets.
+    fill_scale = 1.0
+    if remainder_fill_max_mult > 1.0 and 0.0 < total_weight < 1.0:
+        fill_scale = min(remainder_fill_max_mult, 1.0 / total_weight)
+        weights = {uid: w * fill_scale for uid, w in weights.items()}
+        total_weight = min(1.0, total_weight * fill_scale)
+
     # Recycle to owner UID: what miners didn't earn of the pool
     owner_weight = max(0.0, 1.0 - total_weight)
+    if owner_weight < 1e-12:
+        owner_weight = 0.0
     if owner_present:
         weights[owner_uid] = weights.get(owner_uid, 0.0) + owner_weight
     elif owner_weight > 0:
@@ -156,6 +193,8 @@ def compute_weights(
         miner_usd,
         owner_weight=owner_weight,
         total_pool_usd=emission_pool_usd,
+        fill_scale=fill_scale,
+        owner_uid=owner_uid,
     )
 
 

@@ -526,6 +526,7 @@ class Validator:
                 hours_per_epoch,
                 cfg.owner_uid,
                 emission_pool_usd,
+                cfg.remainder_fill_max_mult,
             )
         except ValueError as exc:
             log.warning("skip cycle: scoring error: %s", exc)
@@ -534,14 +535,23 @@ class Validator:
         weights = scores.weights
 
         usd = scores.miner_usd
-        total_earned = sum(usd.values())
+        # Owed is the card target; paid is the pot share after any
+        # remainder fill or pro-rata cut. The recycled part is what is left.
+        self._record_miner_pool(emission_pool_usd, sum(usd.values()))
+        paid = scores.paid_usd
+        total_earned = sum(paid.values())
         owner_usd = max(0.0, emission_pool_usd - total_earned)
-        self._record_miner_pool(emission_pool_usd, total_earned)
         total_pool = emission_pool_usd
+        if scores.fill_scale > 1.0:
+            log.info(
+                "remainder fill: miners scaled x%.4f (cap x%.4f)",
+                scores.fill_scale,
+                cfg.remainder_fill_max_mult,
+            )
         parts = []
-        for uid, amount in sorted(usd.items()):
+        for uid, amount in sorted(paid.items()):
             alpha_amount = amount / usd_per_alpha
-            share = scores.miner_shares.get(uid, 0.0) * 100
+            share = amount / total_pool * 100 if total_pool > 0 else 0.0
             parts.append(
                 f"uid={uid} ${amount:,.2f} -> {alpha_amount:,.4f} alpha ({share:.1f}%)"
             )
@@ -633,6 +643,7 @@ class Validator:
                 "miner_usd": round(total_earned, 2),
                 "owner_usd": round(owner_usd, 2),
                 "total_pool_usd": round(total_pool, 2),
+                "remainder_fill_scale": round(scores.fill_scale, 4),
                 "fleet_gpus": fleet_gpus,
                 "miners": [
                     {

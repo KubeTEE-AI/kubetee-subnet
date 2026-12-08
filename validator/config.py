@@ -102,6 +102,7 @@ class Config:
     hippius_access_key: str
     hippius_secret_key: str
     metrics_port: int
+    remainder_fill_max_mult: float = 1.0
 
     @property
     def is_publisher(self) -> bool:
@@ -119,6 +120,14 @@ class Config:
         return self.emission_usd_per_hour * (
             hours if hours > 0 else self.window_hours
         )
+
+
+def _get_fill_mult(name: str) -> float:
+    """Remainder-fill cap: 1.0 (off, recycle everything unearned) or more."""
+    value = _get_float(name, 1.0)
+    if not value >= 1.0 or value == float("inf"):
+        raise ConfigError(f"{name} must be a finite number >= 1.0")
+    return value
 
 
 def load_config() -> Config:
@@ -147,4 +156,7 @@ def load_config() -> Config:
         hippius_access_key=_optional("KUBETEE_HIPPIUS_ACCESS_KEY"),
         hippius_secret_key=_optional("KUBETEE_HIPPIUS_SECRET_KEY"),
         metrics_port=_get_int("KUBETEE_METRICS_PORT", 9100),
+        remainder_fill_max_mult=_get_fill_mult(
+            "KUBETEE_REMAINDER_FILL_MAX_MULT"
+        ),
     )

@@ -30,6 +30,7 @@ _ALL_KEYS = [
     "KUBETEE_HIPPIUS_SECRET_KEY",
     "KUBETEE_METRICS_PORT",
     "KUBETEE_SKIP_RANCHER",
+    "KUBETEE_REMAINDER_FILL_MAX_MULT",
     "SUBTENSOR_ENDPOINT",
 ]
 
@@ -110,5 +111,22 @@ def test_emission_budget(monkeypatch):
 
 def test_netuid_must_be_int(monkeypatch):
     _set(monkeypatch, SUBNET_NETUID="ninety")
+    with pytest.raises(ConfigError):
+        load_config()
+
+
+def test_remainder_fill_defaults_off(monkeypatch):
+    _set(monkeypatch)
+    assert load_config().remainder_fill_max_mult == pytest.approx(1.0)
+
+
+def test_remainder_fill_accepts_cap(monkeypatch):
+    _set(monkeypatch, KUBETEE_REMAINDER_FILL_MAX_MULT="1.25")
+    assert load_config().remainder_fill_max_mult == pytest.approx(1.25)
+
+
+@pytest.mark.parametrize("raw", ["0.9", "0", "-1", "inf", "nan", "x"])
+def test_remainder_fill_rejects_bad_values(monkeypatch, raw):
+    _set(monkeypatch, KUBETEE_REMAINDER_FILL_MAX_MULT=raw)
     with pytest.raises(ConfigError):
         load_config()
