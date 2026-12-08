@@ -5,6 +5,7 @@ had CC-off TDX GPUs counted. Both special cases are gone.
 """
 
 import dataclasses
+import math
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -43,7 +44,7 @@ def _cc_off_cluster(cid, hotkey):
 def _validator(clusters, nodes, miners):
     obj = object.__new__(Validator)
     obj.config = SimpleNamespace(
-        netuid=90, owner_uid=0, remainder_fill_max_mult=1.0
+        netuid=90, owner_uid=0, remainder_fill_max_mult=math.inf
     )
     obj.dry_run = True
     obj.hippius = None

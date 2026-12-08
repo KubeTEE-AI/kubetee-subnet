@@ -115,8 +115,19 @@ def test_netuid_must_be_int(monkeypatch):
         load_config()
 
 
-def test_remainder_fill_defaults_off(monkeypatch):
+def test_remainder_fill_defaults_uncapped(monkeypatch):
     _set(monkeypatch)
+    assert load_config().remainder_fill_max_mult == float("inf")
+
+
+@pytest.mark.parametrize("raw", ["inf", "Infinity"])
+def test_remainder_fill_accepts_inf(monkeypatch, raw):
+    _set(monkeypatch, KUBETEE_REMAINDER_FILL_MAX_MULT=raw)
+    assert load_config().remainder_fill_max_mult == float("inf")
+
+
+def test_remainder_fill_one_restores_v1(monkeypatch):
+    _set(monkeypatch, KUBETEE_REMAINDER_FILL_MAX_MULT="1.0")
     assert load_config().remainder_fill_max_mult == pytest.approx(1.0)
 
 
@@ -125,7 +136,7 @@ def test_remainder_fill_accepts_cap(monkeypatch):
     assert load_config().remainder_fill_max_mult == pytest.approx(1.25)
 
 
-@pytest.mark.parametrize("raw", ["0.9", "0", "-1", "inf", "nan", "x"])
+@pytest.mark.parametrize("raw", ["0.9", "0", "-1", "-inf", "nan", "x"])
 def test_remainder_fill_rejects_bad_values(monkeypatch, raw):
     _set(monkeypatch, KUBETEE_REMAINDER_FILL_MAX_MULT=raw)
     with pytest.raises(ConfigError):

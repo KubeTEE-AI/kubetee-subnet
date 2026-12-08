@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from dataclasses import dataclass, field
 
@@ -102,7 +103,7 @@ class Config:
     hippius_access_key: str
     hippius_secret_key: str
     metrics_port: int
-    remainder_fill_max_mult: float = 1.0
+    remainder_fill_max_mult: float = math.inf
 
     @property
     def is_publisher(self) -> bool:
@@ -123,10 +124,11 @@ class Config:
 
 
 def _get_fill_mult(name: str) -> float:
-    """Remainder-fill cap: 1.0 (off, recycle everything unearned) or more."""
-    value = _get_float(name, 1.0)
-    if not value >= 1.0 or value == float("inf"):
-        raise ConfigError(f"{name} must be a finite number >= 1.0")
+    """Remainder-fill cap: unset or `inf` is uncapped (the v2 default); 1.0
+    recycles everything unearned (v1); any other value >= 1.0 is a cap."""
+    value = _get_float(name, math.inf)
+    if not value >= 1.0:  # also rejects NaN
+        raise ConfigError(f"{name} must be >= 1.0 or inf")
     return value
 
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kubetee-validator"
-version = "1.5.0"
+version = "2.0.0"
 description = "KubeTEE AI (SN90) subnet-owner Bittensor validator"
 readme = "README.md"
 requires-python = ">=3.13,<3.15"

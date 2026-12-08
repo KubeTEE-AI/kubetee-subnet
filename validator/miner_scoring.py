@@ -14,17 +14,19 @@ USD is converted to weight proportional to their earned USD; the unallocated
 remainder of the pot (pot minus total earned) is recycled to the owner UID.
 If nothing is earned, everything is recycled to the owner UID.
 
-Remainder fill (opt-in, `remainder_fill_max_mult` > 1): before recycling,
-the earning miners' weights are scaled up together, by at most that
-multiplier of their USD targets, toward the whole pot. Miner incentive on the
-owner UID counts toward the chain's `MinerBurned` proportion, which scales
-the subnet's emission share by (1 - MinerBurned) whether the remainder is
-recycled or burned. Filling the pot lowers that penalty at the cost of paying
-miners above the card. The default 1.0 keeps the recycle behaviour unchanged.
+Remainder fill (v2.0.0): before recycling, the earning miners' weights are
+scaled up together, by at most `remainder_fill_max_mult` times their USD
+targets, toward the whole pot. Miner incentive on the owner UID counts toward
+the chain's `MinerBurned` proportion, which scales the subnet's emission share
+by (1 - MinerBurned) whether the remainder is recycled or burned. The default
+is uncapped (math.inf): while any miner is earning, the whole pot goes to the
+earning miners in proportion to their targets and nothing is recycled. 1.0
+restores the v1 behaviour (recycle everything unearned).
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 _GPUS_PER_WORKER = 8
@@ -104,7 +106,7 @@ def compute_weights(
     window_hours: float,
     owner_uid: int,
     emission_pool_usd: float,
-    remainder_fill_max_mult: float = 1.0,
+    remainder_fill_max_mult: float = math.inf,
 ) -> ScoreWeights:
     """Split the epoch emission weight between eligible miners and the owner.
 
@@ -114,13 +116,14 @@ def compute_weights(
     pro-rata normalized (the chain does this anyway). The remainder is
     recycled to the owner UID (set as weight on the owner's hotkey).
 
-    With `remainder_fill_max_mult` > 1, the miners' weights are first scaled
-    up by min(remainder_fill_max_mult, 1 / total_weight), so at most that
-    multiple of each target is paid and only what is left is recycled.
+    With `remainder_fill_max_mult` > 1 (default: uncapped), the miners'
+    weights are first scaled up by min(remainder_fill_max_mult,
+    1 / total_weight), so at most that multiple of each target is paid and
+    only what is left is recycled.
     """
     if emission_pool_usd <= 0:
         raise ValueError("emission_pool_usd must be positive")
-    if not remainder_fill_max_mult >= 1.0:
+    if not remainder_fill_max_mult >= 1.0:  # also rejects NaN
         raise ValueError("remainder_fill_max_mult must be >= 1.0")
 
     miner_usd: dict[int, float] = {}

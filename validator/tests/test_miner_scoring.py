@@ -19,12 +19,12 @@ def _sum(weights):
     return round(sum(weights.values()), 9)
 
 
-def test_one_ready_miner_owner_remainder():
+def test_one_ready_miner_owner_remainder_v1():
     miners = [
         MinerInput(0, "owner-hk", ready=False, gpu_class=None, gpu_workers=0),
         MinerInput(1, "miner-hk", ready=True, gpu_class="H200", gpu_workers=1),
     ]
-    # miner earns 3.5*8 = 28 USD/hr; budget 100 USD/hr -> owner remainder 72
+    # v1 (fill off): miner earns 3.5*8 = 28 USD/hr of 100 -> owner gets 72
     scores = compute_weights(
         miners,
         CARD,
@@ -32,6 +32,7 @@ def test_one_ready_miner_owner_remainder():
         window_hours=1.0,
         owner_uid=0,
         emission_pool_usd=100.0,
+        remainder_fill_max_mult=1.0,
     )
     assert scores.weights[1] == pytest.approx(28.0 / 100.0)
     assert scores.weights[0] == pytest.approx(72.0 / 100.0)
@@ -113,6 +114,7 @@ def test_tenure_scales_earnings():
         window_hours=1.0,
         owner_uid=0,
         emission_pool_usd=28.0,
+        remainder_fill_max_mult=1.0,
     )
     assert scores.weights[1] == pytest.approx(0.5)
 
@@ -221,3 +223,47 @@ def test_remainder_fill_nothing_ready_still_recycles():
 def test_remainder_fill_rejects_multiplier_below_one():
     with pytest.raises(ValueError):
         _one_h200(100.0, 0.5)
+
+
+def test_default_is_uncapped_fill_nothing_recycled():
+    miners = [
+        MinerInput(0, "owner-hk", ready=False, gpu_class=None, gpu_workers=0),
+        MinerInput(1, "a", ready=True, gpu_class="H100", gpu_workers=1),  # 24
+        MinerInput(2, "b", ready=True, gpu_class="H200", gpu_workers=1),  # 28
+    ]
+    scores = compute_weights(
+        miners,
+        CARD,
+        usd_per_alpha=1.0,
+        window_hours=1.0,
+        owner_uid=0,
+        emission_pool_usd=1000.0,
+    )
+    assert scores.owner_weight == 0.0
+    assert scores.weights.get(0, 0.0) == 0.0
+    assert scores.weights[1] == pytest.approx(24.0 / 52.0)
+    assert scores.weights[2] == pytest.approx(28.0 / 52.0)
+    assert scores.fill_scale == pytest.approx(1000.0 / 52.0)
+    assert sum(scores.paid_usd.values()) == pytest.approx(1000.0)
+    assert _sum(scores.weights) == pytest.approx(1.0)
+
+
+def test_default_tenure_still_ranks_but_pot_is_filled():
+    miners = [
+        MinerInput(0, "owner-hk", ready=False, gpu_class=None, gpu_workers=0),
+        MinerInput(
+            1, "new", ready=True, gpu_class="H200", gpu_workers=1, tenure=0.5
+        ),
+        MinerInput(2, "old", ready=True, gpu_class="H200", gpu_workers=1),
+    ]
+    scores = compute_weights(
+        miners,
+        CARD,
+        usd_per_alpha=1.0,
+        window_hours=1.0,
+        owner_uid=0,
+        emission_pool_usd=100.0,
+    )
+    assert scores.weights[1] == pytest.approx(1.0 / 3.0)
+    assert scores.weights[2] == pytest.approx(2.0 / 3.0)
+    assert scores.owner_weight == 0.0
