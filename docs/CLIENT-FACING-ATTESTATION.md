@@ -324,7 +324,7 @@ curl --fail-with-body \
   -H 'Content-Type: application/json' \
   -H "X-KubeTEE-Nonce: ${NONCE}" \
   --data '{
-    "model": "moonshotai/kimi-k3.1-pro",
+    "model": "moonshotai/kimi-k3.1-pro-tee",
     "messages": [{"role": "user", "content": "Reply with OK."}],
     "reasoning_effort": "low",
     "temperature": 0,
