@@ -55,7 +55,7 @@ As a member of the [Confidential Computing Consortium (CCC)](https://confidentia
 **Key Differentiators**:
 - **Security-First**: TEE-enabled infrastructure on a FIPS-validated RKE2 baseline with Kata Containers isolation
 - **Multi Cluster Scheduler**: multi-cluster batch scheduling with fair-use queuing, gang scheduling, and preemption across decentralized clusters
-- **SOTA AI services**: NVIDIA NeMo Helix, NIM models, and AI Blueprints as first-class confidential enterprise services — and, where NVIDIA's own stack falls short (see [Kata / CoCo Limitations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#3-nvidia-kata-and-confidential-computing-compatibility)), SOTA [Bittensor subnet integrations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#5-the-bittensor-subnet-nemo-mapping) running inside Kata + CoCo TEE instead
+- **SOTA AI services**: NVIDIA NeMo Helix, NIM models, and AI Blueprints as first-class confidential enterprise services — and, where NVIDIA's own stack falls short (see [Kata / CoCo Limitations](./docs/NEMO-AND-SUBNETS-INTEGRATIONS.md#3-nvidia-kata-and-confidential-computing-compatibility)), SOTA [Bittensor subnet integrations](./docs/NEMO-AND-SUBNETS-INTEGRATIONS.md#5-the-bittensor-subnet-nemo-mapping) running inside Kata + CoCo TEE instead
 - **Decentralized**: one hotkey per cluster, nodes located in distinct data center, expanding across global regions
 - **Open Source**: Built on OpenInfra Foundation and CNCF projects with community-driven innovation
 
@@ -192,7 +192,7 @@ flowchart LR
     Owner["Subnet-owner control plane<br/>runs no miner"] -.->|platform operation| Miners
 ```
 
-Supply-chain CI (SAST, Trustee secrets, image CVE, IaC) is a design reference — automating it is no longer a roadmap deliverable — see [the security gate](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#6-stage-0--supply-chain-security-gate). Detail: [Deploying in a TEE](./docs/TEE-DEPLOYMENT-AND-CICD.md).
+Supply-chain CI (SAST, Trustee secrets, image CVE, IaC) is a design reference — automating it is no longer a roadmap deliverable — see [the security gate](./docs/NEMO-AND-SUBNETS-INTEGRATIONS.md#6-stage-0--supply-chain-security-gate). Detail: [Deploying in a TEE](./docs/TEE-DEPLOYMENT-AND-CICD.md).
 
 ---
 
@@ -235,7 +235,7 @@ Confidential services execute under the TEE runtime classes in the [Overview](#o
 - **Armada Executor + Installer** run on **each miner cluster**, turning the cluster into a scheduling target (pool)
 - Jobs are submitted to **Armada queues** and scheduled across miner clusters with **fair-use queuing**, **gang scheduling**, and **preemption**
 
-**Confidentiality of the scheduler itself** is a second step, not part of the initial install. Phase 0 scoped Armada, but that deployment carries into Phase 1 because it was not completed; [Phase 2](#phase-2--paid-jobsservicesinference) moves the Server and Executors into Kata + CoCo TEE pods and puts [attestation-gated TLS](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#2-attestation-gated-confidential-communication) on the Server-to-Executor control channel, so a scheduler will not dispatch to an executor that cannot attest and an executor will not accept work from an unattested scheduler. Until then the scheduler is trusted infrastructure while the *jobs* it dispatches are already confidential.
+**Confidentiality of the scheduler itself** is a second step, not part of the initial install. Phase 0 scoped Armada, but that deployment carries into Phase 1 because it was not completed; [Phase 2](#phase-2--paid-jobsservicesinference) moves the Server and Executors into Kata + CoCo TEE pods and puts [attestation-gated TLS](./docs/NEMO-AND-SUBNETS-INTEGRATIONS.md#2-attestation-gated-confidential-communication) on the Server-to-Executor control channel, so a scheduler will not dispatch to an executor that cannot attest and an executor will not accept work from an unattested scheduler. Until then the scheduler is trusted infrastructure while the *jobs* it dispatches are already confidential.
 
 **Confidential execution**:
 - Jobs land on external miner nodes with a confidential `runtimeClassName` — `kata-qemu-nvidia-gpu-tdx-runtime-rs` for Intel TDX + NVIDIA GPU passthrough, `kata-qemu-tdx-runtime-rs` for CPU-only TDX.
@@ -335,11 +335,11 @@ Given the NIM Operator's current Kata/CoCo limitations, KubeTEE's thesis is that
 | Agent skills (evaluated partnerships) | [TrajectoryRL SN11](https://trajrl.com/) — **candidate skills source**; [sundae_bar SN121](https://www.sundaebar.ai/) — **business-workflow source** | Selected competition-produced skills, adapted for KubeTEE services and considered for the planned Agent Skills Hub. SN11 currently burns miner emissions; SN121's competitions pause between challenges. Availability depends on a current artifact and supply agreement |
 | Persistent storage | [Hippius SN75](https://hippius.com/) | S3-compatible + IPFS pinning (already ships AMD SEV-SNP CC) |
 
-This is an **open set**: any Bittensor subnet with a SOTA, verifiable solution for a NeMo stack layer is a candidate. The full table with SOTA roles, confidential-computing fit, and the "could replace/augment" mapping: [NVIDIA NeMo Helix & Bittensor Subnet Integrations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#5-the-bittensor-subnet-nemo-mapping).
+This is an **open set**: any Bittensor subnet with a SOTA, verifiable solution for a NeMo stack layer is a candidate. The full table with SOTA roles, confidential-computing fit, and the "could replace/augment" mapping: [NVIDIA NeMo Helix & Bittensor Subnet Integrations](./docs/NEMO-AND-SUBNETS-INTEGRATIONS.md#5-the-bittensor-subnet-nemo-mapping).
 
-**Stage 0 is ordinary supply-chain CI**, not a Bittensor subnet. Workloads are gated on SAST, image CVE/SCA, IaC/Helm policy, and image provenance before they run on miner clusters. **Secrets live in CoCo Trustee / KBS** and are released only to an attested guest ([what KBS compares](#data-protection)) — they are not Kubernetes Secrets and must not appear in Git, Helm, or image layers ([supply-chain CI](./docs/TEE-DEPLOYMENT-AND-CICD.md#supply-chain-ci), [secrets and images](./docs/TEE-DEPLOYMENT-AND-CICD.md#secrets-and-images), [Stage 0 gate](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#6-stage-0--supply-chain-security-gate)).
+**Stage 0 is ordinary supply-chain CI**, not a Bittensor subnet. Workloads are gated on SAST, image CVE/SCA, IaC/Helm policy, and image provenance before they run on miner clusters. **Secrets live in CoCo Trustee / KBS** and are released only to an attested guest ([what KBS compares](#data-protection)) — they are not Kubernetes Secrets and must not appear in Git, Helm, or image layers ([supply-chain CI](./docs/TEE-DEPLOYMENT-AND-CICD.md#supply-chain-ci), [secrets and images](./docs/TEE-DEPLOYMENT-AND-CICD.md#secrets-and-images), [Stage 0 gate](./docs/NEMO-AND-SUBNETS-INTEGRATIONS.md#6-stage-0--supply-chain-security-gate)).
 
-Full detail — the attestation-gated TLS protocol, the NIM Operator experimental paths and Kata/CoCo limitations, the subnet integrations table, and the Stage 0 gate: [NVIDIA NeMo Helix & Bittensor Subnet Integrations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md).
+Full detail — the attestation-gated TLS protocol, the NIM Operator experimental paths and Kata/CoCo limitations, the subnet integrations table, and the Stage 0 gate: [NVIDIA NeMo Helix & Bittensor Subnet Integrations](./docs/NEMO-AND-SUBNETS-INTEGRATIONS.md).
 
 ---
 
@@ -468,7 +468,7 @@ The primary door is the **[LiteLLM gateway](#litellm-gateway--the-multi-service-
 | LiteLLM surface | What it does | KubeTEE mapping |
 |-----------------|--------------|-----------------|
 | `/chat/completions`, `/completions`, [`/responses`](https://docs.litellm.ai/docs/proxy/user_keys) | OpenAI-compatible inference | Confidential SGLang / NIM model services in TEE pods, in all three [serving configurations](#serving-configurations--every-service-requires-fast-inference) — incl. any-to-any multimodal understanding ([Nemotron-3-Nano-Omni](./docs/NEMOTRON-OMNI-MULTIMODAL-API.md): text/image/video/audio in → text + tools out) |
-| `/embeddings`, `/rerank` | Vectorization and reranking | Confidential retrieval services (the NeMo Retriever Library layer, or a [subnet substitute](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#5-the-bittensor-subnet-nemo-mapping)) |
+| `/embeddings`, `/rerank` | Vectorization and reranking | Confidential retrieval services (the NeMo Retriever Library layer, or a [subnet substitute](./docs/NEMO-AND-SUBNETS-INTEGRATIONS.md#5-the-bittensor-subnet-nemo-mapping)) |
 | `/images`, `/images/edits`, `/audio/speech`, `/audio/transcriptions` | Multimodal generation and ASR | Multimodal job types on the same attested runtime |
 | `/v1/videos` | Async video generation (create → poll → download) | **MiniMax-H3** joint video+audio generation in TEE — serving differences vs the official MiniMax API documented in [H3 Video Generation API](./docs/H3-VIDEO-GENERATION-API.md) |
 | [`/fine_tuning/jobs`](https://docs.litellm.ai/docs/fine_tuning), `/batches`, `/files` | Long-running asynchronous work | **The OpenAI-shaped door onto Armada confidential jobs** — the same batch path the MCP server deploys to, reachable by anything that already speaks the OpenAI fine-tuning API |
@@ -621,7 +621,7 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 
 - [x] Kata **4.2.0** + CoCo TEE runtime-rs classes (`kata-qemu-nvidia-gpu-tdx-runtime-rs`, `kata-qemu-tdx-runtime-rs`)
 - [x] Kata guest debug **off** — CoCo Trustee attests non-debug guests
-- [x] [Attestation-gated TLS](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#2-attestation-gated-confidential-communication) on the served backend (Kata runtime deployed) — in-guest keypairs, certificates issued only against a valid TDX quote verified through Intel Trust Authority, ingress on TLS passthrough, termination inside the guest
+- [x] [Attestation-gated TLS](./docs/NEMO-AND-SUBNETS-INTEGRATIONS.md#2-attestation-gated-confidential-communication) on the served backend (Kata runtime deployed) — in-guest keypairs, certificates issued only against a valid TDX quote verified through Intel Trust Authority, ingress on TLS passthrough, termination inside the guest
 - [x] **SN28 (sayGM) idle-capacity channel + LiteLLM inference provider** — launched 2026-08-19. Factory AI services kept priority and SN28 received spare headroom. Buyer offers included `z-ai/glm-5.2`, `z-ai/glm-5.3`, `ornith/ornith-1.5-397b`, and `xiaomi/mimo-v2.6-pro-ultraspeed`; these dated offers were withdrawn and are not the Phase 1 roster. **Ornith-1.5-397B** had first worldwide availability in collaboration with SN28 sayGM on 2026-08-20. Free window closed at 14,812,329,857 tokens.
 - [x] **Remote miner-cluster backends on the gateway** — Phase 0 added external production miner clusters serving Factory SKUs in TEE behind attested mTLS: image generation (2026-09-19) and video+audio generation (2026-09-21) both live end-to-end through `llm.kubetee.ai`, weights and prompts confined to attested guests. Spec + live-verification record: [EAST-WEST-ATTESTED-MTLS.md](./docs/EAST-WEST-ATTESTED-MTLS.md).
 - [x] **Confidential model catalogue** — TEE-served models on `llm.kubetee.ai`. The current catalogue is the public [Model Hub](https://llm.kubetee.ai/ui/model_hub_table/).
@@ -661,7 +661,7 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 
 ### Phase 2 — Paid Jobs/Services/Inference
 
-- [ ] **Armada in TEE** — deploy the Server and Executors on Kata + CoCo TEE pods, with [attestation-gated TLS](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#2-attestation-gated-confidential-communication) on the Server-to-Executor control channel (see [Armada Multi-Cluster Batch Scheduling](#armada-multi-cluster-batch-scheduling))
+- [ ] **Armada in TEE** — deploy the Server and Executors on Kata + CoCo TEE pods, with [attestation-gated TLS](./docs/NEMO-AND-SUBNETS-INTEGRATIONS.md#2-attestation-gated-confidential-communication) on the Server-to-Executor control channel (see [Armada Multi-Cluster Batch Scheduling](#armada-multi-cluster-batch-scheduling))
 - [ ] Armada fair-use + gang scheduling hardening
 - [ ] Automated TEE attestation cronjobs
 - [ ] Confidential job templates — NeMo / NIM / Blueprint, for subnet owners and approved integrators
@@ -695,7 +695,7 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 - [Workflow Orchestration — Airflow & Metaflow](./docs/WORKFLOW-ORCHESTRATION.md) — orchestrating multi-step confidential pipelines on Armada
 - [Tokenomics — Utility Token & DePIN Model](./docs/TOKENOMICS.md) — current emission vector and gamma emission shares, service-revenue burn (live for Gamma), securities posture, TAO-on-BASE (CCIP), and historical economic analysis
 - [Competitive Pricing & Miner Scoring](./docs/COMPETITIVE-PRICING.md) — pricing SN90 against Targon/Lium/Chutes and how price becomes weights
-- [NVIDIA NeMo Helix & Bittensor Subnet Integrations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md) — attestation-gated TLS, NIM Operator Kata/CoCo limits, SOTA Bittensor subnet substitutes per NeMo layer, and the Stage 0 supply-chain security gate
+- [NVIDIA NeMo Helix & Bittensor Subnet Integrations](./docs/NEMO-AND-SUBNETS-INTEGRATIONS.md) — attestation-gated TLS, NIM Operator Kata/CoCo limits, SOTA Bittensor subnet substitutes per NeMo layer, and the Stage 0 supply-chain security gate
 - [Client-Facing Attestation](./docs/CLIENT-FACING-ATTESTATION.md) — the `llm.kubetee.ai` native AMD SEV-SNP evidence API for callers: nonce/TLS-bound reports with independent measurements and signature verification
 - [East-West Attested mTLS](./docs/EAST-WEST-ATTESTED-MTLS.md) — the live spec for Trustee-issued gateway↔backend TLS
 - [Attestation Specification v2](./docs/ATTESTATION-SPEC-v2.md) — normative evidence framing, `REPORT_DATA` binding, published reference documents and release admission

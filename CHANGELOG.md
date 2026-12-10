@@ -31,7 +31,7 @@ and versioning policy lives in
   ceiling. Lium and Chutes are documented as live; only the demand-driven
   target price and price-competitiveness scoring remain design. Hopper
   classes (H100, H200) are removed: SN90 is Blackwell-only.
-- `NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md`: the Agent Skills Hub is
+- `NEMO-AND-SUBNETS-INTEGRATIONS.md`: the Agent Skills Hub is
   described as live (subnet skill sources stay planned); the dated SN11 /
   SN121 emission-status sentence is removed; new candidate rows for Vidaio
   (SN85, hosted MCP video tools, planned) and Yanez (SN54, MIID identity
