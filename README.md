@@ -23,7 +23,7 @@
 
 ## About
 
-**KubeTEE AI** is the **AI Factory** of the Bittensor network: it turns decentralized GPU clusters into a confidential factory for **SOTA AI services** and **enhanced services for enterprises**. Inference, NVIDIA NeMo Platform services, retrieval, and agents run inside hardware-secured Trusted Execution Environments (TEE) using [Kata Containers](https://katacontainers.io/) and [Confidential Containers (CoCo)](https://github.com/confidential-containers/confidential-containers). **Batch jobs** (fine-tune, eval, multi-step pipelines) are one of those services — scheduled by [Armada](https://armadaproject.io/) when an agent needs
+**KubeTEE AI** is the **AI Factory** of the Bittensor network: it turns decentralized GPU clusters into a confidential factory for **SOTA AI services** and **enhanced services for enterprises**. Inference, NVIDIA NeMo Helix services, retrieval, and agents run inside hardware-secured Trusted Execution Environments (TEE) using [Kata Containers](https://katacontainers.io/) and [Confidential Containers (CoCo)](https://github.com/confidential-containers/confidential-containers). **Batch jobs** (fine-tune, eval, multi-step pipelines) are one of those services — scheduled by [Armada](https://armadaproject.io/) when an agent needs
 
 KubeTEE AI is registered with the [**NVIDIA Inception Program**](https://www.nvidia.com/startups/) and is an active contributor to both the [**Kata Containers**](https://katacontainers.io/) and [**Confidential Containers (CoCo)**](https://github.com/confidential-containers/confidential-containers) ecosystems. It also leverages [**CNCF**](https://www.cncf.io/) projects for cloud-native infrastructure.
 
@@ -55,7 +55,7 @@ As a member of the [Confidential Computing Consortium (CCC)](https://confidentia
 **Key Differentiators**:
 - **Security-First**: TEE-enabled infrastructure on a FIPS-validated RKE2 baseline with Kata Containers isolation
 - **Multi Cluster Scheduler**: multi-cluster batch scheduling with fair-use queuing, gang scheduling, and preemption across decentralized clusters
-- **SOTA AI services**: NVIDIA NeMo Platform, NIM models, and AI Blueprints as first-class confidential enterprise services — and, where NVIDIA's own stack falls short (see [Kata / CoCo Limitations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#3-nvidia-kata-and-confidential-computing-compatibility)), SOTA [Bittensor subnet integrations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#5-the-bittensor-subnet-nemo-mapping) running inside Kata + CoCo TEE instead
+- **SOTA AI services**: NVIDIA NeMo Helix, NIM models, and AI Blueprints as first-class confidential enterprise services — and, where NVIDIA's own stack falls short (see [Kata / CoCo Limitations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#3-nvidia-kata-and-confidential-computing-compatibility)), SOTA [Bittensor subnet integrations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#5-the-bittensor-subnet-nemo-mapping) running inside Kata + CoCo TEE instead
 - **Decentralized**: one hotkey per cluster, nodes located in distinct data center, expanding across global regions
 - **Open Source**: Built on OpenInfra Foundation and CNCF projects with community-driven innovation
 
@@ -82,7 +82,7 @@ As a member of the [Confidential Computing Consortium (CCC)](https://confidentia
   - Phase 0 topology history is recorded inline with the multi-cluster diagram
 - [Supported SOTA AI Services](#supported-sota-ai-services)
   - [Serving Configurations](#serving-configurations--every-service-requires-fast-inference)
-  - [NVIDIA NeMo Platform & Bittensor Subnet Integrations](#nvidia-nemo-platform--bittensor-subnet-integrations) — attestation-gated TLS, NIM Operator Kata/CoCo limits, SOTA Bittensor subnet substitutes, Stage 0 supply-chain CI
+  - [NVIDIA NeMo Helix & Bittensor Subnet Integrations](#nvidia-nemo-helix--bittensor-subnet-integrations) — attestation-gated TLS, NIM Operator Kata/CoCo limits, SOTA Bittensor subnet substitutes, Stage 0 supply-chain CI
 - [Subnet Economics](#subnet-economics)
   - [Incentive Mechanism: Infrastructure](#incentive-mechanism-infrastructure)
   - [Payment methods](#payment-methods)
@@ -298,7 +298,7 @@ The owner operates the control plane and runs no miner; one external organizatio
 
 ## Supported SOTA AI Services
 
-KubeTEE AI Factory hosts **SOTA AI services** and **enhanced services for enterprises** inside Kata + CoCo TEE pods — inference (NIM / SGLang), retrieval, and agents — shared HA per cluster. NVIDIA NeMo Platform templates are a planned addition to the NVIDIA AI stack alongside NIM models and AI Blueprints; their confidential-runtime compatibility has not been validated.
+KubeTEE AI Factory hosts **SOTA AI services** and **enhanced services for enterprises** inside Kata + CoCo TEE pods — inference (NIM / SGLang), retrieval, and agents — shared HA per cluster. NVIDIA NeMo Helix templates are a planned addition to the NVIDIA AI stack alongside NIM models and AI Blueprints; their confidential-runtime compatibility has not been validated.
 
 **Batch jobs** (fine-tune, eval, multi-step pipelines) are a secondary service on the same clusters. When an agent needs that path, the job is submitted to an Armada queue.
 
@@ -316,9 +316,9 @@ No single operating point serves an agentic tool-calling loop and a heavy-contex
 
 A consumer picks the configuration alongside the model at submission. Because the choice determines how much hardware the job occupies and for how long, it is the main lever a consumer has over the resources price per hour (see [Subnet Economics](#subnet-economics) and [Jobs MCP Server](#jobs-mcp-server)).
 
-### NVIDIA NeMo Platform & Bittensor Subnet Integrations
+### NVIDIA NeMo Helix & Bittensor Subnet Integrations
 
-[NVIDIA NeMo Platform](https://docs.nvidia.com/nemo-platform/documentation/kubernetes-deployment/setup) (Customizer, Evaluator, Guardrails, and Retriever) is the **planned** shared platform that other SOTA AI services — and, secondarily, batch jobs — would call inside the confidential boundary, with shared HA per cluster. It supersedes the standalone NeMo Microservices suite; NIM inference remains a separate model-serving layer. NeMo Platform deployment and Kata + CoCo compatibility have **not been validated** and must not be assumed from the existing inference services. Any deployed confidential service-to-service traffic uses **attestation-gated TLS** — in-guest keypairs, certificates issued only against a valid attestation, and TLS termination inside the guest — not cert-manager, not a service mesh, not host-level encryption, because the host is the adversary. The NVIDIA NIM Operator deploys NIM inference workloads (the deprecated legacy NeMo-service CRDs are not the NeMo Platform installation path), and has **experimental** Kata sandbox + Dynamo support for **NIM inference**, but KubeTEE uses the **stable** `kata-qemu-nvidia-gpu-tdx-runtime-rs` / `kata-qemu-tdx-runtime-rs` classes and is working with NVIDIA to graduate the experimental paths (Phase 3).
+[NVIDIA NeMo Helix](https://docs.nvidia.com/nemo-helix/latest/documentation/home/) (fine-tuning with Customizer, evaluation with NeMo Gym, Guardrails and garak, data generation, and agent observability) is the **planned** shared platform that other SOTA AI services — and, secondarily, batch jobs — would call inside the confidential boundary, with shared HA per cluster. It replaces the standalone NeMo Microservices suite, which NVIDIA [stopped supporting on October 1, 2026](https://docs.nvidia.com/ai-enterprise/lifecycle/latest/eol-notices.html#nvidia-nemo-microservices). Retrieval is not part of Helix: it is the separate [NeMo Retriever Library](https://github.com/NVIDIA/NeMo-Retriever), and NVIDIA archived its RAG Blueprint in favor of that library. NIM inference remains a separate model-serving layer. NeMo Helix deployment and Kata + CoCo compatibility have **not been validated** and must not be assumed from the existing inference services. Any deployed confidential service-to-service traffic uses **attestation-gated TLS** — in-guest keypairs, certificates issued only against a valid attestation, and TLS termination inside the guest — not cert-manager, not a service mesh, not host-level encryption, because the host is the adversary. The NVIDIA NIM Operator deploys NIM inference workloads (the deprecated legacy NeMo-service CRDs are not the NeMo Helix installation path), and has **experimental** Kata sandbox support for **NIM inference**, but KubeTEE uses the **stable** `kata-qemu-nvidia-gpu-tdx-runtime-rs` / `kata-qemu-tdx-runtime-rs` classes and is working with NVIDIA to graduate the experimental paths (Phase 3).
 
 Given the NIM Operator's current Kata/CoCo limitations, KubeTEE's thesis is that **the Bittensor ecosystem already contains SOTA, verifiable substitutes** for several NeMo stack layers. Each subnet below exposes a verifiable feed (public API + on-chain metagraph) and is a **potential partnership** — a candidate integration, not a shipping integration — that could run inside `kata-qemu-nvidia-gpu-tdx-runtime-rs` / `kata-qemu-tdx-runtime-rs` with its outputs attested and persisted on confidential storage. This is the Bittensor-native path to a confidential AI Factory not locked to a single vendor's experimental stack.
 
@@ -335,11 +335,11 @@ Given the NIM Operator's current Kata/CoCo limitations, KubeTEE's thesis is that
 | Agent skills (evaluated partnerships) | [TrajectoryRL SN11](https://trajrl.com/) — **candidate skills source**; [sundae_bar SN121](https://www.sundaebar.ai/) — **business-workflow source** | Selected competition-produced skills, adapted for KubeTEE services and considered for the planned Agent Skills Hub. SN11 currently burns miner emissions; SN121's competitions pause between challenges. Availability depends on a current artifact and supply agreement |
 | Persistent storage | [Hippius SN75](https://hippius.com/) | S3-compatible + IPFS pinning (already ships AMD SEV-SNP CC) |
 
-This is an **open set**: any Bittensor subnet with a SOTA, verifiable solution for a NeMo stack layer is a candidate. The full table with SOTA roles, confidential-computing fit, and the "could replace/augment" mapping: [NVIDIA NeMo Platform & Bittensor Subnet Integrations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#5-the-bittensor-subnet-nemo-mapping).
+This is an **open set**: any Bittensor subnet with a SOTA, verifiable solution for a NeMo stack layer is a candidate. The full table with SOTA roles, confidential-computing fit, and the "could replace/augment" mapping: [NVIDIA NeMo Helix & Bittensor Subnet Integrations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#5-the-bittensor-subnet-nemo-mapping).
 
 **Stage 0 is ordinary supply-chain CI**, not a Bittensor subnet. Workloads are gated on SAST, image CVE/SCA, IaC/Helm policy, and image provenance before they run on miner clusters. **Secrets live in CoCo Trustee / KBS** and are released only to an attested guest ([what KBS compares](#data-protection)) — they are not Kubernetes Secrets and must not appear in Git, Helm, or image layers ([supply-chain CI](./docs/TEE-DEPLOYMENT-AND-CICD.md#supply-chain-ci), [secrets and images](./docs/TEE-DEPLOYMENT-AND-CICD.md#secrets-and-images), [Stage 0 gate](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#6-stage-0--supply-chain-security-gate)).
 
-Full detail — the attestation-gated TLS protocol, the NIM Operator experimental paths and Kata/CoCo limitations, the subnet integrations table, and the Stage 0 gate: [NVIDIA NeMo Platform & Bittensor Subnet Integrations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md).
+Full detail — the attestation-gated TLS protocol, the NIM Operator experimental paths and Kata/CoCo limitations, the subnet integrations table, and the Stage 0 gate: [NVIDIA NeMo Helix & Bittensor Subnet Integrations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md).
 
 ---
 
@@ -468,7 +468,7 @@ The primary door is the **[LiteLLM gateway](#litellm-gateway--the-multi-service-
 | LiteLLM surface | What it does | KubeTEE mapping |
 |-----------------|--------------|-----------------|
 | `/chat/completions`, `/completions`, [`/responses`](https://docs.litellm.ai/docs/proxy/user_keys) | OpenAI-compatible inference | Confidential SGLang / NIM model services in TEE pods, in all three [serving configurations](#serving-configurations--every-service-requires-fast-inference) — incl. any-to-any multimodal understanding ([Nemotron-3-Nano-Omni](./docs/NEMOTRON-OMNI-MULTIMODAL-API.md): text/image/video/audio in → text + tools out) |
-| `/embeddings`, `/rerank` | Vectorization and reranking | Confidential retrieval services (the NeMo Retriever layer, or a [subnet substitute](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#5-the-bittensor-subnet-nemo-mapping)) |
+| `/embeddings`, `/rerank` | Vectorization and reranking | Confidential retrieval services (the NeMo Retriever Library layer, or a [subnet substitute](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md#5-the-bittensor-subnet-nemo-mapping)) |
 | `/images`, `/images/edits`, `/audio/speech`, `/audio/transcriptions` | Multimodal generation and ASR | Multimodal job types on the same attested runtime |
 | `/v1/videos` | Async video generation (create → poll → download) | **MiniMax-H3** joint video+audio generation in TEE — serving differences vs the official MiniMax API documented in [H3 Video Generation API](./docs/H3-VIDEO-GENERATION-API.md) |
 | [`/fine_tuning/jobs`](https://docs.litellm.ai/docs/fine_tuning), `/batches`, `/files` | Long-running asynchronous work | **The OpenAI-shaped door onto Armada confidential jobs** — the same batch path the MCP server deploys to, reachable by anything that already speaks the OpenAI fine-tuning API |
@@ -646,7 +646,7 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
   - [ ] **Smart model routing** — optional selection of efficient or capable models using tool-aware and decision-model approaches. Evaluate [NVIDIA Switchyard](https://github.com/NVIDIA-NeMo/Switchyard), [REAX SN92](https://reax.co/), and [Fugal SN70](https://www.fugalai.com/) on completed-task quality, latency, cost, and data protection
   - [x] **Agent Skills Hub** — offer a curated catalog of KubeTEE service skills and selected ecosystem skills for supported agents, beginning with competition-produced candidates from [TrajectoryRL SN11](https://trajrl.com/) and [sundae_bar SN121](https://www.sundaebar.ai/). Published capabilities will be independently reviewed for safety, attribution, and usefulness, with availability subject to compatible gateway and client support. *Status (2026-12-08): the Hub serves KubeTEE service skills on the gateway. Submissions are statically scanned in a separate AMD SEV-SNP guest with its own InitData and KBS grants, which the gateway reaches over east-west TLS 1.3 with its client certificate; it has run in staging and production since 2026-12-08. The scan is static only, and the gateway attestation does not cover the scanner guest.*
   - [ ] **MCP servers** (published through the gateway's `/mcp` surface)
-  - [ ] **AIQ Deep Research Agent** — NVIDIA [AI-Q Blueprint](https://github.com/KubeTEE-AI-Blueprints/aiq) workflows as managed confidential services for agents:
+  - [ ] **Deep Researcher Agent** — NVIDIA [Deep Researcher Agent Blueprint](https://github.com/NVIDIA-AI-Blueprints/deep-researcher-agent) workflows as managed confidential services for agents:
     - [x] **Firecrawl search tool**
     - [x] **[Desearch SN22](https://desearch.ai/) search tool**
   - [ ] **RAG** (ingestion / query) in TEE Multi-Tenants
@@ -678,7 +678,7 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 - [ ] Multi-arch TEE expansion (additional confidential compute runtimes beyond Intel TDX)
 - [ ] Additional confidential compute runtimes
 - [ ] FIPS-140-3 on the FIPS-140-2 validated RKE2 baseline
-- [ ] NIM Operator Kata Sandbox + Dynamo production-readiness — graduate NVIDIA's [experimental Kata Sandbox](https://docs.nvidia.com/nim-operator/latest/kata-sandbox.html) and [experimental Dynamo](https://docs.nvidia.com/nim-operator/latest/dynamo.html) support to production confidential deployments (KubeTEE working with the NVIDIA NIM Operator and Kata Containers teams)
+- [ ] NIM Operator Kata Sandbox production-readiness — graduate NVIDIA's [experimental Kata Sandbox](https://docs.nvidia.com/nim-operator/latest/kata-sandbox.html) support to production confidential deployments (KubeTEE working with the NVIDIA NIM Operator and Kata Containers teams)
 
 ---
 
@@ -695,7 +695,7 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 - [Workflow Orchestration — Airflow & Metaflow](./docs/WORKFLOW-ORCHESTRATION.md) — orchestrating multi-step confidential pipelines on Armada
 - [Tokenomics — Utility Token & DePIN Model](./docs/TOKENOMICS.md) — current emission vector and gamma emission shares, service-revenue burn (live for Gamma), securities posture, TAO-on-BASE (CCIP), and historical economic analysis
 - [Competitive Pricing & Miner Scoring](./docs/COMPETITIVE-PRICING.md) — pricing SN90 against Targon/Lium/Chutes and how price becomes weights
-- [NVIDIA NeMo Platform & Bittensor Subnet Integrations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md) — attestation-gated TLS, NIM Operator Kata/CoCo limits, SOTA Bittensor subnet substitutes per NeMo layer, and the Stage 0 supply-chain security gate
+- [NVIDIA NeMo Helix & Bittensor Subnet Integrations](./docs/NEMO-MICROSERVICES-AND-SUBNET-INTEGRATIONS.md) — attestation-gated TLS, NIM Operator Kata/CoCo limits, SOTA Bittensor subnet substitutes per NeMo layer, and the Stage 0 supply-chain security gate
 - [Client-Facing Attestation](./docs/CLIENT-FACING-ATTESTATION.md) — the `llm.kubetee.ai` native AMD SEV-SNP evidence API for callers: nonce/TLS-bound reports with independent measurements and signature verification
 - [East-West Attested mTLS](./docs/EAST-WEST-ATTESTED-MTLS.md) — the live spec for Trustee-issued gateway↔backend TLS
 - [Attestation Specification v2](./docs/ATTESTATION-SPEC-v2.md) — normative evidence framing, `REPORT_DATA` binding, published reference documents and release admission
@@ -711,7 +711,7 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 - [LiteLLM](https://github.com/BerriAI/litellm) ([docs](https://docs.litellm.ai/)) — the gateway: models, [MCP tool servers](https://docs.litellm.ai/docs/mcp_deployment), [A2A agents](https://docs.litellm.ai/docs/a2a), [fine-tuning](https://docs.litellm.ai/docs/fine_tuning), and multi-tenant governance behind one endpoint
 - [Model Context Protocol](https://modelcontextprotocol.io/) — the agent- and chat-facing job interface
 - [Kata Containers](https://katacontainers.io/) | [Confidential Containers](https://github.com/confidential-containers/confidential-containers)
-- [NVIDIA NIM Operator](https://docs.nvidia.com/nim-operator/latest/) — [Kata Sandbox (Experimental)](https://docs.nvidia.com/nim-operator/latest/kata-sandbox.html) | [Dynamo (Experimental)](https://docs.nvidia.com/nim-operator/latest/dynamo.html)
+- [NVIDIA NIM Operator](https://docs.nvidia.com/nim-operator/latest/) — [Kata Sandbox (Experimental)](https://docs.nvidia.com/nim-operator/latest/kata-sandbox.html)
 - [RKE2 FIPS Support](https://docs.rke2.io/security/fips_support)
 
 ### Community & Support
