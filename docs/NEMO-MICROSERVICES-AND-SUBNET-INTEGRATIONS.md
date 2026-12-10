@@ -1,12 +1,31 @@
-# NVIDIA NeMo Platform, Bittensor Subnet Integrations & the Stage 0 Security Gate
+# NVIDIA NeMo Helix, Bittensor Subnet Integrations & the Stage 0 Security Gate
 
-This public reference complements the [NVIDIA NeMo & Bittensor Subnet Integrations](../README.md#nvidia-nemo-platform--bittensor-subnet-integrations) overview. It explains the intended architecture, trust boundaries, and partnership candidates. Deployment settings, implementation checklists, and operational procedures belong in internal engineering documentation.
+This public reference complements the [NVIDIA NeMo & Bittensor Subnet Integrations](../README.md#nvidia-nemo-helix--bittensor-subnet-integrations) overview. It explains the intended architecture, trust boundaries, and partnership candidates. Deployment settings, implementation checklists, and operational procedures belong in internal engineering documentation.
 
 ---
 
-## 1. NVIDIA NeMo Platform on KubeTEE
+## 1. NVIDIA NeMo Helix on KubeTEE
 
-[NVIDIA NeMo Platform](https://docs.nvidia.com/nemo-platform/documentation/kubernetes-deployment/setup) provides self-managed Kubernetes capabilities for customizing, evaluating, and securing LLM and agent applications. It carries forward the former standalone NeMo Microservices suite; Customizer, Evaluator, Guardrails, and Retriever remain useful capability categories. [NVIDIA NIM](https://docs.nvidia.com/nim/) supplies model inference and is a separate serving layer.
+[NVIDIA NeMo Helix](https://docs.nvidia.com/nemo-helix/latest/documentation/home/) is NVIDIA's open-source, self-hosted control plane for improving and hardening production agents. It runs locally or on Kubernetes. NVIDIA first documented it as "NeMo Platform"; those documentation links now redirect to NeMo Helix. [NVIDIA NIM](https://docs.nvidia.com/nim/) supplies model inference and is a separate serving layer.
+
+NeMo Helix replaces the standalone NeMo Microservices suite, which reached End of Support on October 1, 2026 ([NVIDIA end-of-life notices](https://docs.nvidia.com/ai-enterprise/lifecycle/latest/eol-notices.html#nvidia-nemo-microservices)). NVIDIA maps each former microservice to a replacement:
+
+| Former NeMo microservice | Replacement named by NVIDIA |
+|---|---|
+| NeMo Customizer | Customizer in NeMo Helix (fine-tuning) |
+| NeMo Evaluator | [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) (evaluation environments) |
+| NeMo Guardrails | [NeMo Guardrails](https://github.com/NVIDIA-NeMo/Guardrails) (open-source library) |
+| NeMo Auditor | [garak](https://github.com/NVIDIA/garak) (red-teaming) |
+| NeMo Data Designer | [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner) |
+| NeMo Safe Synthesizer | [NeMo Safe Synthesizer](https://github.com/NVIDIA-NeMo/Safe-Synthesizer) |
+| Shared platform services (data store, entity store, deployment management, NIM proxy, operator) | NeMo Helix |
+
+Two related NVIDIA projects changed at the same time:
+
+- **Retrieval** is not part of NeMo Helix. It is the separate [NeMo Retriever Library](https://github.com/NVIDIA/NeMo-Retriever), which deploys the embedding, reranking, and document-extraction NIMs. NVIDIA archived its RAG Blueprint in favor of this library.
+- **Agent building:** the NeMo Agent Toolkit repository is archived. NeMo Helix names [NeMo Fabric](https://github.com/NVIDIA/NeMo-Fabric) (specialized agents) and [NeMo Relay](https://github.com/NVIDIA/NeMo-Relay) (runtime observability and control) in its place.
+
+Customization, evaluation, guardrails, and retrieval remain the capability categories this document maps to Bittensor subnets below.
 
 KubeTEE's objective is to combine these capabilities with independently developed AI services inside confidential clusters. Shared services can support multiple customer workloads, while transient jobs perform specific training, evaluation, or retrieval tasks. The goal is a broader confidential AI service portfolio—not presumed compatibility with every upstream component.
 
@@ -84,10 +103,10 @@ Given the capabilities above, each NeMo service and supporting AI capability has
 | SN92 | [REAX](https://reax.co/) — Decision Models | Independently verified decision models for prompt-complexity and task-type classification | Prompt-oriented model routing across configurable task tiers | Evaluate a JEV-compatible classifier as an explicit routing option; its decision output selects a KubeTEE model for confidential inference |
 | SN11 | [TrajectoryRL](https://trajrl.com/) | Competition-produced agent skills alongside programs that combine models into fusion policies | Agent skills for the Agent Skills Hub; candidate model-selection methods | Select individual skills after artifact, license, security, and compatibility review; executable miner policies remain separate from ordinary Hub skill packages |
 | SN121 | [sundae_bar](https://www.sundaebar.ai/) | Business-workflow skill bundles evaluated on fixed-base agents across multiple scenarios | Agent skills for the Agent Skills Hub | Review selected enterprise skills and their evaluation results against KubeTEE models and agents before publication through the Agent Skills Hub |
-| SN56 | [Gradients](https://www.gradients.io/) | AutoML tournaments for LLM fine-tuning (open-source SFT/DPO/GRPO scripts, decentralized judge network, held-out eval) | NeMo Customizer (fine-tuning service) | Fine-tune jobs run inside the TEE; the winning checkpoint's weights + eval scores are attested artifacts — "models trained by the network, on confidential data" |
-| SN120 | [Affine](https://www.affine.io/) | Incentivized RL / verifiable post-training — "reason mining": challenger-vs-champion model duels, pruning challenger scores with environmental verification | NeMo Customizer (RL/DPO path) + NeMo Evaluator (model-vs-model evaluation) | RL training runs in TEE; duels produce verifiable quality deltas rather than reputation — an always-current SOTA reasoning-model lane |
-| SN22 | [Desearch](https://desearch.ai/) | Decentralized web + X/Twitter search for AI agents (bitAgent web-search subnet: indexed live web + Twitter firehose, structured search API) | NeMo Retriever (information retrieval) + AI-Q Research Agent (online lookups) | Retrieval-augmented pre-pass: Desearch API calls run as a confidential web/X lookup inside the TEE before generation |
-| — | *Candidate TBD* | **GraphRAG** — knowledge-graph-enhanced retrieval: entities/relations are extracted into a graph over ingested corpora, queries traverse multi-hop reasoning paths (not just vector similarity), and answers are synthesized with citations; validators score retrieval accuracy and answer quality | NeMo Retriever / RAG | Graph build + multi-hop retrieval + generation run inside the TEE; the knowledge graph, retrieved paths, and citations stay in the enclave |
+| SN56 | [Gradients](https://www.gradients.io/) | AutoML tournaments for LLM fine-tuning (open-source SFT/DPO/GRPO scripts, decentralized judge network, held-out eval) | Customizer in NeMo Helix (fine-tuning) | Fine-tune jobs run inside the TEE; the winning checkpoint's weights + eval scores are attested artifacts — "models trained by the network, on confidential data" |
+| SN120 | [Affine](https://www.affine.io/) | Incentivized RL / verifiable post-training — "reason mining": challenger-vs-champion model duels, pruning challenger scores with environmental verification | Customizer in NeMo Helix (RL/DPO path) + NeMo Gym (model-vs-model evaluation) | RL training runs in TEE; duels produce verifiable quality deltas rather than reputation — an always-current SOTA reasoning-model lane |
+| SN22 | [Desearch](https://desearch.ai/) | Decentralized web + X/Twitter search for AI agents (bitAgent web-search subnet: indexed live web + Twitter firehose, structured search API) | NeMo Retriever Library (information retrieval) + Deep Researcher Agent (online lookups) | Retrieval-augmented pre-pass: Desearch API calls run as a confidential web/X lookup inside the TEE before generation |
+| — | *Candidate TBD* | **GraphRAG** — knowledge-graph-enhanced retrieval: entities/relations are extracted into a graph over ingested corpora, queries traverse multi-hop reasoning paths (not just vector similarity), and answers are synthesized with citations; validators score retrieval accuracy and answer quality | NeMo Retriever Library (RAG) | Graph build + multi-hop retrieval + generation run inside the TEE; the knowledge graph, retrieved paths, and citations stay in the enclave |
 | SN44 | [Score](https://github.com/score-technologies/turbovision) (TurboVision) | Decentralized computer vision — miners run CV models (object detection, keypoint detection, tracking) on live video/imagery and return structured, decision-ready annotations; validators benchmark on live data via lightweight hybrid validation (frame filtering, keypoint + homography checks, CLIP-based semantic verification). First deployment: Game State Recognition for football; generalizes to other camera feeds | NVIDIA Video Search and Summarization blueprint (video analytics / structured video understanding) | CV inference + validation run inside KubeTEE TEE pods → confidential video analytics with attested structured outputs; sensitive footage stays in the enclave |
 | SN28 | [sayGM](https://saygm.com/) | Idle-capacity inference marketplace; KubeTEE miner SKUs forward to `llm.kubetee.ai`. Connected as a LiteLLM **inference provider** (same `model` names on the gateway) | Inference (provider + demand channel) | Inbound path is live through the SEV-SNP gateway to TDX + NVIDIA CC backends; the gateway attestation does not cover those backends. LiteLLM HA fallbacks go to other TEE networks (Chutes, Phala, Near AI) — not back through sayGM |
 | SN64 | [Chutes](https://chutes.ai/) — Parallax (Jon Durbin) | Decentralized serverless inference + **Parallax** decentralized MoE training (surrogate experts, ternary weights, Gated DeltaNet) across heterogeneous, non-colocated GPUs | Inference + distributed training; **LiteLLM TEE fallback** | Chutes already runs a **fully TEE-only infrastructure stack**; Parallax trains frontier models on distributed confidential compute — a native fit for KubeTEE's decentralized TEE clusters and a fallback when in-cluster TEE is down |
@@ -138,8 +157,9 @@ New artifacts or substantive changes require renewed evaluation. Production poli
 ## Public References
 
 - [NVIDIA Documentation Hub](https://docs.nvidia.com/)
-- [NVIDIA NeMo Platform](https://docs.nvidia.com/nemo-platform/documentation/kubernetes-deployment/setup)
-- [Former NeMo Microservices suite — sunset notice](https://catalog.ngc.nvidia.com/orgs/nvidia/nemo-microservices/collections/nemo-microservices/-)
+- [NVIDIA NeMo Helix](https://docs.nvidia.com/nemo-helix/latest/documentation/home/) · [Kubernetes deployment](https://docs.nvidia.com/nemo-helix/latest/documentation/kubernetes-deployment/setup)
+- [NVIDIA AI Enterprise end-of-life notices](https://docs.nvidia.com/ai-enterprise/lifecycle/latest/eol-notices.html) — NeMo Microservices End of Support (October 1, 2026) and its replacement table · [former NeMo Microservices collection](https://catalog.ngc.nvidia.com/orgs/nvidia/nemo-microservices/collections/nemo-microservices/-)
+- [NeMo Retriever Library](https://github.com/NVIDIA/NeMo-Retriever) · [NeMo Guardrails](https://github.com/NVIDIA-NeMo/Guardrails) · [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) · [garak](https://github.com/NVIDIA/garak)
 - [LiteLLM Auto Routing](https://docs.litellm.ai/docs/proxy/auto_routing) · [Decision-model classifiers](https://docs.litellm.ai/docs/auto_router/decision_classifiers)
 - [NVIDIA NeMo Switchyard](https://github.com/NVIDIA-NeMo/Switchyard) · [Switchyard routing overview](https://github.com/NVIDIA-NeMo/Switchyard/blob/main/docs/routing_algorithms/overview.md)
 - [REAX SN92](https://reax.co/) · [Decision Models](https://decisionmodels.io/) · [Fugal SN70](https://www.fugalai.com/)
