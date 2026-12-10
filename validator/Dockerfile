@@ -9,7 +9,7 @@
 # is not usable yet: bittensor 11.3.8 declares Requires-Python <3.15 and
 # ckzg 2.1.8 (via eth-account) ships no cp315 wheel. Move the tag and the
 # digest together.
-FROM python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS base
+FROM python:3.15.0-slim-trixie@sha256:f5b92f2a669a4c347044f29367f31983280b648250ca94dea66f98c53bc87e58 AS base
 
 ARG VERSION=1.5.0
 
