@@ -2,7 +2,7 @@
 
 **Model:** `minimaxai/minimax-h3-tee` (MiniMax-H3, joint video+audio DiT — every output ships with a generated soundtrack)
 **Endpoint:** `https://llm.kubetee.ai/v1/videos` (async jobs)
-**Billing:** **$0.092 per requested second**, charged at submission (current price: [`/gamma/pricing.json`](https://llm.kubetee.ai/gamma/pricing.json))
+**Billing:** **$0.056 per requested second**, charged at submission (current price: [`/gamma/pricing.json`](https://llm.kubetee.ai/gamma/pricing.json))
 
 **The model's grammar is documented by MiniMax** — generation modes (text-to-video, first/last-frame image-to-video, reference generation), input requirements and limits, supported formats, and prompt-writing craft (camera directives like `[pan]`/`[zoom]`, reference labeling): **[platform.minimax.io/docs/guides/video-generation](https://platform.minimax.io/docs/guides/video-generation)**. The model is the same weights; that guide applies in full.
 
@@ -22,7 +22,7 @@ This page documents **only how our serving differs**.
 | List / cancel / delete task endpoints | **Not offered** — `GET /v1/videos` (list) returns 404 (`route_not_available`) by design; artifacts expire on a **1 h in-memory TTL** (the TTL is the deletion) |
 | Synchronous single-shot generation | **Not offered through the gateway** — async create → poll → download only |
 | H3-Context-IR prompt-enhancement tasks | Not offered |
-| 2K regeneration from a 768P source | Not offered |
+| Regeneration: upscaling an existing 768P video to 2K | Not offered. 2K is available only as the output size of a new request (`size`), and takes much longer to generate than 768P |
 | — | Opt-in long-video extensions: `seconds` above 15 with `extra_params={"long_video":true}`, up to 30 s (`long_video_mode=full`), up to 300 s for ref2va continuation (the ref2va default) |
 
 Also fixed by the serving configuration: **24 fps** output; the six named aspect ratios (`21:9`, `16:9`, `4:3`, `1:1`, `3:4`, `9:16`). A text-to-video request must name one in `aspect_ratio`: without it the gateway answers 400 (`aspect_ratio is required for a text-to-video request (for example 16:9, 9:16 or 1:1)`) before anything is charged. First/last-frame requests follow the first image's ratio; reference requests default to `16:9`.
@@ -55,7 +55,7 @@ Add `-F 'size=2560x1440'` for 2K output. Poll `GET /v1/videos/{id}` until `compl
 
 ## 4. Billing
 
-$0.092 per **requested** second (`seconds`), charged at submission; [`/gamma/pricing.json`](https://llm.kubetee.ai/gamma/pricing.json) publishes the current price. The frame-grid snap-up (§1) delivers slightly more video than requested at no extra charge. The gateway refuses with a 400, before anything is charged, the two requests the model would accept and then fail: text-to-video without `aspect_ratio`, and `seconds` under 4. Known caveat (being fixed): a job that passes gateway validation but fails backend-side validation after acceptance can still be billed; failures raised inside the gateway are never billed.
+$0.056 per **requested** second (`seconds`), charged at submission; [`/gamma/pricing.json`](https://llm.kubetee.ai/gamma/pricing.json) publishes the current price. The frame-grid snap-up (§1) delivers slightly more video than requested at no extra charge. The gateway refuses with a 400, before anything is charged, the two requests the model would accept and then fail: text-to-video without `aspect_ratio`, and `seconds` under 4. Known caveat (being fixed): a job that passes gateway validation but fails backend-side validation after acceptance can still be billed; failures raised inside the gateway are never billed.
 
 ---
 
