@@ -20,10 +20,9 @@ Lium input (owner decision 2026-11-07):
 - source: Lium's public Grafana (`grafana.lium.io`), anonymous read —
   same query the dashboard runs against `executor_price_history`.
 
-The legacy `TargonPayoutFeed` uses Maximum (`maxPrice`) only. The separate
-v1.4.0 shared snapshot uses /targets PAYOUT/h (`unitRate`) and falls back
-to that SKU's Maximum only when hourly is missing or <= 0. `targetPrice`
-is never read in either path.
+The legacy `TargonPayoutFeed` uses Maximum (`maxPrice`) only. The shared
+snapshot uses /targets PAYOUT/h (`unitRate`) and, when hourly is missing or
+<= 0, the TDX VM row's Target price (`targetPrice`); never Maximum.
 
 v1.3.3 ships this DORMANT (card switch ``pricing.lium`` defaults to false):
 no Lium request is ever made, and `TargonPayoutFeed.effective_card()` stays

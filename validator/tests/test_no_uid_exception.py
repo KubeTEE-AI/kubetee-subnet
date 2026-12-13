@@ -18,7 +18,7 @@ import validator as validator_module
 from validator import Validator
 
 _TDX_CC_OFF = {
-    "nvidia.com/gpu.model": "H200",
+    "nvidia.com/gpu.model": "B200",
     "nvidia.com/gpu.count": "8",
     "intel.feature.node.kubernetes.io/tdx": "true",
     "feature.node.kubernetes.io/cpu-security.tdx.enabled": "true",
@@ -71,7 +71,7 @@ def _validator(clusters, nodes, miners):
         "source_epochs": {},
         "chutes_snapshot": None,
     }
-    obj.effective_market = lambda market: {"H200": 3.5}
+    obj.effective_market = lambda market: {"B200": 5.0}
     obj._current_epoch_from_chain = lambda: 1
     obj._epoch = lambda: 100
     obj._tempo_from_chain = lambda: 360
@@ -143,7 +143,29 @@ def test_cc_on_gpus_still_qualify():
     obj.rancher = MagicMock()
     obj.rancher.cluster_id.side_effect = lambda c: c["id"]
     breakdown = obj._miner_gpu_breakdown("hk3", clusters, nodes)
-    assert breakdown == {"H200": 16}
+    assert breakdown == {"B200": 16}
+
+
+def test_hopper_gpus_are_never_counted():
+    """v1.6.0: an H200/H100 node adds nothing to a miner's GPU count."""
+    clusters, nodes = _healthy_cluster("hk3")
+    obj = object.__new__(Validator)
+    obj.rancher = MagicMock()
+    obj.rancher.cluster_id.side_effect = lambda c: c["id"]
+    gpu = [
+        n
+        for n in nodes[clusters[0]["id"]]
+        if "nvidia.com/gpu.model" in n["labels"]
+    ]
+    gpu[0]["labels"]["nvidia.com/gpu.model"] = "H200"
+    assert obj._miner_gpu_breakdown("hk3", clusters, nodes) == {"B200": 8}
+    gpu[1]["labels"]["nvidia.com/gpu.model"] = "H100"
+    assert obj._miner_gpu_breakdown("hk3", clusters, nodes) == {}
+    assert obj._miner_gpu_posture("hk3", clusters, nodes, True) == (
+        None,
+        0,
+        {},
+    )
 
 
 @pytest.mark.parametrize(
@@ -170,4 +192,4 @@ def test_gpus_need_both_vfio_and_kata_cc(vm_passthrough, kata_cc):
     with patch.object(validator_module, "node_posture", profile):
         assert obj._miner_gpu_breakdown("hk3", clusters, nodes) == {}
     # The same nodes with both flags real still qualify.
-    assert obj._miner_gpu_breakdown("hk3", clusters, nodes) == {"H200": 16}
+    assert obj._miner_gpu_breakdown("hk3", clusters, nodes) == {"B200": 16}

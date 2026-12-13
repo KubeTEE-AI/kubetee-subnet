@@ -46,6 +46,7 @@ from targon_payout_feed import (
     DEFAULT_USD_CARD,
     TargonPayoutFeed,
     fetch_targon_snapshot_rows,
+    rewarded_only,
     _legacy_maximum_rows,
 )
 from market_pricing import (
@@ -56,6 +57,7 @@ from market_pricing import (
 )
 from chutes_earnings_feed import ChutesEarningsFeed
 from market_snapshot import (
+    GPU_TYPES,
     MARKET_KEY,
     build_market_snapshot,
     chutes_for_epoch,
@@ -138,7 +140,8 @@ class Validator:
 
     def effective_market(self, snapshot: dict) -> dict[str, float]:
         prices = {}
-        for gpu in DEFAULT_USD_CARD:
+        # Rewarded classes only: Hopper has no price and earns nothing.
+        for gpu in GPU_TYPES:
             try:
                 prices[gpu] = market_price(gpu, snapshot)
             except ValueError as exc:
@@ -620,7 +623,7 @@ class Validator:
                 "chutes_earnings": self._chutes_snapshot(
                     self._epoch(), tempo, tao_usd
                 ),
-                "card": card,
+                "card": rewarded_only(card),
                 "floors": floors or {},
                 "effective_card": effective_card,
                 "targon_payout": provider_rates(market, "targon"),
@@ -867,10 +870,12 @@ class Validator:
         try:
             self.hippius.put_json(
                 DEFAULT_CARD_KEY,
+                # Rewarded classes only: no Hopper entry is published. A
+                # v1.3.x reader fills an omitted class from its own card.
                 build_price_card(
                     epoch=self._epoch(),
-                    usd_per_gpu_hour=card,
-                    floors=floors,
+                    usd_per_gpu_hour=rewarded_only(card),
+                    floors=rewarded_only(floors),
                     pricing=pricing,
                 ),
             )
@@ -901,7 +906,9 @@ class Validator:
             # v1 compatibility: this key has always carried the block epoch.
             # Only new market.json uses block // tempo as its consensus epoch.
             "epoch": self._epoch(),
-            "per_card_usd": {k: float(v) for k, v in per_card.items()},
+            "per_card_usd": {
+                k: float(v) for k, v in rewarded_only(per_card).items()
+            },
             "published_at": time.time(),
             "source": "https://stats.targon.com/api/miners",
             "version": 1,
@@ -928,8 +935,8 @@ class Validator:
     ) -> dict[str, int]:
         """{gpu_class: total GPU count}, summed per qualifying node per class.
 
-        Only GPUs on nodes with VFIO passthrough and a Kata confidential
-        runtime qualify, for every miner alike.
+        Only GPUs of a rewarded class, on nodes with VFIO passthrough and a
+        Kata confidential runtime, qualify, for every miner alike.
         """
         bound = [c for c in clusters if hotkey_of(c) == hotkey]
         if not bound:
@@ -953,6 +960,9 @@ class Validator:
                     count = 0
             if count < 8:
                 continue
+            if p.gpu_class not in GPU_TYPES:
+                # Not a rewarded class (Hopper since v1.6.0): never counted.
+                continue
             if p.vm_passthrough and p.kata_confidential_runtime:
                 breakdown[p.gpu_class] = breakdown.get(p.gpu_class, 0) + count
         return breakdown
@@ -972,7 +982,7 @@ class Validator:
         )
         if not breakdown:
             return None, 0, breakdown
-        order = {"B300": 3, "B200": 2, "H200": 1, "H100": 0}
+        order = {"B300": 2, "B200": 1, "RTX6000": 0}
         dominant = max(
             breakdown, key=lambda k: (breakdown[k], order.get(k, -1))
         )
@@ -1093,7 +1103,7 @@ class Validator:
                         "block": 0,
                         "tempo": 360,
                         "usd_per_alpha": 0.0,
-                        "card": self.targon.card(),
+                        "card": rewarded_only(self.targon.card()),
                         "effective_card": {},
                         "targon_payout": {},
                         "chutes_earnings": self._last_chutes_snapshot,

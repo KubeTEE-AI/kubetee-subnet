@@ -1,5 +1,7 @@
 """infrastructure_validation: fail-closed binary readiness policy."""
 
+import pytest
+
 from datetime import datetime, timedelta, timezone
 
 from infrastructure_validation import (
@@ -49,7 +51,7 @@ def _node(
     }
 
 
-def _gpu_node(cls="H200"):
+def _gpu_node(cls="B200"):
     labels = {
         "nvidia.com/gpu.workload.config": "vm-passthrough",
         "nvidia.com/gpu.model": cls,
@@ -75,7 +77,7 @@ def _cid(cluster):
 
 
 def test_parse_numeric_posture():
-    node = _node(96, "1500Gi", ["worker"], {"nvidia.com/gpu.model": "H200"})
+    node = _node(96, "1500Gi", ["worker"], {"nvidia.com/gpu.model": "B200"})
     p = node_posture(node)
     assert p.cpu_cores == 96
     assert p.memory_gib >= 1400
@@ -86,6 +88,28 @@ def test_healthy_cluster_passes():
     clusters, nodes = _healthy_cluster()
     verdict = validate_miner(HOTKEY, clusters, nodes, _cid)
     assert verdict.ready, verdict.reasons
+
+
+@pytest.mark.parametrize("hopper", ["H200", "H100"])
+def test_hopper_only_cluster_is_not_ready_and_says_why(hopper):
+    """v1.6.0: Hopper is not rewarded, so it cannot make a miner ready."""
+    clusters, nodes = _healthy_cluster()
+    for node in nodes["c-1"]:
+        if "nvidia.com/gpu.model" in node["labels"]:
+            node["labels"]["nvidia.com/gpu.model"] = hopper
+    verdict = validate_miner(HOTKEY, clusters, nodes, _cid)
+    assert not verdict.ready
+    assert any(
+        "B200/B300/RTX6000" in reason and "Hopper" in reason
+        for reason in verdict.reasons
+    ), verdict.reasons
+
+
+def test_one_rewarded_worker_beside_hopper_is_ready():
+    clusters, nodes = _healthy_cluster()
+    gpu = [n for n in nodes["c-1"] if "nvidia.com/gpu.model" in n["labels"]]
+    gpu[0]["labels"]["nvidia.com/gpu.model"] = "H200"
+    assert validate_miner(HOTKEY, clusters, nodes, _cid).ready
 
 
 def test_banned_cluster_fails():
@@ -145,7 +169,7 @@ def test_single_node_cluster_still_passes():
     nodes[clusters[0]["id"]][0]["labels"].update(
         {
             "nvidia.com/gpu.workload.config": "vm-passthrough",
-            "nvidia.com/gpu.model": "H200",
+            "nvidia.com/gpu.model": "B200",
             "kubetee.ai/runtime": "kata-qemu-nvidia-gpu-tdx",
         }
     )

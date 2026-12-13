@@ -1,16 +1,29 @@
-"""Epoch-frozen three-provider inputs for v1.4.0.
+"""Epoch-frozen three-provider inputs (v1.4.0; rules revised in v1.6.0).
 
 `epoch` is the PRICING epoch: every reader must fetch this version's exact
 chain epoch. `source_epoch` is separate: a publisher outage may explicitly
 memorialize an older last-good provider observation. The two are never
-confused. Readers NEVER call provider APIs. targetPrice is NEVER read.
+confused. Readers NEVER call provider APIs.
 $0 is a valid scalar observation, not an instruction to substitute a price.
+
+v1.6.0 (owner decisions 2026-12-13):
+- Hopper (H100, H200) is no longer rewarded. `GPU_TYPES` is the rewarded set;
+  a retired class is never written to, nor accepted in, a snapshot, has no
+  price and earns nothing.
+- Targon: PAYOUT/h (`unitRate`) when positive; otherwise the Target price
+  (`targetPrice`) of that class's single TDX VM row; otherwise Targon gives
+  no price for the class. Maximum (`maxPrice`) is carried for the legacy
+  v1.3.x feed and for pre-v1.6.0 readers only; it is never a price here.
 """
 
 from datetime import datetime, timezone
 import math
 
-GPU_TYPES = ("B300", "B200", "H200", "H100", "RTX6000")
+# The rewarded GPU classes. Everything keyed by class is limited to these.
+GPU_TYPES = ("B300", "B200", "RTX6000")
+# No longer rewarded (v1.6.0). Kept by name so callers can say why a node
+# of this class earns nothing; never priced, published or accepted.
+RETIRED_GPU_TYPES = ("H200", "H100")
 PROVIDERS = ("targon", "lium", "chutes")
 MARKET_KEY = "market.json"
 MARKET_VERSION = 3
@@ -51,31 +64,55 @@ def market_rows(raw):
     return result
 
 
-def targon_rate(row):
-    """PAYOUT/h if positive; otherwise THIS row's offered Maximum.
+def _has_payout(fields):
+    return fields["unitRate"] is not None and fields["unitRate"] > 0
 
-    No targetPrice lookup and no substitution of another SKU's rate occurs.
+
+def targon_rate(row):
+    """PAYOUT/h if positive; otherwise THIS row's Target price.
+
+    Raises ValueError when the row has neither: Targon then gives no price
+    for the class. Maximum is never a fallback (owner decision 2026-12-13)
+    and no other SKU's rate is substituted.
     """
     if not isinstance(row, dict):
         raise ValueError("Targon raw observation missing")
     hourly = _number(row.get("unitRate"))
     if hourly is not None and hourly > 0:
         return hourly
-    maximum = _number(row.get("maxPrice"))
-    if maximum is not None:
-        return maximum
+    target = _number(row.get("targetPrice"))
+    if target is not None:
+        return target
     raise ValueError(
-        "Targon has neither PAYOUT/h nor Maximum; never targetPrice"
+        "Targon has neither PAYOUT/h nor Target price; never Maximum"
     )
 
 
+def _targon_row(row):
+    """The typed fields kept from one Targon row, or None if it has none."""
+    fields = {"unitRate": _number(row.get("unitRate"))}
+    for name in ("maxPrice", "targetPrice"):
+        value = _number(row.get(name))
+        if value is not None:
+            fields[name] = value
+    if not _has_payout(fields) and len(fields) == 1:
+        return None
+    return fields
+
+
 def targon_fields(raw):
-    """Select Targon's highest live PAYOUT/h SKU for each GPU type.
+    """Select one Targon row for each rewarded GPU type.
 
     Use the highest positive PAYOUT/h across SKUs. When no SKU of this GPU
-    type has one, fall back specifically to the TDX VM row's Maximum (not
-    an SEV VM or bare-metal Maximum). Never read targetPrice, borrow a
-    different row's Maximum, or alter a selected rate on read.
+    type has one, select the TDX VM row (not an SEV VM or bare-metal row):
+    its Target price is the fallback rate (`targon_rate`). With no TDX VM
+    row, or more than one, Targon has no entry for the class.
+
+    The selected row keeps `maxPrice` beside `unitRate` and `targetPrice`.
+    Maximum is not a price here; it stays so that the legacy v1.3.x feed
+    and pre-v1.6.0 readers, which rebuild the row from `unitRate` and
+    `maxPrice` only, still accept the snapshot. The rate itself is derived
+    on read, never stored, and the codec is idempotent.
     """
     if not isinstance(raw, dict):
         raise ValueError("Targon grouped raw rows required")
@@ -88,40 +125,34 @@ def targon_fields(raw):
         for row in candidates:
             if not isinstance(row, dict):
                 continue
-            hourly = _number(row.get("unitRate"))
-            maximum = _number(row.get("maxPrice"))
-            fields = {"unitRate": hourly}
-            if maximum is not None:
-                fields["maxPrice"] = maximum
-            try:
-                rate = targon_rate(fields)
-            except ValueError:
-                continue
-            selected.append((fields, rate, str(row.get("key", ""))))
-        hourly_rows = [
-            row
-            for row in selected
-            if row[0]["unitRate"] is not None and row[0]["unitRate"] > 0
-        ]
+            fields = _targon_row(row)
+            if fields is not None:
+                selected.append((fields, str(row.get("key", ""))))
+        hourly_rows = [row for row in selected if _has_payout(row[0])]
         if hourly_rows:
-            result[key] = max(hourly_rows, key=lambda row: row[1])[0]
+            result[key] = max(hourly_rows, key=lambda row: row[0]["unitRate"])[
+                0
+            ]
             continue
-        tdx_vm = [
-            row
-            for row in selected
-            if row[2].upper().startswith("TDX-VM-")
-            and _number(row[0].get("maxPrice")) is not None
-        ]
-        if len(tdx_vm) == 1:
-            result[key] = tdx_vm[0][0]
-        elif not tdx_vm and selected and any(row[2] for row in selected):
-            # Raw SKUs with no eligible TDX VM Maximum cannot participate;
-            # never let SEV/BM become an undocumented alternate fallback.
-            continue
+        if any(row[1] for row in selected):
+            # Raw SKU rows: only the single TDX VM row may stand in. Never
+            # let SEV/BM, or a guess between two TDX VM rows, become an
+            # undocumented alternate fallback.
+            tdx_vm = [
+                row for row in selected if row[1].upper().startswith("TDX-VM-")
+            ]
+            if len(tdx_vm) == 1:
+                result[key] = tdx_vm[0][0]
         elif selected:
-            # Synthetic/already-normalized rows intentionally carry no SKU
-            # key. This keeps the v3 writer/reader codec idempotent.
-            result[key] = max(selected, key=lambda row: row[1])[0]
+            # Synthetic/already-normalized rows carry no SKU key (one row
+            # per class). This keeps the v3 writer/reader codec idempotent.
+            result[key] = max(
+                selected,
+                key=lambda row: (
+                    row[0].get("targetPrice", -1.0),
+                    row[0].get("maxPrice", -1.0),
+                ),
+            )[0]
     return result
 
 
@@ -168,11 +199,16 @@ def _volatile_provider_rates(raw, providers, gpu_type=None):
     if providers not in PROVIDERS:
         raise ValueError("unknown market provider")
     rows = raw.get("providers", {}).get(providers, {})
-    result = (
-        {key: targon_rate(value) for key, value in rows.items()}
-        if providers == "targon"
-        else {key: value["maxPrice"] for key, value in rows.items()}
-    )
+    if providers == "targon":
+        result = {}
+        for key, value in rows.items():
+            try:
+                result[key] = targon_rate(value)
+            except ValueError:
+                # Neither PAYOUT/h nor Target price: no Targon price.
+                continue
+    else:
+        result = {key: value["maxPrice"] for key, value in rows.items()}
     return (
         {gpu_type: result[gpu_type]}
         if gpu_type in result
@@ -192,6 +228,16 @@ def build_market_snapshot(
     frozen = chutes_for_epoch(chutes, epoch)
     if frozen is None:
         raise ValueError("invalid Chutes source epoch")
+    # Only rewarded classes are published. A retired class left in the
+    # Chutes medians would also make a pre-v1.6.0 reader reject the object.
+    frozen = {
+        **frozen,
+        "per_class_usd": {
+            key: value
+            for key, value in frozen["per_class_usd"].items()
+            if key in GPU_TYPES
+        },
+    }
     if not isinstance(lium, dict):
         raise ValueError("invalid Lium source rows")
     data = {
@@ -241,13 +287,17 @@ def build_market_snapshot(
         if targon_fields(raw_targon) != data["targon"]:
             raise ValueError("raw Targon does not match normalized rate")
         # Per-SKU raw values are publisher recovery provenance, not a second
-        # pricing input: MAXIMUM for v1.3.x; hourly-or-own-Maximum in v1.4.0.
+        # pricing input: MAXIMUM for v1.3.x; hourly-or-Target-price here.
         result["targon_raw"] = raw_targon
     return result
 
 
 def parse_market_snapshot(raw, epoch):
-    """Strict v3 current-chain-epoch read; never legacy card interpretation."""
+    """Strict v3 current-chain-epoch read; never legacy card interpretation.
+
+    A snapshot that names a retired class (written before v1.6.0) is
+    rejected whole; the publisher then freezes the epoch again.
+    """
     if (
         not isinstance(raw, dict)
         or raw.get("version") != MARKET_VERSION
@@ -329,7 +379,13 @@ def fetch_market_snapshot(epoch):
 
 
 def market_price(klass, market):
-    """Rule: choose HIGHEST of all three providers, +5%, then manual floor."""
+    """Rule: choose HIGHEST of all three providers, +5%, then manual floor.
+
+    A retired class (Hopper) has no price: it raises like any class with no
+    observation, whatever an older snapshot or a stray floor says.
+    """
+    if klass not in GPU_TYPES:
+        raise ValueError("GPU class is not rewarded: " + str(klass))
     rates = []
     for provider in PROVIDERS:
         rate = provider_rates(market, provider).get(klass)

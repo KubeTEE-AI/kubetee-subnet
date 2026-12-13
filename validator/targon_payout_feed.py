@@ -5,9 +5,16 @@ Reads live per-card USD per GPU class from Targon's snapshot API
 the stats site's /targets page consumes) and clamps the committed GPU
 price card DOWNWARD only (never above the card). Per class, the live
 value is the highest MAXIMUM PAYOUT for it (`compute[].maxPrice`). This
-compatibility feed is used by v1.3.x validators. The separate v1.4.0 shared
-market uses PAYOUT/h (`unitRate`) or that same SKU's Maximum if hourly is
-missing/zero. "Target price" (`targetPrice`) is never read by either path.
+compatibility feed is used by v1.3.x validators only and is unchanged in
+v1.6.0: it never reads PAYOUT/h or "Target price". The shared market
+(`market_snapshot`) uses PAYOUT/h (`unitRate`), else the TDX VM row's
+Target price (`targetPrice`), and never Maximum.
+
+Hopper (H100, H200) is not rewarded since v1.6.0. The publisher writes no
+Hopper entry to price-card.json, payout.json or market.json (see
+`rewarded_only`). A v1.3.x reader cannot be told to stop paying a class (its
+envelope fills an omitted class from its own compiled-in card); only an
+upgrade does that.
 
 Each class is floored at its manually-committed per-GPU floor (set by
 the subnet owner on the published price card; see `set_manual_floors`),
@@ -48,6 +55,10 @@ _TARGON_SNAPSHOT_URL = (
 )
 _USER_AGENT = "kubetee-validator/0.1"
 
+# The compiled-in card of the legacy v1.3.x feed and price-card parser. It
+# still names Hopper so that those code paths and a card written by an older
+# publisher keep parsing; what is rewarded and published today is
+# `market_snapshot.GPU_TYPES` (no H100, no H200 since v1.6.0).
 DEFAULT_USD_CARD: dict[str, float] = {
     "H100": 4.00,
     "H200": 5.50,
@@ -78,6 +89,17 @@ CACHE_PATH = os.environ.get(
 )
 
 
+def rewarded_only(per_class: dict | None) -> dict:
+    """Keep only the rewarded GPU classes of a {class: value} map."""
+    from market_snapshot import GPU_TYPES  # noqa: PLC0415 - avoid a cycle
+
+    return {
+        klass: value
+        for klass, value in (per_class or {}).items()
+        if str(klass).upper() in GPU_TYPES
+    }
+
+
 class TargonFeedError(RuntimeError):
     """A faithful Targon snapshot could not be produced (never skips cycle)."""
 
@@ -93,9 +115,9 @@ def _gpu_class_of(compute_type: str) -> str | None:
 def _per_class_from_snapshot(compute: list) -> dict[str, float]:
     """Legacy v1.3.x: highest `maxPrice` (MAXIMUM PAYOUT) per GPU class.
 
-    This compatibility feed never reads PAYOUT/h. v1.4.0's raw rows use a
-    separate market_snapshot parser for hourly-or-own-Maximum semantics.
-    `targetPrice` is never read.
+    This compatibility feed never reads PAYOUT/h or `targetPrice`. The
+    shared market's raw rows use the separate market_snapshot parser
+    (PAYOUT/h, else the TDX VM row's Target price).
     """
     per_class: dict[str, float] = {}
     for row in compute:
