@@ -162,40 +162,11 @@ def test_parse_response_does_not_use_asking_price_fallback():
         parse_market_response(_payload(frame))
 
 
-def test_fetch_queries_seven_day_earned_p75_with_all_gpu_types(
-    monkeypatch,
-):
-    """The request matches Lium's Utilisation and earnings panel."""
-    captured = {}
-
-    class _Response:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            pass
-
-        def read(self):
-            return json.dumps(_payload(_frame({}, []))).encode()
-
-    def _urlopen(request, timeout):
-        captured.update(json.loads(request.data), timeout=timeout)
-        return _Response()
-
+def test_no_sql_of_our_own_is_compiled_in():
+    """v1.6.2: only Lium's saved panel query is sent (see test_v162_*)."""
     import market_pricing as mp
 
-    monkeypatch.setattr(mp.urllib.request, "urlopen", _urlopen)
-    with pytest.raises(MarketFeedError, match="no data frame"):
-        fetch_lium_per_card_usd()
-
-    query = captured["queries"][0]
-    assert query["rawSql"] == mp._EARNED_P75_SQL
-    assert "interval '7 days'" in query["rawSql"]
-    assert 'AS "Earned p75"' in query["rawSql"]
-    assert "('All' = 'All' OR gpu_type = 'All')" in query["rawSql"]
-    assert "Median of rented nodes" not in query["rawSql"]
-    assert captured["from"] == "now-7d"
-    assert captured["timeout"] == 30
+    assert not hasattr(mp, "_EARNED_P75_SQL")
 
 
 def test_legacy_median_cache_cannot_supply_earned_p75(monkeypatch, tmp_path):

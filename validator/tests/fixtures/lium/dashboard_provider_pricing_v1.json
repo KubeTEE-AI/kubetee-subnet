@@ -1,0 +1,57 @@
+{
+ "dashboard": {
+  "uid": "provider-pricing-v1",
+  "title": "Price your GPUs",
+  "version": 3,
+  "panels": [
+   {
+    "id": 4,
+    "type": "stat",
+    "title": "Median earned per GPU-hour, 7 days ($gpu_type)",
+    "targets": [
+     {
+      "datasource": {
+       "type": "grafana-postgresql-datasource",
+       "uid": "eflbe16w0qigwd"
+      },
+      "editorMode": "code",
+      "format": "table",
+      "rawQuery": true,
+      "rawSql": "WITH node7 AS (\n  SELECT executor_id, gpu_type, max(gpu_count) AS gpu_count,\n         avg(rented::int)::float8 AS rented_share,\n         0.95 * avg(CASE WHEN rented THEN asking_price_per_gpu ELSE 0 END)::float8 AS earned\n  FROM executor_price_history\n  WHERE snapshot_time > now() - interval '7 days' AND gpu_type IS NOT NULL AND (${gpu_type:sqlstring} = 'All' OR gpu_type = ${gpu_type:sqlstring}) AND (${tier:sqlstring} = 'All' OR tier = ${tier:sqlstring})\n  GROUP BY 1, 2\n  HAVING count(*) >= 96\n) SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY earned)::float8 AS \"Median earned\" FROM node7 HAVING count(*) >= 3",
+      "refId": "A"
+     }
+    ]
+   },
+   {
+    "id": 7,
+    "type": "table",
+    "title": "Utilisation and earnings by GPU type, last 7 days ($gpu_type)",
+    "targets": [
+     {
+      "datasource": {
+       "type": "grafana-postgresql-datasource",
+       "uid": "eflbe16w0qigwd"
+      },
+      "editorMode": "code",
+      "format": "table",
+      "rawQuery": true,
+      "rawSql": "WITH node7 AS (\n  SELECT executor_id, gpu_type, max(gpu_count) AS gpu_count,\n         avg(rented::int)::float8 AS rented_share,\n         0.95 * avg(CASE WHEN rented THEN asking_price_per_gpu ELSE 0 END)::float8 AS earned\n  FROM executor_price_history\n  WHERE snapshot_time > now() - interval '7 days' AND gpu_type IS NOT NULL AND (${gpu_type:sqlstring} = 'All' OR gpu_type = ${gpu_type:sqlstring}) AND (${tier:sqlstring} = 'All' OR tier = ${tier:sqlstring})\n  GROUP BY 1, 2\n  HAVING count(*) >= 96\n)\nSELECT gpu_type AS \"GPU type\",\n       count(*) AS \"Nodes\",\n       100 * percentile_cont(0.25) WITHIN GROUP (ORDER BY rented_share) AS \"Rented p25\",\n       100 * percentile_cont(0.50) WITHIN GROUP (ORDER BY rented_share) AS \"Rented median\",\n       100 * percentile_cont(0.75) WITHIN GROUP (ORDER BY rented_share) AS \"Rented p75\",\n       100 * percentile_cont(0.90) WITHIN GROUP (ORDER BY rented_share) AS \"Rented p90\",\n       percentile_cont(0.25) WITHIN GROUP (ORDER BY earned) AS \"Earned p25\",\n       percentile_cont(0.50) WITHIN GROUP (ORDER BY earned) AS \"Earned median\",\n       percentile_cont(0.75) WITHIN GROUP (ORDER BY earned) AS \"Earned p75\",\n       percentile_cont(0.90) WITHIN GROUP (ORDER BY earned) AS \"Earned p90\"\nFROM node7\nGROUP BY 1\nHAVING count(*) >= 3\nORDER BY sum(gpu_count) DESC",
+      "refId": "A"
+     }
+    ]
+   }
+  ],
+  "templating": {
+   "list": [
+    {
+     "name": "gpu_type",
+     "type": "query"
+    },
+    {
+     "name": "tier",
+     "type": "custom"
+    }
+   ]
+  }
+ }
+}
