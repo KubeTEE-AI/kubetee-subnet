@@ -74,10 +74,9 @@ KubeTEE requires the latest SEV-SNP for maximum security.
 
 > **Hardware acceptance policy (2026-10-16):** from now on, **only NVIDIA
 > Blackwell and NVIDIA Vera Rubin nodes are accepted** as new cluster capacity.
-> Hopper (H100/H200) is **DEPRECATED** — no new Hopper nodes are accepted —
-> so that every unit of cluster capacity is maximized for subnet miner
-> emissions. Existing Hopper nodes will be **removed as new Blackwell nodes are
-> onboarded** — target completion **November 2026**.
+> Hopper (H100/H200) is **NOT ACCEPTED and NOT REWARDED**: since validator
+> v1.6.0 (2026-12-13) an H100 or H200 node is not counted, has no price and
+> earns no emissions, and a cluster with only Hopper workers is not ready.
 
 **Supported GPUs (new capacity)**:
 - ✅ **NVIDIA B200** (Blackwell) - 192GB HBM3e
@@ -85,7 +84,7 @@ KubeTEE requires the latest SEV-SNP for maximum security.
 - ✅ **NVIDIA RTX PRO 6000 Blackwell Server Edition** - 96GB GDDR7 ECC, CC mode on, PCIe Gen5, 600W configurable
 - ✅ **NVIDIA Vera Rubin** (Rubin generation) - validate firmware and VBIOS against the [NVIDIA Secure AI Compatibility Matrix](https://docs.nvidia.com/nvtrust/index.html#guides); KubeTEE selects the supported CC-mode and driver combination
 
-**Deprecated (existing capacity only — NOT accepted for new nodes; removed as new Blackwell nodes are onboarded, target November 2026)**:
+**Not rewarded (since validator v1.6.0, 2026-12-13 — not accepted, not counted, no emissions)**:
 - ⛔ **NVIDIA H100** (Hopper) - 80GB HBM3
 - ⛔ **NVIDIA H200** (Hopper) - 141GB HBM3e
 
@@ -104,8 +103,8 @@ lspci -nn | grep -i nvidia
 # For B300: Look for [10de:3182] (B300 SXM6)
 # For Vera Rubin: check lspci device IDs against the NVIDIA Secure AI Matrix
 # For RTX PRO 6000: Look for [10de:2c2e] or [10de:2c33] (Blackwell Server)
-# For H100 [DEPRECATED]: Look for [10de:2330] or [10de:2331]
-# For H200 [DEPRECATED]: Look for [10de:2331]
+# For H100 [NOT REWARDED]: Look for [10de:2330] or [10de:2331]
+# For H200 [NOT REWARDED]: Look for [10de:2331]
 ```
 
 
@@ -137,7 +136,7 @@ lspci | grep -i nvidia | grep -i "3D controller\|VGA" | wc -l
 - ✅ 8x NVIDIA RTX PRO 6000 Blackwell Server Edition - 96GB GDDR7 ECC, CC mode on, PCIe Gen5, 600W configurable
 - ✅ 8x NVIDIA Vera Rubin (Rubin generation)
 
-**Deprecated (existing capacity only — NOT accepted for new nodes; removed as new Blackwell nodes are onboarded, target November 2026)**:
+**Not rewarded (since validator v1.6.0, 2026-12-13 — not accepted, not counted, no emissions)**:
 - ⛔ 8x NVIDIA H100 (Hopper) - 80GB HBM3
 - ⛔ 8x NVIDIA H200 (Hopper) - 141GB HBM3e
 
@@ -156,10 +155,10 @@ lspci -nn | grep -i nvidia | awk -F'[][]' '{print $2}' | sort -u
 
 ### ✅ 5. Latest Firmware (MANDATORY)
 
-**Requirement**: Latest firmware for HGX B200/B300 and Vera Rubin systems (DGX H100/H200 firmware guidance is kept for deprecated Hopper nodes)
+**Requirement**: Latest firmware for HGX B200/B300 and Vera Rubin systems (DGX H100/H200 firmware guidance is kept for reference only; Hopper nodes are not rewarded)
 
 **Update firmware BEFORE node registration** using the official guide:
-- **[NVIDIA DGX H100/H200 Firmware Update Guide](https://docs.nvidia.com/dgx/dgxh100-fw-update-guide/)** (deprecated Hopper nodes)
+- **[NVIDIA DGX H100/H200 Firmware Update Guide](https://docs.nvidia.com/dgx/dgxh100-fw-update-guide/)** (Hopper; reference only, not rewarded)
 - For HGX B200/B300 and Vera Rubin systems, follow your OEM/HGX firmware update procedure (BIOS/BMC, GPU firmware, PCIe switches and retimers)
 
 **Confidential Computing firmware compatibility** (authoritative source: **[NVIDIA Trusted Computing Solutions — Guides](https://docs.nvidia.com/nvtrust/index.html#guides)**, including the Secure AI Compatibility Matrix):
@@ -192,9 +191,9 @@ nvfwupd --query
 
 ---
 
-### ✅ 6. PPCIe mode on existing H100/H200 nodes — KubeTEE-managed
+### 6. PPCIe mode on H100/H200 nodes — reference only (Hopper is not rewarded)
 
-On existing H100/H200 nodes, KubeTEE validates PPCIe (Protected PCIe) mode as part of the supported CC configuration. Blackwell and Vera Rubin use their own CC modes (see the NVIDIA Secure AI Compatibility Matrix).
+Hopper (H100/H200) nodes are not rewarded since validator v1.6.0. For reference, their CC configuration used PPCIe (Protected PCIe) mode. Blackwell and Vera Rubin use their own CC modes (see the NVIDIA Secure AI Compatibility Matrix).
 
 **What is PPCIe?**
 - Protected PCIe mode for confidential computing
@@ -291,7 +290,7 @@ lspci | grep -i nvidia | grep -i "3D controller\|VGA" | wc -l
 lspci -nn | grep -i nvidia
 # All should show one of:
 #   [10de:2901]/[10de:2909] (B200), [10de:3182] (B300)
-#   ([10de:2330]/[10de:2331] = H100/H200 — deprecated hardware, existing nodes only)
+#   ([10de:2330]/[10de:2331] = H100/H200 — not rewarded since validator v1.6.0)
 
 # 5. Verify firmware (DGX systems)
 nvfwupd --query
@@ -397,7 +396,7 @@ nvfwupd --query
 |-------------|---------------|---------------|
 | **CPU** | Intel 6th Gen (Granite Rapids), AMD 6th Gen EPYC 9006 (Venice/Verano) | Intel 5th Gen (deprecated), AMD 5th/4th Gen (deprecated), Intel ≤4th Gen, AMD ≤3rd Gen |
 | **Confidential Computing** | TDX (Intel), SEV-SNP ONLY (AMD) | No TDX/SNP, older SEV/SEV-ES |
-| **GPU Model** | B200, B300, RTX PRO 6000 Blackwell, Vera Rubin | H100/H200 (deprecated — existing nodes only), A100, V100, others |
+| **GPU Model** | B200, B300, RTX PRO 6000 Blackwell, Vera Rubin | H100/H200 (not rewarded since validator v1.6.0), A100, V100, others |
 | **GPU Count** | Exactly 8 | 1-7, 9+ |
 | **GPU Uniformity** | All same model | Mixed models |
 | **Firmware** | Latest (25.10.1+) | Outdated versions |
@@ -419,7 +418,7 @@ nvfwupd --query
 |---|---|---|
 | **Total nodes** | **3 minimum** — 3 nodes of the **same GPU type** | A cluster is 3 nodes of one GPU type. Each node is a combined control-plane + etcd + worker that runs the tech stack (GPU Operator, Kata/CoCo, Longhorn, Armada Executor, monitoring), serves inference, and runs AI job workloads. Three is the etcd-quorum minimum and the HA minimum for that GPU type. Fewer nodes cannot hold quorum or survive a node loss. |
 | **Control-plane + etcd nodes** | **3** (combined control-plane + etcd + worker role — the same 3 GPU nodes) | 3 nodes give etcd quorum with 1-node failure tolerance (lose 1 of 3 and still have quorum). These nodes are **not** idle control-plane nodes — every one is an 8-GPU worker that runs the tech stack and serves inference, so none of the cluster's GPU capacity is "wasted" on control-plane duty alone. |
-| **GPU worker nodes — one GPU type** | **3 nodes of the same GPU type** (8x B200/B300/RTX PRO 6000 Blackwell/Vera Rubin per node — Hopper deprecated) | Every node carries the **same GPU type** so NVLink/NVSwitch topology, the CC firmware path, and scheduling stay uniform. A cluster that serves more than one GPU type needs **3 nodes per type** (e.g. 3 B300 + 3 Vera Rubin = 6 nodes). Each 8-GPU node can run one large confidential workload or several smaller ones. |
+| **GPU worker nodes — one GPU type** | **3 nodes of the same GPU type** (8x B200/B300/RTX PRO 6000 Blackwell/Vera Rubin per node — Hopper not rewarded) | Every node carries the **same GPU type** so NVLink/NVSwitch topology, the CC firmware path, and scheduling stay uniform. A cluster that serves more than one GPU type needs **3 nodes per type** (e.g. 3 B300 + 3 Vera Rubin = 6 nodes). Each 8-GPU node can run one large confidential workload or several smaller ones. |
 | **Co-location** | All nodes in a **single data center** | Multi-GPU NVLink/NVSwitch passthrough requires low latency; cross-DC NVLink is unsupported. One cluster = one DC. |
 | **Network** | All nodes on the same L2 / low-latency fabric | VFIO passthrough, Kata sandbox creation, and in-guest NVLink all depend on local fabric; high-latency cross-DC links cause sandbox timeouts and degraded GPU topology |
 
@@ -441,7 +440,7 @@ nvfwupd --query
 
 > **Networking: high-bandwidth Ethernet is the fabric.** 100/400GbE is the baseline at every scale. If a miner provides an RDMA-capable fabric anyway, it **must be RoCE (RDMA over Converged Ethernet)**. Kernel-bypass RDMA into Confidential Computing guest memory does not work until **TDX Connect is GA on 6th-Generation Intel Xeon (Granite Rapids)**. Our 2026-09-15/16 HCA-passthrough PoC on 8×H200 TDX + PPCIE (kata 4.1.0 and 4.2.0) proved the full device pipeline works (vfio-pci bind → device plugin → CDI → 4×CX7 ACTIVE at 400 Gb/s NDR) but the first memory-registration call on the NIC fails with `EFAULT` — the NIC cannot DMA into encrypted guest memory. Until the TDX Connect hardware path is GA, confidential workloads run over ordinary TCP (NCCL NET/Socket) on the Ethernet fabric; enable jumbo frames for throughput (measured on our 8×H200 fleet: MTU 9000 gives 5.8× non-CC and 3.1× CC pod-to-pod over the Calico overlay).
 
-> **One cluster per hotkey.** A miner may operate multiple clusters, but each cluster must have its own Bittensor hotkey (one cluster per hotkey, enforced by the validator's `kubetee.ai/hotkey` label binding). Multiple clusters = multiple hotkeys = multiple DCs. As the fleet moves to **Blackwell-only nodes and multi-cluster operation**, new clusters are Blackwell (B200/B300/RTX PRO 6000/Vera Rubin) at the **3-node same-type** minimum above; existing Hopper clusters are windowed out as Blackwell clusters come online (target November 2026).
+> **One cluster per hotkey.** A miner may operate multiple clusters, but each cluster must have its own Bittensor hotkey (one cluster per hotkey, enforced by the validator's `kubetee.ai/hotkey` label binding). Multiple clusters = multiple hotkeys = multiple DCs. As the fleet moves to **Blackwell-only nodes and multi-cluster operation**, new clusters are Blackwell (B200/B300/RTX PRO 6000/Vera Rubin) at the **3-node same-type** minimum above; Hopper (H100/H200) is not rewarded since validator v1.6.0 (2026-12-13).
 
 See [Miner Onboarding](MINER-ONBOARDING.md) for BIOS and OS preparation, SSH handoff, and KubeTEE-managed registration. See the README [For Miners (Infrastructure)](../README.md#for-miners-infrastructure) section for platform requirements.
 
@@ -466,7 +465,7 @@ See [Miner Onboarding](MINER-ONBOARDING.md) for BIOS and OS preparation, SSH han
 
 **To register a GPU node to KubeTEE**:
 
-1. ✅ **Hardware**: 8x B200, B300, RTX PRO 6000 Blackwell, or Vera Rubin GPUs on Intel 6th Gen Xeon (Granite Rapids) OR AMD 6th Gen EPYC 9006 ("Venice" / "Verano") — Hopper H100/H200 GPUs and Intel 5th Gen, AMD 5th Gen (Turin), AMD 4th Gen (Genoa) CPUs are **deprecated** and not accepted for new nodes (existing Hopper nodes are removed as Blackwell nodes are onboarded — target November 2026). **3 nodes of the same GPU type per cluster** (see [Cluster Architecture & High Availability](#cluster-architecture--high-availability))
+1. ✅ **Hardware**: 8x B200, B300, RTX PRO 6000 Blackwell, or Vera Rubin GPUs on Intel 6th Gen Xeon (Granite Rapids) OR AMD 6th Gen EPYC 9006 ("Venice" / "Verano") — Hopper H100/H200 GPUs and Intel 5th Gen, AMD 5th Gen (Turin), AMD 4th Gen (Genoa) CPUs are not accepted; Hopper is **not rewarded** since validator v1.6.0 (2026-12-13), and the listed CPU generations are **deprecated** (existing capacity only). **3 nodes of the same GPU type per cluster** (see [Cluster Architecture & High Availability](#cluster-architecture--high-availability))
 2. ✅ **Firmware**: Latest version from [NVIDIA DGX Firmware Guide](https://docs.nvidia.com/dgx/dgxh100-fw-update-guide/) (Hopper) or your OEM/HGX procedure
 3. ✅ **BIOS**: TDX/SGX (or SEV-SNP where supported), compatible firmware, SGX auto-registration disabled; follow [MINER-ONBOARDING.md](MINER-ONBOARDING.md)
 4. ✅ **OS**: Plain Ubuntu 26.04 LTS with the stock kernel and no NVIDIA software or custom host hardening
