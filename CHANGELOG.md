@@ -78,6 +78,60 @@ and versioning policy lives in
   issuance-driven halving and that burn is the terminal alternative.
 - README roadmap: the Gamma integration item is ticked.
 
+## [1.6.2] - 2026-12-13
+
+### Changed
+
+- Lium is read through the saved query of its public dashboard ("Price your
+  GPUs", panel "Utilisation and earnings by GPU type, last 7 days"). Lium no
+  longer runs other queries without signing in. The statistic is unchanged:
+  Earned p75 per GPU type, B300 from the SXM6 AC row only.
+- If Lium changes that query, or its answer lacks the expected columns, has
+  a GPU type with fewer than 3 nodes or a rate that is not a number between
+  0 and 100 USD per GPU-hour, the read stops and the last rates are carried
+  as in 1.6.1. Only the publishing validator is affected.
+
+## [1.6.1] - 2026-12-13
+
+### Fixed
+
+- The publishing validator no longer stops when Lium is unreachable and it
+  has no accepted previous snapshot (a new pod after an upgrade, or after an
+  outage of more than one epoch). It carries Lium's last rates from the
+  published `market.json`, with their true source epoch, or publishes
+  without Lium.
+- `market.json` written by 1.6.0 kept Hopper rows in `targon_raw`, so
+  validators on 1.4.x and 1.5.0 rejected it. 1.6.1 publishes rewarded
+  classes only. Do not run 1.6.0 as the publisher.
+
+### Added
+
+- Lium rates older than 140 epochs (7 days) are no longer carried; the class
+  is then priced from Targon, Chutes and the floor
+  (`KUBETEE_LIUM_MAX_AGE_EPOCHS`).
+- A WARNING and three gauges per provider when an observation is older than
+  3 epochs or the provider is absent: `kubetee_market_source_age_epochs`,
+  `kubetee_market_source_classes`, `kubetee_market_source_stale`
+  (`KUBETEE_MARKET_STALE_WARN_EPOCHS`).
+
+## [1.6.0] - 2026-12-13 (withdrawn; use 1.6.1 or later)
+
+### Changed
+
+- Hopper GPUs (H100, H200) are no longer rewarded. They are not counted, have
+  no price and earn no weight; a cluster needs a B200, B300 or RTX6000 worker
+  to be ready. `market.json`, `price-card.json`, `payout.json` and the
+  dashboard carry no Hopper entry.
+- Targon input: when no node is paid for a class (no positive `PAYOUT/h`), the
+  validator uses the Target price (`targetPrice`) of the class's TDX VM row.
+  With no Target price either, Targon gives no price for that class. Maximum
+  is no longer a fallback. The legacy v1.3.x `payout.json` stays Maximum-only.
+- `market.json` stays version 3.
+- SDK: bittensor 11.3.11 and bittensor-core 0.1.18 (from 11.3.8 / 0.1.15).
+  This is the pair published with subtensor v501 (runtime 500 and 501:
+  `transaction_version` 3).
+- Base image: `python:3.14.11-slim-trixie`, pinned by digest.
+
 ## [1.5.0] - 2026-12-08
 
 ### Added

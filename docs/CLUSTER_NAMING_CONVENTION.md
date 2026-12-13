@@ -146,7 +146,7 @@ labels:
   # Optional infrastructure labels
   kubetee.ai/tee-enabled: <true|false>
   kubetee.ai/gpu-enabled: <true|false>
-  kubetee.ai/gpu-type: <h100|h200|b200|b300>
+  kubetee.ai/gpu-type: <h100|h200|b200|b300>  # optional; h100/h200 (Hopper) are not rewarded since validator v1.6.0
 ```
 
 ## Why Use Both Name and Labels?

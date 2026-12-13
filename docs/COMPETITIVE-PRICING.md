@@ -38,6 +38,8 @@ SN90 is **Blackwell-only**. The classes priced for miners are:
 | `B200` | NVIDIA B200 |
 | `RTX6000` | NVIDIA RTX PRO 6000 Blackwell |
 
+Hopper GPUs (H100, H200) are not rewarded since validator v1.6.0: they are not counted, have no price and earn no weight.
+
 Every price, floor and example in this document is per GPU-hour, in USD.
 
 ## Why competitive pricing matters
@@ -52,8 +54,8 @@ All three signals are **what a miner of that GPU class earns** on the competing 
 
 | Provider | Source | Field the validator uses | Per-class rule |
 |----------|--------|--------------------------|----------------|
-| **Targon (SN4)** | `https://stats.targon.com/api/trpc/statistics.getSnapshot`, the endpoint behind Targon's `/targets` page | `PAYOUT/h` (`unitRate`) per SKU | Highest positive `PAYOUT/h` across the class's SKUs. With none, the TDX VM row's offered Maximum (`maxPrice`). `targetPrice` is never read |
-| **Lium (SN51)** | Lium's public Grafana (`grafana.lium.io`), the "Utilisation and earnings by GPU type, last 7 days" panel, anonymous read | **Earned p75**: 95% of the asking price while rented, idle time excluded, 75th percentile over nodes with at least 96 samples in 7 days, at least 3 nodes per type | Highest GPU type in the class. For B300 only `NVIDIA B300 SXM6 AC` counts; B300 PC rows are ignored |
+| **Targon (SN4)** | `https://stats.targon.com/api/trpc/statistics.getSnapshot`, the endpoint behind Targon's `/targets` page | `PAYOUT/h` (`unitRate`) per SKU | Highest positive `PAYOUT/h` across the class's SKUs. With none, the Target price (`targetPrice`) of the class's TDX VM row. With no Target price either, Targon gives no price for the class. Maximum (`maxPrice`) is not used (since v1.6.0) |
+| **Lium (SN51)** | Lium's public Grafana (`grafana.lium.io`), the "Utilisation and earnings by GPU type, last 7 days" panel of the "Price your GPUs" dashboard, anonymous read. Since v1.6.2 the validator sends that panel's own saved query, unchanged; Lium runs no other query without signing in | **Earned p75**: 95% of the asking price while rented, idle time excluded, 75th percentile over nodes with at least 96 samples in 7 days, at least 3 nodes per type | Highest GPU type in the class. For B300 only `NVIDIA B300 SXM6 AC` counts; B300 PC rows are ignored |
 | **Chutes (SN64)** | `api.chutes.ai` (nodes, per-chute miner stats, chute catalog) and the SN64 metagraph from Taostats | 24-hour miner payout per earning GPU-hour, for miners serving TEE chutes | Median over miners of that class |
 
 The previous `stats.targon.com/api/miners` endpoint is retired: it listed only classes with supplied capacity, so B200 and RTX6000 had no live price.
@@ -91,7 +93,7 @@ If every validator polled the providers itself, they would sample at different m
 
 1. The **subnet-owner validator** reads Targon, Lium and Chutes at most once per chain epoch and writes `market.json` (version 3) to a public bucket on [Hippius (SN75)](https://docs.hippius.com/storage/s3/integration) S3. A validator holding the Hippius write key publishes; every other validator reads.
 2. **Readers never call a provider.** Each one fetches the snapshot for the **current** chain epoch and prices from it, so every honest validator computes the same prices.
-3. The snapshot carries the floors, each provider's per-class values, and a `source_epochs` map. If a provider was unreachable, the publisher may carry its last good observation forward, but it records the older epoch it came from. A carried-forward Chutes sample is explicitly marked `stale`. An old value is never relabelled as new.
+3. The snapshot carries the floors, each provider's per-class values, and a `source_epochs` map. If a provider was unreachable, the publisher may carry its last good observation forward, but it records the older epoch it came from. A carried-forward Chutes sample is explicitly marked `stale`. An old value is never relabelled as new. Lium rates are carried for at most 140 epochs (7 days, the window of the figure itself); after that the snapshot has no Lium value until a read works again.
 
 A reader rejects the whole snapshot if the version is not 3, the epoch is not the current chain epoch, a class is unknown, a value is negative or not a number, a source epoch is later than the pricing epoch, or the Chutes sample does not match its own epoch bucket.
 
@@ -101,7 +103,9 @@ The snapshot is unsigned. It is public aggregate data from public APIs. Its inte
 
 | Situation | Behaviour |
 |-----------|-----------|
-| A provider is unreachable (publisher) | Its last good observation is carried forward, with its older `source_epoch` recorded |
+| A provider is unreachable (publisher) | Its last good observation is carried forward, with its older `source_epoch` recorded. Lium: for at most 140 epochs, then it is left out |
+| Lium changes its dashboard query or answer (publisher) | Treated as unreachable: the validator does not send a query it has not checked |
+| A provider's observation is older than 3 epochs, or the provider is absent | Every validator logs a WARNING and sets `kubetee_market_source_stale{provider}` to 1 |
 | No provider usable for a class | The class pays its floor |
 | No `market.json` for the current epoch, or it fails validation | Cycle skipped (`skip_total{reason="market"}`); previous on-chain weights persist |
 | Taostats TAO/USD unavailable | Cycle skipped; previous on-chain weights persist |
