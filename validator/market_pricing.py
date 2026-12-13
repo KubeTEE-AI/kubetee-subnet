@@ -11,14 +11,16 @@ class below the floor — or both are dark for it — the class pays the floor.
 
 Lium input (owner decision 2026-11-07):
 - field: **Earned p75** from "Utilisation and earnings by GPU type, last
-  7 days" (panel 7 of grafana.lium.io's `price-your-gpus` dashboard),
+  7 days" (panel 7 of grafana.lium.io's "Price your GPUs" dashboard),
   with its GPU type variable set to All. This is estimated rental earnings
   per listed GPU-hour: 95% of asking price while rented; idle pay excluded.
 - SKU rule: B300 uses ONLY `NVIDIA B300 SXM6 AC`; every B300 PC row is
   ineligible, independent of its price. Other multi-SKU classes take their
   highest type value.
-- source: Lium's public Grafana (`grafana.lium.io`), anonymous read —
-  same query the dashboard runs against `executor_price_history`.
+- source: Lium's public Grafana (`grafana.lium.io`), anonymous read. Since
+  v1.6.2 the validator sends the panel's own saved query (read from the
+  dashboard definition `provider-pricing-v1`), never SQL of its own: Lium
+  refuses ad-hoc queries without signing in.
 
 The legacy `TargonPayoutFeed` uses Maximum (`maxPrice`) only. The shared
 snapshot uses /targets PAYOUT/h (`unitRate`) and, when hourly is missing or
@@ -34,7 +36,9 @@ the switch on the published card (`scripts/set_pricing_flags.py --lium on`)
 from __future__ import annotations
 
 import json
+import math
 import os
+import time
 import urllib.request
 
 # The markup over the winning market price (the "+10%").
@@ -42,34 +46,58 @@ MARKET_MARKUP_FRAC = 0.10
 CACHE_METRIC = "lium-earned-p75-7d"
 
 _LIUM_QUERY_URL = "https://grafana.lium.io/api/ds/query"
+# Lium runs, without signing in, only the saved queries of its public
+# dashboards (ad-hoc SQL is refused with HTTP 403 since 2026-12). The
+# validator therefore sends no SQL of its own: it reads the saved query of
+# the "Utilisation and earnings by GPU type, last 7 days" panel from the
+# dashboard definition and sends that back unchanged, with the dashboard's
+# two variables set to All.
+_LIUM_DASHBOARD_URL = (
+    "https://grafana.lium.io/api/dashboards/uid/provider-pricing-v1"
+)
+_LIUM_PANEL_ID = 7
 _LIUM_DATASOURCE = {
     "type": "grafana-postgresql-datasource",
     "uid": "eflbe16w0qigwd",
 }
 _USER_AGENT = "kubetee-validator/0.1"
+_TIMEOUT_SECONDS = 30
+_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+_MAX_SQL_CHARS = 8192
+_SEVEN_DAYS_MS = 7 * 24 * 3600 * 1000
 
-# Lium's own panel-7 query with $gpu_type = 'All', reduced to the selected
-# Earned p75 column. Each node contributes its seven-day earned average;
-# the percentile is over nodes, grouped by GPU type. Keep Lium's listing
-# coverage (>=96 samples) and display minimum (>=3 nodes per type).
-_EARNED_P75_SQL = """
-WITH node7 AS (
-  SELECT executor_id, gpu_type, max(gpu_count) AS gpu_count,
-         avg(rented::int)::float8 AS rented_share,
-         0.95 * avg(CASE WHEN rented THEN asking_price_per_gpu ELSE 0 END)::float8 AS earned
-  FROM executor_price_history
-  WHERE snapshot_time > now() - interval '7 days' AND gpu_type IS NOT NULL AND ('All' = 'All' OR gpu_type = 'All')
-  GROUP BY 1, 2
-  HAVING count(*) >= 96
+# The only substitution ever made in Lium's SQL: these two variable tokens,
+# each replaced by the SQL string literal 'All'. Nothing from a response is
+# interpolated or executed.
+_PANEL_VARIABLES = ("${gpu_type:sqlstring}", "${tier:sqlstring}")
+_ALL = "'All'"
+
+# What the saved query must still say, compared with whitespace collapsed.
+# These fragments ARE the statistic the price rule uses: each node's 7-day
+# earned average (95% of the asking price while rented, idle time as zero),
+# nodes listed for at least 96 snapshots, the 75th percentile over nodes of
+# a GPU type, types with at least 3 nodes. If Lium edits any of them the
+# feed stops and the last rates are carried, so the statistic cannot change
+# without a validator release.
+_REQUIRED_SQL = (
+    "FROM executor_price_history",
+    "snapshot_time > now() - interval '7 days'",
+    "0.95 * avg(CASE WHEN rented THEN asking_price_per_gpu ELSE 0 END)"
+    "::float8 AS earned",
+    "(${gpu_type:sqlstring} = 'All' OR gpu_type = ${gpu_type:sqlstring})",
+    "(${tier:sqlstring} = 'All' OR tier = ${tier:sqlstring})",
+    "GROUP BY 1, 2 HAVING count(*) >= 96",
+    'SELECT gpu_type AS "GPU type", count(*) AS "Nodes",',
+    'percentile_cont(0.75) WITHIN GROUP (ORDER BY earned) AS "Earned p75"',
+    "FROM node7 GROUP BY 1 HAVING count(*) >= 3",
 )
-SELECT gpu_type AS "GPU type",
-       count(*) AS "Nodes",
-       percentile_cont(0.75) WITHIN GROUP (ORDER BY earned) AS "Earned p75"
-FROM node7
-GROUP BY 1
-HAVING count(*) >= 3
-ORDER BY sum(gpu_count) DESC
-""".strip()
+_REQUIRED_FIELDS = ("GPU type", "Nodes", "Earned p75")
+# Lium's own display minimum (the saved query's HAVING count(*) >= 3). A
+# row with fewer nodes means the query no longer applies it.
+MIN_NODES_PER_TYPE = 3
+# Sanity bound on a $/GPU/hour figure; above it the unit or the column is
+# not what the rule expects.
+MAX_PLAUSIBLE_USD = 100.0
 
 
 class MarketFeedError(RuntimeError):
@@ -142,37 +170,168 @@ def parse_market_response(payload: dict) -> dict[str, float]:
     raise MarketFeedError("lium grafana: no data frame")
 
 
-def fetch_lium_per_card_usd() -> dict[str, float]:
-    """Live per-class seven-day Earned p75 ($/card/hr) from Lium."""
-    body = json.dumps(
-        {
-            "queries": [
-                {
-                    "refId": "A",
-                    "datasource": _LIUM_DATASOURCE,
-                    "format": "table",
-                    "rawSql": _EARNED_P75_SQL,
-                }
-            ],
-            "from": "now-7d",
-            "to": "now",
-        }
-    ).encode("utf-8")
-    request = urllib.request.Request(
-        _LIUM_QUERY_URL,
-        data=body,
-        headers={
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": _USER_AGENT,
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        payload = json.loads(response.read())
+def _get_json(request: urllib.request.Request) -> dict:
+    with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
+        raw = response.read(_MAX_RESPONSE_BYTES + 1)
+    if len(raw) > _MAX_RESPONSE_BYTES:
+        raise MarketFeedError("lium grafana: response too large")
+    try:
+        payload = json.loads(raw)
+    except ValueError as exc:
+        raise MarketFeedError("lium grafana: response is not JSON") from exc
     if not isinstance(payload, dict):
         raise MarketFeedError("lium grafana: unexpected payload")
-    return parse_market_response(payload)
+    return payload
+
+
+def _walk_panels(panels):
+    for panel in panels if isinstance(panels, list) else []:
+        if isinstance(panel, dict):
+            yield panel
+            yield from _walk_panels(panel.get("panels"))
+
+
+def _collapse(text: str) -> str:
+    return " ".join(text.split())
+
+
+def saved_panel_query(dashboard: dict) -> dict:
+    """The one query to send, built from Lium's dashboard definition.
+
+    Raises MarketFeedError unless the panel is there and its saved SQL still
+    computes the statistic the price rule uses. The SQL is sent back as
+    saved; only the two variable tokens are replaced, by 'All'.
+    """
+    definition = dashboard.get("dashboard")
+    if not isinstance(definition, dict):
+        raise MarketFeedError("lium grafana: no dashboard definition")
+    panels = [
+        panel
+        for panel in _walk_panels(definition.get("panels"))
+        if panel.get("id") == _LIUM_PANEL_ID
+    ]
+    if len(panels) != 1:
+        raise MarketFeedError("lium grafana: earnings panel not found")
+    targets = panels[0].get("targets")
+    if (
+        not isinstance(targets, list)
+        or len(targets) != 1
+        or not isinstance(targets[0], dict)
+    ):
+        raise MarketFeedError("lium grafana: panel has no single query")
+    target = targets[0]
+    if target.get("datasource") != _LIUM_DATASOURCE:
+        raise MarketFeedError("lium grafana: panel datasource changed")
+    if target.get("format") != "table" or target.get("refId") != "A":
+        raise MarketFeedError("lium grafana: panel query shape changed")
+    sql = target.get("rawSql")
+    if not isinstance(sql, str) or not 0 < len(sql) <= _MAX_SQL_CHARS:
+        raise MarketFeedError("lium grafana: panel has no saved SQL")
+    collapsed = _collapse(sql)
+    for fragment in _REQUIRED_SQL:
+        if _collapse(fragment) not in collapsed:
+            raise MarketFeedError(
+                "lium grafana: saved query changed (missing: "
+                + fragment[:48]
+                + ")"
+            )
+    if not collapsed.upper().startswith("WITH NODE7 AS (") or ";" in sql:
+        raise MarketFeedError("lium grafana: saved query is not one SELECT")
+    for token in _PANEL_VARIABLES:
+        sql = sql.replace(token, _ALL)
+    if "$" in sql:
+        # Another dashboard variable or macro: its value is not ours to set.
+        raise MarketFeedError("lium grafana: saved query has a new variable")
+    return {
+        "refId": "A",
+        "datasource": dict(_LIUM_DATASOURCE),
+        "rawSql": sql,
+        "format": "table",
+    }
+
+
+def parse_panel_response(payload: dict) -> dict[str, float]:
+    """Per-class Earned p75 from the saved panel's frame, checked strictly.
+
+    Same class rules as before (``_per_class_from_rows``). The frame must
+    carry the three expected columns, and every row of a priced GPU type
+    must have at least ``MIN_NODES_PER_TYPE`` nodes and a finite,
+    non-negative rate under ``MAX_PLAUSIBLE_USD``; otherwise the whole read
+    fails and the publisher carries the last rates. A rate of exactly 0 (a
+    type nobody rented in 7 days) is skipped as before.
+    """
+    result = (payload.get("results") or {}).get("A")
+    if not isinstance(result, dict) or result.get("status") not in (None, 200):
+        raise MarketFeedError("lium grafana: no query result")
+    frames = result.get("frames")
+    if not isinstance(frames, list) or len(frames) != 1:
+        raise MarketFeedError("lium grafana: expected one data frame")
+    try:
+        fields = [field["name"] for field in frames[0]["schema"]["fields"]]
+        columns = frames[0]["data"]["values"]
+    except (KeyError, TypeError) as exc:
+        raise MarketFeedError("lium grafana: malformed data frame") from exc
+    if (
+        not isinstance(columns, list)
+        or len(columns) != len(fields)
+        or any(name not in fields for name in _REQUIRED_FIELDS)
+        or any(not isinstance(column, list) for column in columns)
+        or len({len(column) for column in columns}) != 1
+    ):
+        raise MarketFeedError("lium grafana: frame lacks the expected columns")
+    rows = [dict(zip(fields, values)) for values in zip(*columns)]
+    for row in rows:
+        if _class_of_type(row.get("GPU type", "")) is None:
+            continue
+        nodes, value = row.get("Nodes"), row.get("Earned p75")
+        if type(nodes) is not int or nodes < MIN_NODES_PER_TYPE:
+            raise MarketFeedError("lium grafana: implausible node count")
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or not 0 <= value < MAX_PLAUSIBLE_USD
+        ):
+            raise MarketFeedError("lium grafana: implausible earned rate")
+    per_class = _per_class_from_rows(rows)
+    if not per_class:
+        raise MarketFeedError("lium grafana: no usable per-class data")
+    return per_class
+
+
+def fetch_lium_per_card_usd() -> dict[str, float]:
+    """Live per-class seven-day Earned p75 ($/card/hr) from Lium.
+
+    Two anonymous requests: the dashboard definition, then its saved
+    earnings query. Any failure raises; the publisher then carries the last
+    rates (see ``Validator._lium_fallback``).
+    """
+    headers = {"Accept": "application/json", "User-Agent": _USER_AGENT}
+    query = saved_panel_query(
+        _get_json(
+            urllib.request.Request(
+                _LIUM_DASHBOARD_URL, headers=headers, method="GET"
+            )
+        )
+    )
+    now_ms = int(time.time() * 1000)
+    body = json.dumps(
+        {
+            "queries": [query],
+            "from": str(now_ms - _SEVEN_DAYS_MS),
+            "to": str(now_ms),
+        }
+    ).encode("utf-8")
+    return parse_panel_response(
+        _get_json(
+            urllib.request.Request(
+                _LIUM_QUERY_URL,
+                data=body,
+                headers={**headers, "Content-Type": "application/json"},
+                method="POST",
+            )
+        )
+    )
 
 
 def _cache_path() -> str:

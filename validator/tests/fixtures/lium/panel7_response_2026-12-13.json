@@ -1,0 +1,267 @@
+{
+ "results": {
+  "A": {
+   "status": 200,
+   "frames": [
+    {
+     "schema": {
+      "refId": "A",
+      "meta": {
+       "typeVersion": [
+        0,
+        0
+       ],
+       "executedQueryString": "WITH node7 AS (\n  SELECT executor_id, gpu_type, max(gpu_count) AS gpu_count,\n         avg(rented::int)::float8 AS rented_share,\n         0.95 * avg(CASE WHEN rented THEN asking_price_per_gpu ELSE 0 END)::float8 AS earned\n  FROM executor_price_history\n  WHERE snapshot_time > now() - interval '7 days' AND gpu_type IS NOT NULL AND ('All' = 'All' OR gpu_type = 'All') AND ('All' = 'All' OR tier = 'All')\n  GROUP BY 1, 2\n  HAVING count(*) >= 96\n)\nSELECT gpu_type AS \"GPU type\",\n       count(*) AS \"Nodes\",\n       100 * percentile_cont(0.25) WITHIN GROUP (ORDER BY rented_share) AS \"Rented p25\",\n       100 * percentile_cont(0.50) WITHIN GROUP (ORDER BY rented_share) AS \"Rented median\",\n       100 * percentile_cont(0.75) WITHIN GROUP (ORDER BY rented_share) AS \"Rented p75\",\n       100 * percentile_cont(0.90) WITHIN GROUP (ORDER BY rented_share) AS \"Rented p90\",\n       percentile_cont(0.25) WITHIN GROUP (ORDER BY earned) AS \"Earned p25\",\n       percentile_cont(0.50) WITHIN GROUP (ORDER BY earned) AS \"Earned median\",\n       percentile_cont(0.75) WITHIN GROUP (ORDER BY earned) AS \"Earned p75\",\n       percentile_cont(0.90) WITHIN GROUP (ORDER BY earned) AS \"Earned p90\"\nFROM node7\nGROUP BY 1\nHAVING count(*) >= 3\nORDER BY sum(gpu_count) DESC"
+      },
+      "fields": [
+       {
+        "name": "GPU type",
+        "type": "string",
+        "typeInfo": {
+         "frame": "string",
+         "nullable": true
+        }
+       },
+       {
+        "name": "Nodes",
+        "type": "number",
+        "typeInfo": {
+         "frame": "int64",
+         "nullable": true
+        }
+       },
+       {
+        "name": "Rented p25",
+        "type": "number",
+        "typeInfo": {
+         "frame": "float64",
+         "nullable": true
+        }
+       },
+       {
+        "name": "Rented median",
+        "type": "number",
+        "typeInfo": {
+         "frame": "float64",
+         "nullable": true
+        }
+       },
+       {
+        "name": "Rented p75",
+        "type": "number",
+        "typeInfo": {
+         "frame": "float64",
+         "nullable": true
+        }
+       },
+       {
+        "name": "Rented p90",
+        "type": "number",
+        "typeInfo": {
+         "frame": "float64",
+         "nullable": true
+        }
+       },
+       {
+        "name": "Earned p25",
+        "type": "number",
+        "typeInfo": {
+         "frame": "float64",
+         "nullable": true
+        }
+       },
+       {
+        "name": "Earned median",
+        "type": "number",
+        "typeInfo": {
+         "frame": "float64",
+         "nullable": true
+        }
+       },
+       {
+        "name": "Earned p75",
+        "type": "number",
+        "typeInfo": {
+         "frame": "float64",
+         "nullable": true
+        }
+       },
+       {
+        "name": "Earned p90",
+        "type": "number",
+        "typeInfo": {
+         "frame": "float64",
+         "nullable": true
+        }
+       }
+      ]
+     },
+     "data": {
+      "values": [
+       [
+        "NVIDIA B300 SXM6 AC",
+        "NVIDIA GeForce RTX 5090",
+        "NVIDIA H200",
+        "NVIDIA B200",
+        "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+        "NVIDIA L40S",
+        "NVIDIA RTX A6000",
+        "NVIDIA B300 SXM6 PC",
+        "NVIDIA H100 80GB HBM3",
+        "NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition",
+        "NVIDIA RTX 6000 Ada Generation",
+        "NVIDIA H100 PCIe",
+        "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "NVIDIA H200 NVL"
+       ],
+       [
+        107,
+        173,
+        36,
+        55,
+        51,
+        37,
+        26,
+        13,
+        27,
+        16,
+        17,
+        9,
+        11,
+        6
+       ],
+       [
+        78.09260774686307,
+        68.60986547085201,
+        50.57376951566612,
+        68.62707490584461,
+        32.6625386996904,
+        92.11309523809523,
+        55.282738095238095,
+        73.58916478555305,
+        63.988095238095234,
+        52.145784543325526,
+        8.18452380952381,
+        62.55924170616114,
+        70.22205588822355,
+        7.8360348857340725
+       ],
+       [
+        94.89603024574669,
+        86.54708520179372,
+        76.33928571428572,
+        88.78357030015798,
+        77.82738095238095,
+        99.25595238095238,
+        75,
+        89.05472636815921,
+        73.51190476190477,
+        69.34523809523809,
+        29.017857142857146,
+        76.63690476190477,
+        84.82142857142857,
+        40.61123473048453
+       ],
+       [
+        99.52035886818496,
+        99.85119047619048,
+        96.66967693565975,
+        99.6091395418927,
+        100,
+        100,
+        97.07269250712989,
+        93.84615384615384,
+        98.65146623621199,
+        98.66071428571428,
+        94.34523809523809,
+        80.95238095238095,
+        98.74608150470219,
+        56.715174892609795
+       ],
+       [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        95.48962291727565,
+        100,
+        100,
+        100,
+        90.94731111245538,
+        100,
+        71.10459696806161
+       ],
+       [
+        3.2029283216783213,
+        0.363459821428571,
+        1.8609039487918773,
+        3.880097148802159,
+        0.46447253720765347,
+        0.3447001488095237,
+        0.25002883184523866,
+        5.738775510204081,
+        1.2954234037201942,
+        0.670581122742758,
+        0.055923994038748114,
+        1.3389146919431276,
+        1.1080379820715711,
+        0.3759804173519737
+       ],
+       [
+        4.652816091954024,
+        0.4555806697108062,
+        2.6947061011904765,
+        4.875645161290317,
+        1.1090401785714283,
+        0.35885119047619046,
+        0.30870487500000077,
+        6.597384615384613,
+        1.7419545454545458,
+        0.9136182858296074,
+        0.19554166666666656,
+        1.4331428571428566,
+        1.2525231689088174,
+        1.3895840523439738
+       ],
+       [
+        6.607286518396485,
+        0.5224999999999987,
+        3.277073447893568,
+        5.794999999999995,
+        1.3888660714285728,
+        0.361,
+        0.37841379310344886,
+        7.167154340836006,
+        1.8886904761904761,
+        1.4357954545454557,
+        0.6753199404761903,
+        1.538095238095238,
+        1.4290374999999993,
+        1.8247403093129944
+       ],
+       [
+        7.6,
+        0.659813565045063,
+        3.6802685103144257,
+        6.14722851637765,
+        1.6340000000000052,
+        0.36768708708708725,
+        0.39900000000000113,
+        8.491970654627538,
+        2.6267839285714287,
+        1.5255133928571407,
+        0.8123348214285702,
+        1.8626790393805586,
+        1.567499999999998,
+        2.5056806959230746
+       ]
+      ]
+     }
+    }
+   ]
+  }
+ }
+}
