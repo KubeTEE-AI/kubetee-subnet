@@ -13,7 +13,8 @@ import time
 
 _DASHBOARD_VERSION = 1
 
-_GPU_ORDER = ["B300", "B200", "H200", "H100", "RTX6000"]
+# Rewarded classes only: Hopper (H100, H200) has no row since v1.6.0.
+_GPU_ORDER = ["B300", "B200", "RTX6000"]
 
 
 def _fmt(n, d=2):
@@ -246,8 +247,8 @@ tr:hover td{{background:rgba(79,156,255,0.04)}}
 </div>
 
 <div class="panel full">
-  <h2>v1.4.0 Targon input — PAYOUT/h; this SKU's Maximum only when hourly is missing or $0</h2>
-  <div style="font-size:13px;color:var(--muted);margin-bottom:10px">Target price is ignored. Legacy v1.3.x payout.json remains Maximum-only.</div>
+  <h2>Targon input — PAYOUT/h; the TDX VM Target price when no node is paid (hourly missing or $0)</h2>
+  <div style="font-size:13px;color:var(--muted);margin-bottom:10px">Maximum is not used. With no Target price either, Targon gives no price for the class. Legacy v1.3.x payout.json remains Maximum-only.</div>
   <div class="gpus">
 {_targon_chips}  </div>
 </div>

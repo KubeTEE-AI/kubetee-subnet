@@ -6,7 +6,8 @@ The documented eligibility contract is: eligible cluster carries a
 per hotkey), is not banned (`kubetee.ai/ban != "true"`), and has Ready etcd
 and control-plane roles. Capacity, scheduling, GPU, and confidential-runtime
 checks apply only to Ready worker nodes: >=72 CPU + >=1024 GiB, plus at least
-one schedulable 8-GPU (H100/H200/B200/B300) worker with vm-passthrough and a
+one schedulable 8-GPU worker of a rewarded class (B200/B300/RTX6000; Hopper
+is not rewarded since v1.6.0) with vm-passthrough and a
 confidential kata runtime handler. Dedicated etcd/control-plane nodes are
 neither validated nor weighted. There is NO
 minimum node-count gate (removed 2026-10-29 — the 3-node same-GPU-type
@@ -33,7 +34,11 @@ from datetime import datetime, timezone
 
 from rancher_client import hotkey_of, is_banned
 
+# Classes read from node labels. Hopper is still recognised so that a
+# Hopper node is named for what it is, but only _REWARDED_GPU_CLASSES make a
+# miner ready or earn (H100 and H200 are not rewarded since v1.6.0).
 _GPU_CLASSES = ("H100", "H200", "B200", "B300", "RTX6000")
+_REWARDED_GPU_CLASSES = ("B200", "B300", "RTX6000")
 _MIN_CPU_CORES = 72
 _MIN_MEM_GIB = 1024
 
@@ -417,13 +422,18 @@ def validate_miner(
         p.schedulable
         and p.vm_passthrough
         and p.kata_confidential_runtime
-        and p.gpu_class in _GPU_CLASSES
+        and p.gpu_class in _REWARDED_GPU_CLASSES
         for p in workers
     )
     if not gpu_ok:
         reasons.append(
-            "no schedulable 8-GPU (H100/H200/B200/B300) worker with "
+            "no schedulable 8-GPU (B200/B300/RTX6000) worker with "
             "vm-passthrough + confidential kata runtime"
+            + (
+                "; Hopper (H100/H200) is not rewarded"
+                if any(p.gpu_class in ("H100", "H200") for p in workers)
+                else ""
+            )
         )
 
     return Verdict(ready=not reasons, reasons=tuple(reasons))

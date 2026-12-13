@@ -40,9 +40,13 @@ def test_epoch_card_serializes_clamps_and_escapes():
         }
     }
     body = build_html(snapshot)
-    assert body.count("H200 · 4 miners") == 1
+    assert body.count("B200 · 2 miners") == 1
+    # Hopper is not rewarded (v1.6.0): no H200 or H100 row is drawn, even
+    # when an input still carries the class.
+    assert "H200" not in body and "H100" not in body
+    assert "$1.23/GPU/hr" not in body
     for gpu, value in (
-        ("H200", "$1.23/GPU/hr"),
+        ("B200", "$8.00/GPU/hr"),
         ("B300", "$99.00/GPU/hr"),
         ("RTX6000", "$1.50/GPU/hr"),
     ):
@@ -51,10 +55,10 @@ def test_epoch_card_serializes_clamps_and_escapes():
     card = body.split("Chutes SN64 · median earnings", 1)[1].split(
         "GPU inventory", 1
     )[0]
-    order = ["B300", "B200", "H200", "H100", "RTX6000"]
+    order = ["B300", "B200", "RTX6000"]
     positions = [card.index(gpu) for gpu in order]
     assert positions == sorted(positions)
-    assert "4 miner" in body
+    assert "3 miners" in body
     assert json.loads(
         json.dumps(build_dashboard_json(snapshot)["chutes_earnings"])
     )

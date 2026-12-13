@@ -458,15 +458,15 @@ def test_dashboard_renders_lium_panel():
         "tempo": 360,
         "hours_per_epoch": 1.2,
         "usd_per_alpha": 4.2,
-        "card": {"H200": 5.5},
-        "floors": {"H200": 4.125},
-        "effective_card": {"H200": 4.125},
-        "targon_payout": {"H200": 3.5},
-        "lium_payout": {"H200": 3.9},
+        "card": {"B200": 5.5},
+        "floors": {"B200": 4.125},
+        "effective_card": {"B200": 4.125},
+        "targon_payout": {"B200": 3.5},
+        "lium_payout": {"B200": 3.9},
         "lium_pricing": False,
         "targon_pricing": True,
         "miners": [],
-        "fleet_gpus": {"H200": 8},
+        "fleet_gpus": {"B200": 8},
         "miner_usd": 0.0,
         "owner_usd": 0.0,
         "total_pool_usd": 0.0,
@@ -480,8 +480,11 @@ def test_dashboard_renders_lium_panel():
     assert "display only" in html_out
     assert "$3.90" in html_out
     assert "PAYOUT/h" in html_out
+    assert "TDX VM Target price" in html_out
+    assert "Maximum is not used" in html_out
+    assert "Target price is ignored" not in html_out
     assert "payout.json remains Maximum-only" in html_out
     blob = _dashboard.build_dashboard_json(snapshot)
-    assert blob["lium_payout"] == {"H200": 3.9}
+    assert blob["lium_payout"] == {"B200": 3.9}
     assert blob["lium_pricing"] is False
     assert blob["targon_pricing"] is True
