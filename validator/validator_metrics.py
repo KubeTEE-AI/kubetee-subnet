@@ -308,3 +308,41 @@ def record_pool_crosscheck(metagraph_alpha, vector_alpha) -> None:
     MINER_POOL_CROSSCHECK.set(
         pool_crosscheck_ratio(metagraph_alpha, vector_alpha)
     )
+
+
+# Shared market inputs (v1.6.1): how old each provider's observation is and
+# how many rewarded classes it prices. Alert on age > N or on classes == 0.
+MARKET_SOURCE_AGE = Gauge(
+    "kubetee_market_source_age_epochs",
+    "Pricing epochs since the provider's rates in the shared market "
+    "snapshot were observed (0 = observed this epoch).",
+    ["provider"],
+)
+MARKET_SOURCE_CLASSES = Gauge(
+    "kubetee_market_source_classes",
+    "Rewarded GPU classes the provider prices in the shared market "
+    "snapshot (0 = the provider is absent).",
+    ["provider"],
+)
+MARKET_SOURCE_STALE = Gauge(
+    "kubetee_market_source_stale",
+    "1 when the provider's observation is older than the warning "
+    "threshold or the provider is absent, else 0.",
+    ["provider"],
+)
+
+
+def record_market_sources(
+    ages: dict[str, int], classes: dict[str, int], warn_epochs: int
+) -> list[str]:
+    """Set the per-provider gauges; return the providers that are stale."""
+    stale = []
+    for provider, age in ages.items():
+        count = classes.get(provider, 0)
+        is_stale = age > warn_epochs or count == 0
+        MARKET_SOURCE_AGE.labels(provider=provider).set(age)
+        MARKET_SOURCE_CLASSES.labels(provider=provider).set(count)
+        MARKET_SOURCE_STALE.labels(provider=provider).set(1 if is_stale else 0)
+        if is_stale:
+            stale.append(provider)
+    return stale

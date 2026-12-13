@@ -18,6 +18,7 @@ v1.6.0 (owner decisions 2026-12-13):
 
 from datetime import datetime, timezone
 import math
+import os
 
 # The rewarded GPU classes. Everything keyed by class is limited to these.
 GPU_TYPES = ("B300", "B200", "RTX6000")
@@ -27,6 +28,29 @@ RETIRED_GPU_TYPES = ("H200", "H100")
 PROVIDERS = ("targon", "lium", "chutes")
 MARKET_KEY = "market.json"
 MARKET_VERSION = 3
+# Source-epoch age (in pricing epochs; one epoch is one tempo, 72 min on
+# SN90) past which a provider's carried rates are reported as stale.
+STALE_WARN_EPOCHS = 3
+# A Lium fallback older than this is not carried any more: the class is then
+# priced from Targon, Chutes and the floor only. 140 epochs is 7 days, the
+# window of Lium's own "Earned p75, last 7 days" figure.
+LIUM_MAX_AGE_EPOCHS = 140
+
+
+def _env_epochs(name, default):
+    try:
+        value = int(os.environ.get(name, ""))
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def stale_warn_epochs():
+    return _env_epochs("KUBETEE_MARKET_STALE_WARN_EPOCHS", STALE_WARN_EPOCHS)
+
+
+def lium_max_age_epochs():
+    return _env_epochs("KUBETEE_LIUM_MAX_AGE_EPOCHS", LIUM_MAX_AGE_EPOCHS)
 
 
 def _number(value):
@@ -219,6 +243,55 @@ def _volatile_provider_rates(raw, providers, gpu_type=None):
 def provider_rates(snapshot, provider):
     """Read same typed provider field for writer AND reader, not derived price."""
     return _volatile_provider_rates(snapshot, provider)
+
+
+def carried_lium(raw, epoch):
+    """Lium rates and their true source epoch from a published v3 object.
+
+    Publisher recovery only, never a reader path. It takes the Lium rows of
+    the rewarded classes from the object last published, also when that
+    object is not accepted as a whole: one written by an older version that
+    names a retired class, or one older than the previous epoch after a long
+    outage. Returns ``(rates, source_epoch)`` or ``None``.
+    """
+    try:
+        if raw.get("version") != MARKET_VERSION:
+            return None
+        source = raw["source_epochs"]["lium"]
+        if (
+            type(source) is not int
+            or type(raw.get("epoch")) is not int
+            or type(epoch) is not int
+            or not 0 < source <= raw["epoch"] <= epoch
+        ):
+            return None
+        rates = {}
+        for klass, row in raw["providers"]["lium"].items():
+            value = _number(row.get("maxPrice"))
+            if klass in GPU_TYPES and value:
+                rates[klass] = value
+    except (AttributeError, KeyError, TypeError):
+        return None
+    return (rates, source) if rates else None
+
+
+def fetch_published_raw():
+    """The published market object, unparsed, or None. Publisher only."""
+    try:
+        from hippius_store import _get_public
+
+        raw = _get_public(MARKET_KEY)
+    except Exception:
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
+def source_ages(snapshot):
+    """Age in epochs of each provider's observation in a parsed snapshot."""
+    return {
+        provider: snapshot["epoch"] - snapshot["source_epochs"][provider]
+        for provider in PROVIDERS
+    }
 
 
 def build_market_snapshot(
