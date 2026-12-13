@@ -60,10 +60,15 @@ from market_snapshot import (
     GPU_TYPES,
     MARKET_KEY,
     build_market_snapshot,
+    carried_lium,
     chutes_for_epoch,
     fetch_market_snapshot,
+    fetch_published_raw,
+    lium_max_age_epochs,
     market_price,
     provider_rates,
+    source_ages,
+    stale_warn_epochs,
     targon_fields,
 )
 
@@ -187,6 +192,7 @@ class Validator:
             self._publisher_targon_raw = shared.get("targon_raw", {})
             self._restore_publisher_lium(shared)
         self._publish_legacy_for_market(shared)
+        self._observe_market_sources(shared)
         self._market = shared
         self._market_epoch = epoch
         self._last_chutes_snapshot = dict(shared.get("chutes_snapshot") or {})
@@ -205,9 +211,106 @@ class Validator:
         """Cache only observed Lium rates for a later epoch's outage fallback."""
         if (
             shared["source_epochs"].get("lium") == shared["epoch"]
+            and provider_rates(shared, "lium")
             and load_lium_cache_epoch() != shared["epoch"]
         ):
             save_lium_cache(provider_rates(shared, "lium"), shared["epoch"])
+
+    def _lium_fallback(
+        self, epoch, previous, cached, cached_epoch, exc
+    ) -> tuple[dict, int]:
+        """Lium is unreachable: newest retained rates, or publish without it.
+
+        Candidates, newest true source epoch first: the local cache and the
+        accepted previous snapshot; with neither, the Lium rows of the
+        object last published, even when this version does not accept it as
+        a whole (an older writer, or a gap of more than one epoch). A
+        missing candidate is skipped, never an error. Rates older than the age limit are not
+        carried: the epoch is then published with no Lium rows, and every
+        class is priced from Targon, Chutes and the floor.
+        """
+        candidates = []
+        if cached and cached_epoch > 0:
+            candidates.append((cached_epoch, cached, "cache"))
+        try:
+            rates = provider_rates(previous, "lium") if previous else {}
+            if rates:
+                candidates.append(
+                    (previous["source_epochs"]["lium"], rates, "previous")
+                )
+        except (KeyError, TypeError, ValueError):
+            pass
+        if not candidates:
+            # Neither is available on a fresh pod whose previous snapshot is
+            # not accepted. The published object is never newer than them.
+            carried = carried_lium(fetch_published_raw(), epoch)
+            if carried is not None:
+                candidates.append((carried[1], carried[0], "published"))
+        limit = lium_max_age_epochs()
+        usable = [
+            (source, rewarded_only(rates), origin)
+            for source, rates, origin in candidates
+            if type(source) is int and 0 < source <= epoch
+        ]
+        usable = [item for item in usable if item[1]]
+        if usable:
+            source, rates, origin = max(usable, key=lambda item: item[0])
+            if epoch - source <= limit:
+                log.warning(
+                    "Lium unavailable (%s); carrying rates of epoch %d "
+                    "(%d epochs old) from %s",
+                    exc,
+                    source,
+                    epoch - source,
+                    origin,
+                )
+                return rates, source
+            log.warning(
+                "Lium unavailable (%s); retained rates of epoch %d are %d "
+                "epochs old, over the limit of %d: publishing without Lium",
+                exc,
+                source,
+                epoch - source,
+                limit,
+            )
+        else:
+            log.warning(
+                "Lium unavailable (%s) and no retained rates: publishing "
+                "without Lium",
+                exc,
+            )
+        # No rows. The object still needs a valid source epoch for every
+        # provider (all v3 readers check it): the publishing epoch.
+        return {}, epoch
+
+    def _observe_market_sources(self, shared: dict) -> None:
+        """WARNING and gauges when a provider is stale or absent."""
+        try:
+            ages = source_ages(shared)
+            classes = {
+                provider: len(provider_rates(shared, provider))
+                for provider in ages
+            }
+            warn = stale_warn_epochs()
+            for provider in metrics.record_market_sources(ages, classes, warn):
+                if classes[provider] == 0:
+                    log.warning(
+                        "market source %s is absent: no class is priced "
+                        "from it in epoch %d",
+                        provider,
+                        shared["epoch"],
+                    )
+                else:
+                    log.warning(
+                        "market source %s is stale: rates observed in epoch "
+                        "%d, %d epochs ago (warning threshold %d)",
+                        provider,
+                        shared["source_epochs"][provider],
+                        ages[provider],
+                        warn,
+                    )
+        except Exception as exc:  # observability must not stop pricing
+            log.warning("market source check failed: %s", exc)
 
     def _publisher_market(self, epoch, block, tempo, tao_usd) -> dict:
         """Freeze source observations once and preserve each source's epoch."""
@@ -222,6 +325,12 @@ class Validator:
                     "Targon unavailable and no retained raw snapshot"
                 )
             epochs["targon"] = previous["source_epochs"]["targon"]
+        # Rewarded classes only. A v1.4.x/v1.5.0 reader rebuilds the Targon
+        # rows from ``targon_raw`` and rejects the whole object when a
+        # retired class appears there and not in ``providers``.
+        raw_targon = rewarded_only(raw_targon)
+        if not raw_targon:
+            raise RuntimeError("Targon has no row for a rewarded class")
         self._publisher_targon_raw = raw_targon
         targon = targon_fields(raw_targon)
         if self.chutes_feed is None:
@@ -239,16 +348,10 @@ class Validator:
         try:
             lium = fetch_lium_per_card_usd()
             save_lium_cache(lium, epoch)
-        except Exception:
-            if cached_lium is not None:
-                if lium_epoch <= 0:
-                    raise RuntimeError(
-                        "pre-v1.4.0 Lium cache has no source epoch; refresh required"
-                    )
-                lium, epochs["lium"] = cached_lium, lium_epoch
-            else:
-                lium = provider_rates(previous, "lium")
-                epochs["lium"] = previous["source_epochs"]["lium"]
+        except Exception as exc:
+            lium, epochs["lium"] = self._lium_fallback(
+                epoch, previous, cached_lium, lium_epoch, exc
+            )
         shared = build_market_snapshot(
             epoch,
             self._publisher_floors(),
