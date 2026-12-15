@@ -6,7 +6,7 @@
 # and the BT-Validator-Version proxy header / User-Agent).
 #
 # Base image pinned by digest (multi-arch index: amd64 + arm64). Python 3.15
-# is not usable yet: bittensor 11.3.11 declares Requires-Python <3.15 and
+# is not usable yet: bittensor 11.3.12 declares Requires-Python <3.15 and
 # ckzg 2.1.8 (via eth-account) ships no cp315 wheel. Move the tag and the
 # digest together.
 FROM python:3.14.11-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS base
@@ -32,8 +32,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 # pyproject.toml (validator/tests/test_version.py checks it): a Dependabot bump
 # of pyproject.toml alone does not reach the image.
 RUN pip install --no-cache-dir \
-    "bittensor==11.3.11" \
-    "bittensor-core==0.1.18" \
+    "bittensor==11.3.12" \
+    "bittensor-core==0.1.19" \
     "httpx>=0.27" \
     "prometheus-client>=0.20"
 
