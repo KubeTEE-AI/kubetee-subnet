@@ -25,6 +25,11 @@ updates:
       - dependencies
     commit-message:
       prefix: "chore(subnet)"
+    # bittensor declares Requires-Python <3.15, so the validator image cannot
+    # build on Python 3.15 or later. Remove this entry once bittensor supports it.
+    ignore:
+      - dependency-name: "python"
+        versions: [">= 3.15"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
