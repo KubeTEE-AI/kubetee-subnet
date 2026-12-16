@@ -32,8 +32,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 # pyproject.toml (validator/tests/test_version.py checks it): a Dependabot bump
 # of pyproject.toml alone does not reach the image.
 RUN pip install --no-cache-dir \
-    "bittensor==11.3.12" \
-    "bittensor-core==0.1.19" \
+    "bittensor==11.3.14" \
+    "bittensor-core==0.1.21" \
     "httpx>=0.27" \
     "prometheus-client>=0.20"
 
