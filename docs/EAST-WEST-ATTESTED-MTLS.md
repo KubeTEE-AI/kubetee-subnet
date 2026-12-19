@@ -1,6 +1,6 @@
 # Attested mTLS between the KubeTEE gateway and model backends
 
-**Current deployment (2026-12-08):** an **AMD SEV-SNP** LiteLLM gateway on the
+**Current deployment (2026-12-15; release, models and registry re-checked 2026-12-19):** an **AMD SEV-SNP** LiteLLM gateway on the
 Subnet-Owner-controlled `kubetee` cluster, calling **Intel TDX + NVIDIA-CC**
 model guests on external-miner clusters and the Skills Hub scanner, a
 separate SNP guest (§2A; staging and production since 2026-12-08). The gateway uses
@@ -14,9 +14,12 @@ the connection that returned the evidence carries the quote-bound key
 The current release is whatever the signed
 [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json)
 names (`provenance`, `release_measurements`); a verifier's PASS line names the
-matched `image_ref`. Statements below about SNP v17 (primary
-`1.110.2-kubetee.22` provenance, three measured `.22`/`.24` release tuples) are
-the 2026-12-03 read-back. PR #430 consumer work is incomplete.
+matched `image_ref`. On 2026-12-19 that document is version 170: primary
+provenance `1.112.9-kubetee.1`, six release tuples, and both gateways run
+`1.112.9-kubetee.1`. Statements below about SNP
+v17 (primary `1.110.2-kubetee.22` provenance, three measured `.22`/`.24`
+release tuples) are the 2026-12-03 read-back. PR #430 consumer work is
+incomplete.
 
 This document describes the serving topology and its evidence boundaries.
 The public request contract is
@@ -43,23 +46,24 @@ LiteLLM :4000 inside SNP Kata guest
 Remote public mTLS endpoint inside backend Kata CVM
   │ verified gateway client identity
   │
-  ├─► Granian frontend (new standard): strict mTLS + HTTP/2
-  │   terminated by the measured SGLang process on :8443;
-  │   separate loopback health listener on :8000
-  │
-  └─► HAProxy :8443 (legacy frontend, migrating): mTLS terminated
-      by in-CVM HAProxy → SGLang on 127.0.0.1:8000
+  └─► strict mTLS terminated by the measured serving process on :8443
+      (SGLang with Granian for Kimi K3.1 Pro; the REAX engine;
+      vLLM-Omni for MiniMax H3-Image and H3 video);
+      separate health-only listener on :8000
 ```
+
+The legacy HAProxy frontend (in-CVM HAProxy on `:8443` in front of SGLang on
+`127.0.0.1:8000`) is history: no deployed backend uses it on 2026-12-15.
 
 The application payloads are decrypted by LiteLLM inside its measured
 guest, not by Cloudflare or the Traefik listener. They are encrypted again
-on the backend mTLS hop and terminate in the same confidential VM as the
+on the backend mTLS hop and terminate in the same TEE guest as the
 inference engine.
 
 | Hop | Current implementation | Evidence contract |
 |---|---|---|
-| Client → gateway | SNP gateway replicas (three on image `1.112.2-kubetee.8` on 2026-12-07; the current release is named in the signed `tee-measurements.json`; SNP v17's `.22`/`.24` release tuples describe the 2026-12-03 generation); Traefik passes TLS to LiteLLM. | Fresh AMD SNP report with v2 keyset-bound context/required quote-bound `key_possession`. Since 2026-12-07 the quote-bound key is the TLS serving key, so `key_possession`, the client's nonce comparison and its check of the leaf on the evidence connection close the session leg; an ordinary handshake alone does not. |
-| Gateway → backend | Trustee-gated mTLS to the backend's public DNS hostname. The measured inference process (Granian frontend) or an in-CVM HAProxy (legacy frontend) presents the server identity and checks the gateway client certificate. | Backend platform appraisal occurs at boot before its identity is released. For these TDX guests Trustee compares no measurement (a genuine quote, TCB `UpToDate` and debug off suffice) and no InitData. The historical 2026-11-27 `.8` behavior supplied cached-epoch evidence ordinarily and a fresh CPU+8-GPU composite only on explicit caller-nonce request (§6); independent raw GPU verification remains separate. |
+| Client → gateway | SNP gateway replicas (image `1.112.9-kubetee.1` on 2026-12-19; the current release is named in the signed `tee-measurements.json`; SNP v17's `.22`/`.24` release tuples describe the 2026-12-03 generation); Traefik passes TLS to LiteLLM. | Fresh AMD SNP report with v2 keyset-bound context/required quote-bound `key_possession`. Since 2026-12-07 the quote-bound key is the TLS serving key, so `key_possession`, the client's nonce comparison and its check of the leaf on the evidence connection close the session leg; an ordinary handshake alone does not. |
+| Gateway → backend | Trustee-gated mTLS to the backend's public DNS hostname. The measured serving process presents the server identity and checks the gateway client certificate. | Backend platform appraisal occurs at boot before its identity is released. For these TDX guests Trustee compares no measurement (a genuine quote, TCB `UpToDate` and debug off suffice) and no InitData. The gateway supplies cached-epoch evidence ordinarily and a fresh CPU+GPU composite only on explicit caller-nonce request (§6; observed 2026-11-27 and again on every active backend on 2026-12-10); independent raw GPU verification remains separate. |
 | Gateway → Skills Hub scanner | East-west TLS 1.3 from the gateway, with its client certificate, to a separate AMD SEV-SNP Kata guest (§2A). | The scanner guest has its own measured InitData and KBS grants. The gateway attestation does not cover it. |
 
 The SNP gateway and TDX backend measurements are independent. Neither type
@@ -68,18 +72,27 @@ native evidence for each platform.
 
 ## 2. Current backend routes
 
+On 2026-12-19 (the gateway serves each model with the suffix `-tee`):
+
 | Public model family | Backend placement | Gateway URL |
 |---|---|---|
-| `moonshotai/kimi-k3.1-pro` | External-miner TDX B300-CC guest (Granian frontend) | `https://kimi-k3-1-pro39.eu-lu-luxembourg-133.inference.kubetee.ai:443/v1` |
-| `xiaomi/mimo-v2.6-pro` | External-miner TDX B300-CC guest (Granian frontend) | `https://mimo-v2-6-pro.eu-lu-luxembourg-133.inference.kubetee.ai/v1` |
-| `xiaomi/mimo-v2.6-pro` (second row) | External-miner TDX B200-CC guest (Granian frontend) | `https://mimo-v2-6-pro.na-us-dallas-132.inference.kubetee.ai/v1` |
+| `moonshotai/kimi-k3.1-pro` | Two external-miner TDX B300-CC guests, 8 GPUs each (SGLang, Granian frontend) | `https://kimi-k3-1-pro39.eu-lu-luxembourg-133.inference.kubetee.ai:443/v1` and a second Luxembourg host |
+| `deepseek/deepseek-v4.1-flash-1214` | External-miner TDX B200-CC guest, 4 GPUs (SGLang, the Kimi image) | a Dallas host |
+| `decisionmodels/reax-1.5` (decisions on `/v1/systemone` and `/v1/decisions`, not chat; it replaced `reax-1.4`) | External-miner TDX B200-CC guest, 1 GPU (REAX engine) | a Dallas host |
+| `minimaxai/minimax-h3-image` | External-miner TDX B200-CC guest, 1 GPU (vLLM-Omni) | a Dallas host |
+| `minimaxai/minimax-h3` (video) | External-miner TDX B200-CC guest, 1 GPU (vLLM-Omni) | a Dallas host |
+
+Every backend host is named in the gateway's published InitData
+([`tee-gateway-configs`](https://kubetee.ai/.well-known/tee-gateway-configs.json)),
+in the per-backend MRCONFIGID map (§6). The MiMo V2.6 Pro rows (Luxembourg and
+Dallas) were retired on 2026-12-10.
 
 The backend hostname, certificate SAN, serving certificate and appraised
 workload identity must agree. A public hostname resolving successfully or
 returning HTTP 200 does not itself prove confidential-compute custody.
 
-Each backend uses its measured CDH fetch configuration and a role-specific
-server leaf. The gateway uses its approved outbound identity; it does not
+Each backend uses its measured CDH configuration and a role-specific
+server leaf signed by the shared east-west CA. The gateway uses its approved outbound identity; it does not
 ask an operator or a miner-local certificate authority to accept arbitrary
 non-confidential workloads.
 
@@ -127,6 +140,11 @@ Backends:  default/eastwest-ca/ca.pem
 Scanner:   its own scoped grants (§2A)
 ```
 
+Since 2026-12-10 each backend pod receives its CA, leaf pair and token inside
+one sealed bundle, which the Kata agent unseals through the in-guest CDH when
+the container is created (§4); the gateway's CA and client pair likewise
+arrive in its sealed bundle.
+
 Until 2026-12-07 the gateway also received a static public TLS pair,
 `default/litellm-confidential/{tls.crt,tls.key}`. Since then it generates its
 public TLS key in the guest (§4); the KBS copies of the static pairs, the
@@ -147,12 +165,14 @@ supported.
 | Identity | Delivery and storage | Scope of the boundary |
 |---|---|---|
 | `llm.kubetee.ai` TLS certificate/key | **Generated in guest memory at each container start** (ACME mode since 2026-12-07; `staging-llm.kubetee.ai` likewise). The guest's CSR carries the key; Google Trust Services certifies it over ACME dns-persist-01, so the guest holds no DNS credential; for issuance it uses its environment's ACME account key from its sealed KBS bundle, which the startup deletes after loading it. | The key is the quote-bound per-boot key, so a client checks its custody per connection, and it is never KBS-released. Until 2026-12-07 the measured bootstrap instead read a static pair, `default/litellm-confidential/{tls.crt,tls.key}`, over CDH loopback into Memory `emptyDir` `/etc/tls`; that pair could be reused across starts. Non-possession holds per attesting session, not name-wide ([CLIENT-FACING-ATTESTATION.md §7A](./CLIENT-FACING-ATTESTATION.md)). |
-| Gateway mTLS client identity | The image-local `kubetee_bootstrap` retrieves the CA and client certificate before normal LiteLLM startup into container-local `/run/kubetee-eastwest`, failing closed if unavailable. Production does not declare a shared host-visible volume for this directory. | The key is confined to container guest storage after attested release. There is no claim that it must have been generated inside this particular VM. |
-| Backend mTLS server identity | A measured init container fetches its resources through in-guest CDH into `/certs` on `emptyDir: {}`. On the Granian frontend the measured SGLang process reads that material and terminates mTLS directly; on the legacy frontend an in-CVM HAProxy container reads the same `/certs` and fronts loopback SGLang. | This is disk-backed storage **inside the CVM**, not Memory tmpfs and not a direct mount of an ordinary K8s TLS Secret. |
+| Gateway mTLS client identity | The CA and client pair arrive in the gateway's sealed KBS bundle; before normal LiteLLM startup the measured startup writes them to container-local `/run/kubetee-eastwest` in guest memory, failing closed if unavailable. Production does not declare a shared host-visible volume for this directory. | The key is confined to container guest storage after attested release. There is no claim that it must have been generated inside this particular VM. |
+| Backend mTLS server identity | Since 2026-12-10: the pod's one sealed bundle is unsealed through in-guest CDH when the container is created, and the startup writes the leaves to `/certs` and `/secrets` on Memory `emptyDir`s. The measured serving process reads that material and terminates mTLS directly. Until 2026-12-10 a measured init container fetched them into `/certs` on a disk-backed `emptyDir: {}`. | Guest memory **inside the CVM**, not a direct mount of an ordinary K8s TLS Secret. There is no claim that the key was generated inside this particular VM. |
 | Offline measurement-signing key | Kept outside the gateway; its Ed25519 public key is separately published at [`kubetee.ai/.well-known/tee-measurements-signing-key-2026.json`](https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json). | Its private counterpart is not delivered to a serving pod. This is independent of the registry-signature, SNP-report-signature and TLS-possession operations. |
 
 On 2026-12-03 SNP v17 signed primary `.22` provenance and three measured `.22`/`.24` release tuples. Verification selects the exact matching entry of the signed `release_measurements` allowlist for each report rather than assuming one image for every replica ([ATTESTATION-SPEC-v2.md, release admission](./ATTESTATION-SPEC-v2.md#release-admission-release_measurements)). The earlier three-replica captures were independently verified at their recorded times; they are historical evidence, not a current all-replica or full-contract acceptance/read-back PASS. What a current client PASS consists of is in [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md#what-a-verifier-pass-consists-of); its custody result covers only the connection checked.
-The measured agent policy denies `ExecProcessRequest`. This strengthens
+The measured agent policy denies `ExecProcessRequest` (on the backends since
+2026-12-10 a per-backend default-deny policy; see
+[ATTESTATION-REFERENCE-MEASURES-SGLANG.md §2.2](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md)). This strengthens
 custody by rejecting ordinary `kubectl exec` access; it does not prove every
 possible kernel or privileged management read path is absent. Trustee's
 key-release escrow and privileged administration also remain explicit trust
@@ -181,23 +201,28 @@ unauthenticated backend path.
 
 ### Model backend
 
-On the Granian frontend (the 2026-11-23 standard, now the **only** frontend in
-deployed backends — MiMo on Dallas and Luxembourg and the K3.1-Pro B300 cells),
-the measured SGLang process itself binds `:8443` and enforces strict
-client-certificate mTLS with HTTP/2 — no transport proxy sits in the trust path,
-and the mTLS TLS state and serving key live in the same measured process as the
-inference engine. Kubelet probes use a separate loopback-only HTTP listener
-(`/health`, `/health_generate` only; all other routes return 404) so probe
-traffic never traverses the mTLS surface.
+On 2026-12-15 every deployed backend terminates mTLS in its measured serving
+process; no transport proxy sits in the trust path, and the mTLS TLS state and
+serving key live in the same measured process as the inference engine:
 
-On the legacy HAProxy frontend (one HAProxy container + SGLang in one CVM — now
-retained only in the not-yet-migrated K3.1 cell, `0/0` today), HAProxy binds
-`:8443` and performs certificate verification before allowing inference
-requests, fronting loopback SGLang on `127.0.0.1:8000`. Its health-check
-exception is limited to probe paths; other API traffic requires a verified
-client identity.
+- **Kimi K3.1 Pro** (both B300 pods): the Granian frontend (the 2026-11-23
+  standard). The measured SGLang process itself binds `:8443` and enforces
+  strict client-certificate mTLS with HTTP/2. Kubelet probes use a separate
+  HTTP listener (`/health`, `/health_generate` only; all other routes return
+  404) so probe traffic never traverses the mTLS surface.
+- **REAX-1.4** (REAX-1.5 runs a newer build of the same engine, not
+  described here): the REAX engine binds `:8443` and requires a client
+  certificate signed by the east-west CA; its plain listener answers only the
+  health route.
+- **MiniMax H3-Image and H3 video**: vLLM-Omni binds `:8443` and requires a
+  client certificate signed by the east-west CA; its plain listener is for
+  health probes only.
 
-Both frontends keep the serving image's native protocol behind the same
+The legacy HAProxy frontend (one HAProxy container + SGLang in one CVM, with
+HAProxy on `:8443` fronting loopback SGLang on `127.0.0.1:8000`) and the MiMo
+backends are history.
+
+Each backend keeps the serving image's native protocol behind the same
 measured mTLS boundary. The server certificate is built inside the guest from
 CDH-delivered material and is not read from a host filesystem mount.
 
@@ -233,9 +258,20 @@ scanner guest or Trustee.
 
 Backend headers report `X-KubeTEE-Backend-Attested` as one of three **evidence
 boundary** labels: `boot-time (Trustee EAR; east-west mTLS)` (freshness gap /
-degraded), `hardware-evidence (shared epoch cache)` (the default cached epoch
-path), or `hardware-evidence (fresh cpu+gpu, nonce-bound)` (a fresh mint on
-`X-KubeTEE-Nonce`). The label is the **evidence boundary**, not an assertion
+degraded), `hardware-evidence (shared epoch cache)` (the cached epoch path, on an
+`X-KubeTEE-Proof` request), or `hardware-evidence (fresh cpu+gpu, nonce-bound)` (a fresh mint on
+`X-KubeTEE-Nonce`). When the response was not served by an attested backend the
+header says so instead: `not available (provider: <name>)` or
+`not available (no served backend)`; `X-KubeTEE-Provider` names who served it.
+When the backend's current evidence carries an MRCONFIGID from that backend's
+own accepted set, the gateway reports it (`X-KubeTEE-Backend-Mrconfigid`) and
+which entry matched (`X-KubeTEE-Backend-Mrconfigid-Accepted`, for example
+`per-backend; 1 of 1`); otherwise these two headers are absent. Since 2026-12-10 the gateway's measured configuration
+holds one accepted MRCONFIGID set per backend host, published in its InitData
+([`tee-gateway-configs`](https://kubetee.ai/.well-known/tee-gateway-configs.json)),
+compared separately from the signed backend registry
+([ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md)).
+The label is the **evidence boundary**, not an assertion
 that model-output bytes are signed. Fresh SNP evidence proves the live
 client-to-gateway hop; backend evidence establishes a separate, different
 evidence chain.
@@ -246,14 +282,23 @@ The historically observed per-backend fresh-evidence result (Phase 4b + release
 one CPU TDX quote (caller nonce bound in `report_data`) plus 8× GPU SPDM
 `GET_MEASUREMENTS` NVAT frames (each echoing the nonce) — surfacing a compact
 `gpu` summary + `evidence_digest` in the relayed envelope and the full 8-GPU
-set on the backend's own east-west-mTLS evidence service. The mint is
-rate-limited to 1 per minute per API key with a self-documenting `429` beyond.
+set on the backend's own east-west-mTLS evidence service. The same request on
+2026-12-10, through the public gateways, returned a fresh nonce-bound CPU quote
+and GPU summary from every active backend of registry revision 5 (8 GPUs on
+each Kimi pod, 1 on each Dallas backend); the CPU quotes verified
+independently, the GPU reports were not verified
+([captures](https://github.com/KubeTEE-AI/kubetee-website/tree/main/captures/registry-v5)).
+On 2026-12-19 the same request returned fresh evidence with the nonce echoed
+in the GPU block from Kimi K3.1 Pro (8 GPUs) and DeepSeek V4.1 Flash 1214
+(4 GPUs). The mint is rate-limited to 1 per minute per API key, with a self-documenting `429`
+beyond.
 `X-KubeTEE-Proof` (unlimited) attaches the routed pod's cached evidence plus a
 gateway signature binding it to the response. Its backend linkage explicitly
 trusts this gateway and the east-west mTLS hop; the hardware does **not** sign
 model-output bytes and the signature does not independently prove the backend
-generated them. Ordinary completions ride the shared cached epoch (one hardware
-quote per ≤5 min per replica). A measurement mismatch trips the circuit breaker
+generated them. A request with `X-KubeTEE-Proof` and no nonce gets the shared
+cached epoch (one hardware quote per ≤5 min per replica); a request with neither
+header gets no backend evidence. A measurement mismatch trips the circuit breaker
 (fail-closed, sticky: new verified routing is blocked client-side while KubeTEE
 alerts operators and never auto-kills a serving pod).
 
@@ -304,14 +349,16 @@ on 2026-12-03) **contained three active AMD `CHIP_ID`s with `revoked: []`** for
 the gateway. The client verifier checks that allowlist as
 `snp-machine-identity`; that is distinct from PR #430 consumer enforcement. The standalone matcher's revocation-first/active-second path is
 `registry.rs:722-744`. Co-located relay and vendor custody remain boundaries;
-public backend v3 lacks strict per-record TDX `machine_identity` and
-`machine_custody`, so no successful strict live TDX identity read-back is
-claimed.
+public backend revision 7 (like v3) lacks strict per-record TDX
+`machine_identity` and `machine_custody`, so no successful strict live TDX
+identity read-back is claimed.
 
-**Backend registry anti-rollback (Phase 6 §3.2) remains at chained v3.** This
-is not the SNP `/2` document (v17 at the 2026-12-03 read-back), which has no
-chain. The backend registry is
-version 3 (transition hash `d1af6b46…`) chained from v2 (`095e5996…`), and the
+**Backend registry anti-rollback (Phase 6 §3.2): chained revision 7 on
+2026-12-19.** This is not the SNP `/2` document (version 170 on 2026-12-19),
+which has no chain. The backend registry is revision 7 (transition hash
+`f5ef9e61…`), chained from revision 6 (`abc34e65…`); revision 5
+(`5cebce18…`) chained from revision 4 (`45aec84e…`), itself chained from v3
+(`d1af6b46…`) and v2 (`095e5996…`), and the
 gateway matcher and reference verifier have transition-chain plus monotonic
 floor enforcement for returning clients (see
 [ATTESTATION-SPEC-v2.md §5](./ATTESTATION-SPEC-v2.md) "Registry anti-rollback");

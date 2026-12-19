@@ -42,7 +42,9 @@ External miner clusters keep CC on and guest debug off; [CoCo Trustee](https://g
 
 ## Supply-chain CI
 
-Ordinary supply-chain CI (SAST, image CVE, IaC, provenance) is a **design reference** (manual/advisory practice).
+The public gateway image is built in GitHub Actions from the `kubetee-prod` branch of KubeTEE's LiteLLM fork and deployed by immutable `tag@sha256` digest. Its build signs the image digest with cosign (Sigstore), attaches an SLSA provenance attestation, and scans the image with Trivy for fixable high and critical CVEs. A gateway release goes to staging first and is measured there; before a production release is published in the signed record, the release chain verifies that signature and provenance against the `kubetee-prod` build identity.
+
+For the other components, ordinary supply-chain CI (SAST, image CVE, IaC, provenance) is a **design reference** (manual/advisory practice).
 
 ### Secrets and images
 
