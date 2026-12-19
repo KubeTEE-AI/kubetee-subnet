@@ -24,7 +24,7 @@ surfaces table in the [README](../README.md#litellm-gateway--the-multi-service-f
 | Hardware | **1× H100 80GB** — the point of the 3B-active design: a multimodal understanding-and-reasoning serve on one card |
 | LiteLLM route | `model: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` → `POST https://llm.kubetee.ai/v1/chat/completions` |
 | Integration path | LiteLLM gateway; the Phase 0 direct SNI endpoint is retired and not a current integration path |
-| Live since | 2026-10-08 (Phase 0 deployment, contract smoke, and load battery); **evaluation only pending commercial licensing** |
+| Status | **Not served (as of 2026-12-15).** Ran from 2026-10-08 (Phase 0 deployment, contract smoke, and load battery), evaluation only pending commercial licensing, until the Phase 0 cluster that hosted it was retired on 2026-10-26. The model is not on the gateway; this page is kept as the record of that deployment |
 
 ## Access paths
 

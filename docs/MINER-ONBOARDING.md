@@ -37,7 +37,7 @@ Do not install kernel updates, edit kernel boot parameters, configure PCCS/QGS/A
 
 ## 2. Hardware and GPU firmware
 
-- A supported server with 8 identical NVIDIA GPUs per [GPU-NODE-REQUIREMENTS.md](GPU-NODE-REQUIREMENTS.md)
+- A supported server with 8 identical NVIDIA GPUs per [GPU-NODE-REQUIREMENTS.md](GPU-NODE-REQUIREMENTS.md). The validator rewards B200, B300 and RTX PRO 6000 Blackwell; Hopper (H100, H200) is not rewarded since validator v1.6.0 (2026-12-13)
 - At least **128 CPU cores and 2 TB RAM per active node**
 - Intel Xeon 6th Gen with TDX support (Granite Rapids) — 5th Gen (Emerald Rapids) is DEPRECATED (existing nodes only)
 - Three nodes of the same GPU type per cluster for high availability; see [GPU-NODE-REQUIREMENTS.md](GPU-NODE-REQUIREMENTS.md)

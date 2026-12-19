@@ -2,8 +2,8 @@
 
 **Quick Reference**: This document lists ALL requirements for GPU nodes in KubeTEE clusters.
 
-> **Early Access status (2026-07):** only **Intel TDX** (Intel 6th Gen Xeon)
-> ships in the Early Access release — the validator and runtime classes are
+> **GPU TEE status (2026-12-15):** only **Intel TDX** (Intel 6th Gen Xeon)
+> is supported for GPU miners — the validator and runtime classes are
 > tested and live on TDX. **AMD SEV-SNP** (AMD 6th Gen EPYC 9006 Series) is a
 > **Phase 1 roadmap** item specifically for **SNP GPU miners**: the requirements
 > and verification commands below are kept for reference so miners can
@@ -34,7 +34,7 @@ GPU nodes MUST meet **ALL** of these requirements:
 | Vendor | Generation | Codename | Series | Technology |
 |--------|------------|----------|--------|------------|
 | **Intel** | 6th Gen Xeon Scalable | Granite Rapids | Xeon 6xxx | TDX |
-| **AMD** | 6th Gen EPYC | Venice / Verano | EPYC 9006 | **SEV-SNP GPU miners** (Phase 1 roadmap — not in Early Access) |
+| **AMD** | 6th Gen EPYC | Venice / Verano | EPYC 9006 | **SEV-SNP GPU miners** (Phase 1 roadmap — not supported yet) |
 
 **Deprecated (existing capacity only — NOT accepted for new nodes)**:
 - ⛔ Intel 5th Gen Xeon Scalable (Emerald Rapids) - Xeon 5xxx
@@ -197,7 +197,7 @@ Hopper (H100/H200) nodes are not rewarded since validator v1.6.0. For reference,
 
 **What is PPCIe?**
 - Protected PCIe mode for confidential computing
-- Enables secure GPU access in confidential VMs
+- Enables secure GPU access in TEE guests
 - Required for TDX/SNP GPU passthrough
 
 **Miner responsibility**: leave CC mode unchanged. KubeTEE selects and configures the supported CC mode during automated preparation; do not configure PPCIe or another CC mode yourself.
@@ -410,7 +410,7 @@ nvfwupd --query
 
 ## Cluster Architecture & High Availability
 
-> KubeTEE is a **decentralized multi-cluster architecture**. Each miner operates one RKE2 cluster (one hotkey per cluster), and the core tech stack — GPU Operator, Kata/CoCo runtime classes, Armada Executor, Longhorn storage, monitoring — is deployed onto it via Rancher Fleet GitOps. **NVIDIA NeMo Platform is a planned addition, not part of the deployed baseline**; its Kata + CoCo compatibility has not been validated. Miners must provide the minimum cluster shape below to allow high availability, deploy the tech stack, and have enough nodes to run SOTA AI services and enhanced services for enterprises. The minimum is **3 nodes of the same GPU type per cluster** (reduced from 7 as the fleet moves to Blackwell-only, multi-cluster operation). These requirements are written in Phase 0; the node count is **topology guidance, not a validator gate** (the validator checks node readiness, roles, per-node resources, and 8-GPU passthrough wiring — it no longer enforces a minimum node count).
+> KubeTEE is a **decentralized multi-cluster architecture**. Each miner operates one RKE2 cluster (one hotkey per cluster), and the core tech stack — GPU Operator, Kata/CoCo runtime classes, Armada Executor, Longhorn storage, monitoring — is deployed onto it via Rancher Fleet GitOps. **NVIDIA NeMo Helix (formerly NeMo Platform) is a planned addition, not part of the deployed baseline**; its Kata + CoCo compatibility has not been validated. Miners must provide the minimum cluster shape below to allow high availability, deploy the tech stack, and have enough nodes to run SOTA AI services and enhanced services for enterprises. The minimum is **3 nodes of the same GPU type per cluster** (reduced from 7 as the fleet moves to Blackwell-only, multi-cluster operation). These requirements are written in Phase 0; the node count is **topology guidance, not a validator gate** (the validator checks node readiness, roles, per-node resources, and 8-GPU passthrough wiring — it no longer enforces a minimum node count).
 
 ### Minimum cluster topology
 
@@ -438,7 +438,7 @@ nvfwupd --query
 | **Large** | 24+ | 3 combined + 21+ dedicated 8-GPU workers — one GPU type | 21+ | High-bandwidth Ethernet (100/400GbE, jumbo-frame capable) |
 | **HGX Cluster** | 32+ | 3 combined + 29+ dedicated 8-GPU workers (full HGX racks, one GPU type) | 29+ | High-bandwidth Ethernet (100/400GbE, jumbo-frame capable) |
 
-> **Networking: high-bandwidth Ethernet is the fabric.** 100/400GbE is the baseline at every scale. If a miner provides an RDMA-capable fabric anyway, it **must be RoCE (RDMA over Converged Ethernet)**. Kernel-bypass RDMA into Confidential Computing guest memory does not work until **TDX Connect is GA on 6th-Generation Intel Xeon (Granite Rapids)**. Our 2026-09-15/16 HCA-passthrough PoC on 8×H200 TDX + PPCIE (kata 4.1.0 and 4.2.0) proved the full device pipeline works (vfio-pci bind → device plugin → CDI → 4×CX7 ACTIVE at 400 Gb/s NDR) but the first memory-registration call on the NIC fails with `EFAULT` — the NIC cannot DMA into encrypted guest memory. Until the TDX Connect hardware path is GA, confidential workloads run over ordinary TCP (NCCL NET/Socket) on the Ethernet fabric; enable jumbo frames for throughput (measured on our 8×H200 fleet: MTU 9000 gives 5.8× non-CC and 3.1× CC pod-to-pod over the Calico overlay).
+> **Networking: high-bandwidth Ethernet is the fabric.** 100/400GbE is the baseline at every scale. If a miner provides an RDMA-capable fabric anyway, it **must be RoCE (RDMA over Converged Ethernet)**. Kernel-bypass RDMA into Confidential Computing guest memory does not work until **TDX Connect is GA on 6th-Generation Intel Xeon (Granite Rapids)**. Our 2026-09-15/16 HCA-passthrough PoC on 8×H200 TDX + PPCIE (kata 4.1.0 and 4.2.0) proved the full device pipeline works (vfio-pci bind → device plugin → CDI → 4×CX7 ACTIVE at 400 Gb/s NDR) but the first memory-registration call on the NIC fails with `EFAULT` — the NIC cannot DMA into encrypted guest memory. Until the TDX Connect hardware path is GA, confidential workloads run over ordinary TCP (NCCL NET/Socket) on the Ethernet fabric; enable jumbo frames for throughput (measured in September 2026 on a former Hopper cluster, since retired: MTU 9000 gives 5.8× non-CC and 3.1× CC pod-to-pod over the Calico overlay).
 
 > **One cluster per hotkey.** A miner may operate multiple clusters, but each cluster must have its own Bittensor hotkey (one cluster per hotkey, enforced by the validator's `kubetee.ai/hotkey` label binding). Multiple clusters = multiple hotkeys = multiple DCs. As the fleet moves to **Blackwell-only nodes and multi-cluster operation**, new clusters are Blackwell (B200/B300/RTX PRO 6000/Vera Rubin) at the **3-node same-type** minimum above; Hopper (H100/H200) is not rewarded since validator v1.6.0 (2026-12-13).
 
@@ -477,7 +477,7 @@ See [Miner Onboarding](MINER-ONBOARDING.md) for BIOS and OS preparation, SSH han
 
 ---
 
-**Last Updated**: 2026-11-15
+**Last Updated**: 2026-12-15
 **NVIDIA Firmware Version**: 25.10.1+  
 **Status**: ✅ Production Ready
 

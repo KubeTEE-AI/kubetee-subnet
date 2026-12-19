@@ -1,10 +1,11 @@
-# Phase 6 trust bootstrap — design note (delivery status updated 2026-12-08)
+# Phase 6 trust bootstrap — design note (delivery status updated 2026-12-15; release, registry and skill status re-checked 2026-12-19)
 
 **Status:** the dedicated gateway per-boot **evidence-key v2 slice is live**, and
 since 2026-12-07 that key is also the gateway's TLS serving key, so gateway
 `tls_possession` is **delivered** (status block below); PR #430 consumer work
 remains incomplete. The backend
-registry is separately live at chained **v3** with returning-verifier floors;
+registry is separately live at chained **revision 7** (issued 2026-12-16;
+six active and four retired records) with returning-verifier floors;
 first-contact newest-revocation/complete-history is **OPEN**. Signed AMD active/
 revoked identity publication exists in the signed SNP document, separate from standalone
 matching and actual consumer enforcement. §3.3 CoRIM/EAR delivery is partial and
@@ -12,7 +13,9 @@ bounded; TDX PIID publication and strict live TDX identity read-back are absent;
 RFC 9261 is deferred and Silicon-LTK blocked. §3.5's local fail-closed invariants
 do not make Phase 6 complete. The website/Rust/LiteLLM work mentioned as local
 below is reviewed source implementation with conformance tests, not signed
-publication, deployment, or live read-back.
+publication, deployment, or live read-back. Since 2026-12-08 the verifier's
+`main` also carries a merged Intel TDX quote path and an AMD CRL check (§3.4,
+§4); the client skill's pinned verifier does not include them.
 
 **Gateway `tls_possession` delivered (2026-12-07).** Both gateways
 (`llm.kubetee.ai` production, `staging-llm.kubetee.ai` staging; three replicas
@@ -26,7 +29,8 @@ quote-bound key. The separate serving-key nonce signature is retired. The
 independent verifier enforces the check as `tls-key-custody` (`77bb4b52`,
 PR #11), and every replica of both gateways passed it on 2026-12-07; it has no
 caller-nonce input, so freshness for a caller also needs the caller's own nonce
-comparison. Non-possession holds per attesting session, not name-wide, and
+comparison. Both gateways run `1.112.9-kubetee.1` (the release the signed SNP
+document v170 names, read 2026-12-19), with the same layout. Non-possession holds per attesting session, not name-wide, and
 Trustee remains operator-administered outside a TEE (§4). Backend serving keys
 are not covered. Details: §3.1 delivery note (2026-12-07).
 
@@ -42,8 +46,11 @@ The checks a client PASS consists of are listed in
 [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md#what-a-verifier-pass-consists-of).
 Skill version 0.3.0 was merged to `main` of
 [KubeTEE-AI/kubetee-skills](https://github.com/KubeTEE-AI/kubetee-skills) on
-2026-12-08 and pins verifier commit `9f286f1`. The Skills Hub has
-served version 0.3.0 since 2026-12-08. An installed version 0.2.0 captures the
+2026-12-08 and pins verifier commit `9f286f1`. Version 0.4.0 (kubetee-skills
+PR #10, merged 2026-12-14) pins the same verifier commit and adds a `config`
+command that checks the published gateway configuration against the report's
+`HOST_DATA` (§4); on 2026-12-19 that command does not accept the current
+production release (`CONFIG NOT VERIFIED`, §4). An installed version 0.2.0 captures the
 TLS leaf on a separate connection and performs fewer checks: update it. Hub
 skills are scanned statically before release; a clean static scan is not a
 proof of behaviour, and the gateway attestation does not cover the scanner.
@@ -58,16 +65,23 @@ pin/fingerprint and CoRIM detached signature were independently checked; a
 modified registry and modified CoRIM were rejected. The served registry bytes
 matched the protected v3 artifact. This authenticates those publications, **not**
 current per-replica quotes, exclusive machine custody, byte-reproducible builds
-or every model release.
+or every model release. *(2026-12-15 read-back: registry revision 5, SNP
+document v144 and the gateway-configuration index version 3 were fetched over
+HTTPS without redirects; each Ed25519 signature verified against the published
+key, and the served registry bytes equal the file on `main` of
+`kubetee-website`. The same limits apply.)*
 
 **Publication authority (2026-12-03).** *(2026-12-07: the SNP document was
-then **v57**, published for `1.112.2-kubetee.8`. Its version moves with every
+then **v57**, published for `1.112.2-kubetee.8`; on 2026-12-15 it was **v144**,
+published 2026-12-14 for `1.112.2-kubetee.28`; on 2026-12-19 it is **v170**
+(`not_before` 2026-12-18T23:10:23Z) for `1.112.9-kubetee.1`. Its version moves with every
 release, including config-only releases, so this note does not restate its
 contents; the v17 statements here and below describe the 2026-12-03
 read-back.)* The SNP document was **v17**,
 schema `kubetee.tee-measurements/2`: primary `.22` provenance plus three
 measured `.22`/`.24` release tuples, three active AMD `CHIP_ID`s and `revoked:
-[]`, with **no chain and no `not_after`**. Backend registry v3 remains the
+[]`, with **no chain and no `not_after`**. The backend registry (v3 then,
+revision 7 since 2026-12-16) remains the
 separate signed schema `kubetee.tee-measurements-registry/1` artifact and owns
 its valid chain; AMD structural report versions 3–5 are a third version domain.
 Do not apply backend versions/chains to SNP or invent a gateway
@@ -97,14 +111,18 @@ harnesses**. The unique-active-match read-back tool passed **28 isolated
 tests**. These do **not** implement CC event-log/RTMR replay or canonical-list
 TDX InitData/MRCONFIGID verification; canonical-list evidence is explicitly
 reported as **SKIP** for that check. Website publisher/authenticated-floor and
-publication-generation hardening also remains local; no replacement v4 is signed
-or published. The gm-miner adapter authenticates Platform CA PIIDs for two
-genuine offline quote/collateral fixtures; fresh per-replica capture and a
-signed TDX PIID record remain outstanding. The AMD/v2 SayGM consumer remains
+publication-generation hardening also remains local. Registry revisions 4 and 5
+were signed and published on 2026-12-10 through their own capture-based tools
+(`kubetee-website` PRs #50 and #54). The gm-miner adapter authenticates Platform CA PIIDs for two
+genuine offline quote/collateral fixtures; a signed TDX PIID record remains
+outstanding (revision 5's captures carry fresh per-pod Intel collateral, §3.4).
+The AMD/v2 SayGM consumer remains
 open and incomplete in upstream PR #430. Gateway OpenAPI comparison also remains
 unfinished. Strict standalone production TDX matching additionally requires
-per-record `machine_identity` and `machine_custody`; public backend v3 has
-neither, so no successful strict live TDX identity read-back is claimed.
+per-record `machine_identity` and `machine_custody`; public backend revision 7 has
+neither, so no successful strict live TDX identity read-back is claimed. A
+separate Intel TDX quote path was merged to the verifier's `main` on 2026-12-08
+(PR #16, §3.4); it is not in the verifier commit the client skill pins.
 
 §3.6 (output-bound provenance through the SGLang keyed text watermark) is
 **design only**: the code is in the deployed fork revision but is not enabled on
@@ -153,7 +171,7 @@ Anything that introduces a long-lived signing key held outside a TEE (an
 "admissions CA", "policy key", "coordinator root") fails bar 1 unless the
 relying party verifies it themselves end-to-end and the alternative is worse.
 
-### Delivery matrix (2026-12-03; §3.1 row updated 2026-12-07; §3.1, §3.3 EAR and §3.4 AMD rows updated 2026-12-08)
+### Delivery matrix (2026-12-03; §3.1 row updated 2026-12-07; §3.1, §3.3 EAR and §3.4 AMD rows updated 2026-12-08; §3.1, §3.2, §3.4 and direct-TDX rows updated 2026-12-15)
 
 “Live” requires the producer, independent verification, required signed
 publication, conformance evidence and live read-back appropriate to that row.
@@ -163,13 +181,13 @@ merged; producer implementation alone is never end-to-end delivery. “Design”
 
 | Contract element | Normative standard / revision | Producer | Independent verifier | Signed publication | Conformance test | Live read-back |
 |---|---|---|---|---|---|---|
-| §3.1 gateway per-boot **evidence** key, possession and **TLS serving key** | KubeTEE `kubetee.attestation.v2`; AMD SNP report v3–5 structural versions; single-key binder-8, not EAT M2; exact keyset-digest-bearing context; since 2026-12-07 TLS possession is `key_possession` plus the client's leaf-SPKI equality on the evidence connection | **Live** LiteLLM gateway from `1.112.2-kubetee.7` (then `.8` on 2026-12-07; later releases are named in the signed document), production and staging, ACME mode (2026-12-07): the per-boot key is the TLS serving key, certified by Google Trust Services over ACME dns-persist-01; no KBS-released serving key remains; the separate serving-key nonce signature is retired | `kubetee-attestation-verifier` `77bb4b52` (PR #11) requires `tls-key-custody` whenever `--tls-leaf` is given; it has no caller-nonce input. At the time of writing (2026-12-08) the skill pins `9f286f1`, which performs more checks ([CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md#what-a-verifier-pass-consists-of)). SayGM consumer PR #430 incomplete and no EAR appraisal | **SNP `/2` signed** (v17 at the 2026-12-03 read-back, v57 on 2026-12-07; the version moves with every release; independent from AMD versions); keyset includes `phase6_key_attestation` | v2 KAT and phase-6 fail-closed tests; present-EAR pinned policy required | **Yes for the gateway TLS key (2026-12-07):** every production and staging replica (3/3 each) passed `tls-key-custody` with VERDICT PASS; per attesting session, not name-wide (§4); no complete sha384/InitData claim that day. On 2026-12-08 the client verifier also passed `deployment-config` and `reference-measurement` against a signed release entry |
-| §3.2 transition-hash anti-rollback | KubeTEE `kubetee.registry.transition/1`, **backend** chained registry; not SNP | **Live v3** website publisher | Rust verifier and gateway matcher for returning clients | **Live backend v3**, Ed25519-signed, chained from v2 | `anti_rollback.rs`; registry chain-enforcement and KAT tests | **Partial scope:** revision floors reject downgrade for returning clients; first-contact newest-revocation/complete-history **OPEN**. The bounded witness is reviewed/proposed, not deployed |
-| §3.3 Kimi reference values | CoRIM tags 501/506 + canonical CBOR RFC 8949; JSON registry remains normative | **Live, Kimi-only** CoRIM twin; broader coverage open | RVPS ingestion is bounded and inert to stock policy (namespaced URIs); multi-record ingest preparation is local and prepared-only (no live RVPS registration); **no general CoRIM matcher or Veraison SNP appraisal claimed** | **Live:** detached-signed Kimi CoRIM and human twin | Existing build/cross-checks; broader matcher coverage open | **Yes, bounded:** published Kimi artifacts; namespaced values are inert to stock policy |
+| §3.1 gateway per-boot **evidence** key, possession and **TLS serving key** | KubeTEE `kubetee.attestation.v2`; AMD SNP report v3–5 structural versions; single-key binder-8, not EAT M2; exact keyset-digest-bearing context; since 2026-12-07 TLS possession is `key_possession` plus the client's leaf-SPKI equality on the evidence connection | **Live** LiteLLM gateway from `1.112.2-kubetee.7` (then `.8` on 2026-12-07; later releases are named in the signed document; `.28` on both, read 2026-12-14), production and staging, ACME mode (2026-12-07): the per-boot key is the TLS serving key, certified by Google Trust Services over ACME dns-persist-01; no KBS-released serving key remains; the separate serving-key nonce signature is retired | `kubetee-attestation-verifier` `77bb4b52` (PR #11) requires `tls-key-custody` whenever `--tls-leaf` is given; it has no caller-nonce input. On 2026-12-15 the skill (0.4.0) still pins `9f286f1`, which performs more checks ([CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md#what-a-verifier-pass-consists-of)). SayGM consumer PR #430 incomplete and no EAR appraisal | **SNP `/2` signed** (v17 at the 2026-12-03 read-back, v57 on 2026-12-07, v144 on 2026-12-15; the version moves with every release; independent from AMD versions); keyset includes `phase6_key_attestation` | v2 KAT and phase-6 fail-closed tests; present-EAR pinned policy required | **Yes for the gateway TLS key (2026-12-07):** every production and staging replica (3/3 each) passed `tls-key-custody` with VERDICT PASS; per attesting session, not name-wide (§4); no complete sha384/InitData claim that day. On 2026-12-08 the client verifier also passed `deployment-config` and `reference-measurement` against a signed release entry. On 2026-12-19 skill 0.4.0's `config` check stops on the current production release ("the pinned litellm startup argv is not one this version reviewed"), so it prints `CONFIG NOT VERIFIED`; the published InitData and `config.yaml` still match the release's `host_data` and pinned digest |
+| §3.2 transition-hash anti-rollback | KubeTEE `kubetee.registry.transition/1`, **backend** chained registry; not SNP | **Live revision 7** website publisher (revisions 4 and 5 on 2026-12-10, revision 7 on 2026-12-16) | Rust verifier and gateway matcher for returning clients | **Live backend revision 7**, Ed25519-signed, chained from revision 6; retired records stay listed and never match | `anti_rollback.rs`; registry chain-enforcement and KAT tests; revision 5's own generator mutation, gateway-compatibility and Rust verifier runs (`captures/registry-v5/` in `kubetee-website`) | **Partial scope:** revision floors reject downgrade for returning clients; first-contact newest-revocation/complete-history **OPEN**. The bounded witness is reviewed/proposed, not deployed |
+| §3.3 Kimi reference values | CoRIM tags 501/506 + canonical CBOR RFC 8949; JSON registry remains normative | Kimi-only CoRIM twin **withdrawn on 2026-12-15** (it carried a retired record and had no consumer); the publisher can still produce one on a manual TDX canary run; broader coverage open | RVPS ingestion is bounded and inert to stock policy (namespaced URIs); multi-record ingest preparation is local and prepared-only (no live RVPS registration); **no general CoRIM matcher or Veraison SNP appraisal claimed** | **None since 2026-12-15:** the detached-signed Kimi CoRIM and human twin were withdrawn; the signed JSON registry is the source of backend measurements | Existing build/cross-checks; broader matcher coverage open | **No:** nothing to read back since 2026-12-15 (the Kimi artifacts were read back on 2026-11-29); namespaced values are inert to stock policy |
 | §3.3 supplementary boot appraisal | Trustee v0.23.0 EAR draft-04 / AR4SI | Optional boot-time EAR in full bundles; **not** request freshness. Absent from the public gateway envelope on 2026-12-08 | Client verifies AS JWS/JWKS independently | Supplement to evidence, not a registry replacement | Parse/display checks; uncommitted LiteLLM hardening is local-only | **No on 2026-12-08:** the public gateway envelope carried no EAR token (verifier `SKIP trustee-ear`); the EAR-present path has not been exercised live |
-| §3.4 AMD `CHIP_ID` signed publication + local matching + custody | `kubetee.snp-instance-identities/1`; signed vendor-custody metadata is not exclusive physical custody | **Signed SNP `/2` publication** (v17 at the 2026-12-03 read-back, with three active IDs and `revoked: []`); raw authenticated-report capture/extraction is a separate step | **Local/source Rust matching:** revocation-first, active-second, plus custody policy. Historical 2026-11-29 v10 all-three-replica read-back. On 2026-12-08 the client verifier passed `snp-machine-identity` for the replicas it checked; no PR #430 PASS | **Yes, signature-verified:** [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) (v17 on 2026-12-03: three active IDs, `revoked: []`, no chain and no `not_after`) | Historical v10 batch: `capture.report_sha256` records its first authenticated report and `observed_pod_identities` names its three verified pods; that is not current all-replica conformance or admission | **Publication verification plus client matching:** signature/schema verification (v17 on 2026-12-03) authenticates publication; on 2026-12-08 the client verifier matched `CHIP_ID` for the replicas it checked; strict PR #430 admission remains incomplete |
-| §3.4 TDX PIID pin + custody | `kubetee.tdx-instance-identities/1`; caller-imported, post-verification Intel PCK collateral or the direct in-process Intel path below | Website schema and record normalization; **no production PIIDs** | Rust raw-quote binding, signed-history selection and returning-verifier floors, now with direct Intel quote/PCK authentication. gm-miner adapter authenticates the same path for existing genuine fixtures; standalone read-back requires exactly one active measurement match | **None:** no live signed TDX PIID record | Verifier **265/265**; read-back **28/28**; publisher **172 passed + 1 optional-fixture skip**, including producer/consumer and rollback tests. CC event-log replay and canonical-list configuration remain uncovered | **No:** fresh per-replica Intel collateral, signed TDX PIID publication and live read-back remain outstanding |
-| Direct TDX quote/PCK authentication, register and publication policy (local) | Intel DCAP/PCK chain; the six registry-selection registers from the authenticated quote; KubeTEE v2 binding and registry revision floors | Reviewed local Rust verifier, website publisher and standalone read-back; **not a production deployment** | Independent re-review: **READY for the reviewed local fixes only**, with redirect refusal, multiplicity rejection, output escaping and a genuine Intel singleton reproduced | The live v3 publication was unchanged. Publisher requires exact signed-registry bytes for authenticated manifest/floor decisions; no v4 is signed or published | 265 verifier tests and 28 read-back tests passed; Clippy/format/diff checks passed. 6/6 website mutation controls were reproduced in its focused review. **No CC event-log replay; canonical-list deployment configuration is SKIP** | **No:** no new signed generation, production capture, gateway rollout or full-bundle live read-back is claimed |
+| §3.4 AMD `CHIP_ID` signed publication + local matching + custody | `kubetee.snp-instance-identities/1`; signed vendor-custody metadata is not exclusive physical custody | **Signed SNP `/2` publication** (v17 at the 2026-12-03 read-back, with three active IDs and `revoked: []`; v144 on 2026-12-15, the same three IDs, `revoked: []`, `policy: "required"`, capture from an authenticated report on 2026-12-14); raw authenticated-report capture/extraction is a separate step | **Local/source Rust matching:** revocation-first, active-second, plus custody policy. Historical 2026-11-29 v10 all-three-replica read-back. On 2026-12-08 the client verifier passed `snp-machine-identity` for the replicas it checked; no PR #430 PASS | **Yes, signature-verified:** [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json) (v17 on 2026-12-03: three active IDs, `revoked: []`, no chain and no `not_after`; v144 signature verified on 2026-12-15, still no chain and no `not_after`) | Historical v10 batch: `capture.report_sha256` records its first authenticated report and `observed_pod_identities` names its three verified pods; that is not current all-replica conformance or admission | **Publication verification plus client matching:** signature/schema verification (v17 on 2026-12-03) authenticates publication; on 2026-12-08 the client verifier matched `CHIP_ID` for the replicas it checked; strict PR #430 admission remains incomplete |
+| §3.4 TDX PIID pin + custody | `kubetee.tdx-instance-identities/1`; caller-imported, post-verification Intel PCK collateral or the direct in-process Intel path below | Website schema and record normalization; **no production PIIDs** | Rust raw-quote binding, signed-history selection and returning-verifier floors, now with direct Intel quote/PCK authentication. gm-miner adapter authenticates the same path for existing genuine fixtures; standalone read-back requires exactly one active measurement match. Verifier `main` (PR #16, 2026-12-08) verifies a relayed quote against Intel collateral and matches the PIID when the selected record carries `machine_identity`; not in the skill's pinned verifier | **None:** no live signed TDX PIID record; no registry revision 5 record carries `machine_identity` | Verifier **265/265**; read-back **28/28**; publisher **172 passed + 1 optional-fixture skip**, including producer/consumer and rollback tests. CC event-log replay and canonical-list configuration remain uncovered in that local work; PR #16 tests three real captures from two machines offline | **No:** signed TDX PIID publication and live read-back remain outstanding. Revision 5's captures (2026-12-10) carry fresh Intel collateral for each of the five backend pods, and the two Kimi pods show distinct PIIDs, but no record publishes them |
+| Direct TDX quote/PCK authentication, register and publication policy (local) | Intel DCAP/PCK chain; the six registry-selection registers from the authenticated quote; KubeTEE v2 binding and registry revision floors | Reviewed local Rust verifier, website publisher and standalone read-back; **not a production deployment** | Independent re-review: **READY for the reviewed local fixes only**, with redirect refusal, multiplicity rejection, output escaping and a genuine Intel singleton reproduced | The live v3 publication was unchanged by this work. Publisher requires exact signed-registry bytes for authenticated manifest/floor decisions. Revisions 4 and 5 were later signed and published (2026-12-10) through their own capture-based tools | 265 verifier tests and 28 read-back tests passed; Clippy/format/diff checks passed. 6/6 website mutation controls were reproduced in its focused review. **No CC event-log replay; canonical-list deployment configuration is SKIP** (this local work; the merged PR #16 path replays event-log digests, §3.4) | **No:** no new signed generation, production capture, gateway rollout or full-bundle live read-back is claimed |
 | §3.4 RFC 9261 connection binding | RFC 9261 exported authenticators over **current connection state / negotiated TLS messages** | **Deferred pending an upstream exporter seam; client core and gateway response contract implemented and tested** | `kubetee-ea` + verifier loopback/relay/replay tests pass; gateway emits `X-KubeTEE-Exported-Authenticator` / `X-KubeTEE-EA-Context` only for a complete minted binding | n/a | No live minting or custom frontend is deployed; resume with an upstream Granian exporter seam or a later LiteLLM Rust-forwarding TLS hook | **Deferred:** no live connection-bound evidence yet; current responses are unchanged |
 | §3.4 Silicon-LTK dual possession | EAT M2 proposal; requires enrolled hardware LTK and signing ABI | **Blocked / design** | No enrolled-hardware verifier | n/a | Not available until enrollment + ABI exist | **No**; current v2 single-key proof is not this |
 | Rollout step 2 RA-TLS `TEEAttestation` envelope | **Blocked by authoritative-format preflight** at pinned sources (§5 step 2); no SNP SIG schema/tag selected | Not implemented | Not implemented | No | No authoritative cross-TEE vector | **No encoding claimed** |
@@ -384,11 +402,28 @@ floor is tested end-to-end (`tests/anti_rollback.rs`,
 `test_registry_chain_enforce.py`); runbook:
 `kubetee-website/scripts/PUBLISH-REGISTRY-CHAINED.md`.
 
+*(2026-12-15: revisions 4 and 5 were signed and published on 2026-12-10.
+Revision 5, `issued_at` 2026-12-10T19:34:09Z, chains from revision 4
+(`previous_transition_hash 45aec84e…`, `transition_hash 5cebce18…`), is
+Ed25519-signed over RFC 8785 without its `signature` member under key
+`kubetee-measurements-2026-11-25`, and lists four active records (Kimi K3.1 Pro,
+one record for both Luxembourg pods; REAX-1.4; MiniMax H3-Image; MiniMax H3
+video) and four retired ones (three MiMo records and the earlier Kimi record).
+A retired record stays in the document with `status: "retired"` and a dated
+reason, and neither matcher selects it. Policy is still `any-active-record`, with
+no per-model or per-image pin for a verifier. A returning verifier that persisted
+revision 5 rejects any older revision; a first-contact verifier can check the
+signature and the chain it is given, not that revision 5 is the newest. Since
+2026-12-10 the gateway's measured configuration also lists, per backend host,
+the MRCONFIGIDs that backend may report; the gateway's backend check reports drift
+unless the backend's registers match an active record and its MRCONFIGID is one
+of its own listed values.)*
+
 **Bounded fresh-head witness — REVIEWED design, not delivery (2026-12-03).**
 The live chain above belongs only to the **backend registry**. The SNP `/2`
 document (v17 at the 2026-12-03 read-back) has no chain or `not_after`; neither
 the backend floor nor this proposal invents those fields or changes the SNP
-schema. At the time of writing (2026-12-08) the client verifier also
+schema. On 2026-12-15 the client verifier also
 keeps a saved version floor for the SNP document (`reference-anti-rollback`,
 `--min-reference-version`); that is a returning-verifier floor, not a chain. A returning verifier's persisted
 floor rejects older accepted history, but a first-contact verifier still lacks
@@ -457,11 +492,16 @@ normative matching contract. Broader model coverage, a general CoRIM matcher,
 and Veraison SEV-SNP appraisal are **not claimed**. Safe **multi-record CoRIM
 set** publication (per-record generation bound to one registry revision) and
 its RVPS ingest **preparation** (`kubetee-subnet/scripts/build-tee-reference-values-corim.py`
-+ `tests/test_reference_values_ingest.py`) are **uncommitted local
-implementation + tests**: prepared `RegisterReferenceValue` messages only —
++ `tests/test_reference_values_ingest.py`) are **local implementation +
+tests** (committed to this repository since 2026-11-29, not run against a live
+service): prepared `RegisterReferenceValue` messages only —
 **no live RVPS registration has been performed or is claimed**. The website
 manifest/generation-pointer publication behavior and stricter LiteLLM EAR
 display parsing are likewise local, not deployments or new live URLs.
+*(2026-12-15: the single-record Kimi CoRIM publication was withdrawn; it
+carried the record that registry revision 5 marks `retired` and nothing
+consumed it. No CoRIM is published; the signed JSON registry is the source of
+backend measurements.)*
 
 **Publisher and reader safeguards (local, 2026-11-29):** the strict
 single-CoRIM path and generation replacements require the exact signed registry
@@ -474,10 +514,12 @@ on injected failures. The root registry itself uses a flushed/fsynced
 same-directory atomic rename. The focused publisher suite passed **34/34**,
 then **172 passed with one optional-fixture skip**; no live public artifact was
 changed. This is not a claim that independently fetched legacy HTTP sidecars
-are one atomically visible generation. The v4 candidate remains
-**unsigned/unpublished**, and live v3 remains the authoritative publication
-until independent review, fresh evidence gates, signing and live read-back are
-authorized and complete.
+are one atomically visible generation. *(2026-12-15: registry revision 4,
+whose added records come from verified 2026-12-08 backend captures, and revision
+5, whose added records are read from fresh nonce-bound captures of each backend,
+were signed offline and published on 2026-12-10 through their own tools in
+`kubetee-website` (PRs #50 and #54). Revision 5 is the authoritative
+publication.)*
 
 **WG-document map (ietf-rats-wg, 2026-11) — each KubeTEE artifact has a
 standards-track home; adopt the mature ones now:**
@@ -542,7 +584,12 @@ strongest first:
 `revoked: []`, no chain and no `not_after`. This authenticates the signed
 publication only. Signed vendor-custody metadata does not establish exclusive
 physical custody or client admission, and raw hardware-identity extraction is a
-separate step from signed publication and actual gateway admission.
+separate step from signed publication and actual gateway admission. *(2026-12-15:
+the document is v144, signature-verified that day, with the same three active
+`CHIP_ID`s, `revoked: []`, `policy: "required"`, a capture taken from an
+authenticated SNP report on 2026-12-14, `observed_pod_identities` naming the
+three production replicas of 2026-12-14, and still no chain and no `not_after`.
+The same limits apply.)*
 
 In the **historical 2026-11-29 v10 batch**, the website publisher authenticated
 each AMD report before extracting its `CHIP_ID`; the singular
@@ -603,6 +650,34 @@ single legitimate match still succeeds, and record/model/diagnostic text is
 escaped. The isolated suite passed **28/28**; this does not alter the shared
 verifier's ordinary `any-active-record` launch-class policy.
 
+**Intel TDX path merged to the verifier's `main` (2026-12-08, PR #16,
+`e9c0b91`).** A separate implementation landed in `kubetee-attestation-verifier`:
+it verifies a relayed backend quote in-process with `dcap-qvl` 0.7.1 against the
+Intel SGX Root CA built into the verifier, fetches collateral from Intel PCS
+(TLS 1.3, no redirects) or reads a file, and accepts TCB status `UpToDate` only
+unless the caller names more. It then binds the evidence to the quote
+(`report_data`, the v1 statement and its nonce, the keyset digest, the relayed
+registers) and replays the event log's digests to RTMR0–3; it reads no event
+payload, so that PASS says nothing about what the measured events were. When the
+selected registry record carries `machine_identity`, it matches the PIID from
+the quote's PCK certificate; `capture.quote_sha256` is provenance and need not
+equal a fresh quote. Its own README records the limits: no published record
+carries `machine_identity`, so TDX identity reports `UNPINNED`; no gateway
+envelope relaying a backend quote was available to test the default nonce path;
+there is no end-to-end VERDICT PASS test with TDX identity; GPU evidence is not
+verified. This path is merged but not in the verifier commit the client skill
+pins (`9f286f1`), so it is not a client-side delivery.
+
+**Revision 5 captures (2026-12-10).** Each record added in registry revision 5
+was read from a live, caller-nonce-bound quote taken through a public gateway,
+one per backend pod (five pods, both Kimi pods included), with Intel collateral
+fetched for it. The website's capture verifier reported 34 PASS, 3 INFO and
+0 FAIL for each, including the Intel PCK chain, CRLs, event-log replay of
+RTMR0–3 and MRCONFIGID = SHA-384(InitData) (`captures/registry-v5/` in
+`kubetee-website`). The two Kimi pods show two distinct PIIDs in their PCK
+certificates. No record publishes a PIID as `machine_identity`, so this is
+capture evidence, not a TDX identity publication.
+
 **Verified Intel-PCK input implemented (2026-11-29, [gm-miner #4](https://github.com/KubeTEE-AI/gm-miner/pull/4) / `6f0dc68f`).**
 `gm-miner/attestd/src/tdx_pck_metadata.rs` retains the exact PCK chain selected
 by `dcap-qvl` 0.6.3, runs the existing quote signature-chain verification and
@@ -629,8 +704,8 @@ identity metadata or malformed records reject rather than selecting the first.
 The selected backend registry must be the newest verified member of the supplied
 authenticated history by version, content and transition hash and satisfy the
 returning-verifier floor; §3.2's first-contact latest-history limitation remains.
-Fresh current-replica Intel collateral, signed TDX PIID publication and live
-read-back remain outstanding. Custody remains vendor-supplied provenance, not an
+Signed TDX PIID publication and live read-back remain outstanding; fresh
+per-pod Intel collateral exists only as revision 5's capture evidence (above). Custody remains vendor-supplied provenance, not an
 exclusive-physical-instance proof.
 
 **RFC 9261 discovery (2026-11-29).** The buyer-facing TLS terminates inside the
@@ -781,28 +856,32 @@ is only as strong as the measured surface behind it:
 3. That guest's composition is whatever the release policy and the measured
    launch inputs pin.
 
-For link 2, the KBS compares no measurement for TDX guests (a genuine quote,
-TCB `UpToDate` and debug off suffice) and compares no InitData on either TEE;
-the role that selects the key is declared by the launcher in InitData.
+For link 2, the KBS compares no `MRTD` or RTMR for TDX guests (a genuine quote,
+TCB `UpToDate` and debug off suffice). Since 2026-12-10 it releases each TDX
+backend's sealed secret bundle only to a guest that presents that backend's
+InitData digest (MRCONFIGID) as well as its role; its other rules compare no
+InitData, on either TEE. The role that selects a key is declared by the
+launcher in InitData.
 
-**Link 3 is weak today.** Per
-[ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md):
-all backend models share one InitData (role `image-gen`, one MRCONFIGID) and
-identical `MRTD`/`RTMR1-3`; the registry matches any active record with no
-per-model or per-image pin; the measured agent policy sets
-`default CreateContainerRequest := true` (`nim/eastwest/initdata-imagegen.toml`,
-whose SHA-384 is the pinned MRCONFIGID), so no image or argument is pinned; and
-no weights digest is among the measured launch inputs. With the surface as it stands, an
-enabled watermark would support only: *"sampled inside a TDX guest of the
-`image-gen` class that received the key"* — not which container image, which
-launch flags, or which model.
+**Link 3 is weak today.** Since 2026-12-10 each backend model has its own
+InitData and MRCONFIGID (registry revision 5; one Kimi record covers both Kimi
+pods), and its measured agent policy denies by default and names the container
+images (`tag@sha256`) and arguments the pod may start; the earlier shared
+InitData's policy set `default CreateContainerRequest := true`. `MRTD` and
+`RTMR1-3` are still identical across the backends; the registry still matches
+any active record with no per-model or per-image pin for a verifier; and no
+weights digest is among the measured launch inputs. With the surface as it
+stands, an enabled watermark would support at most: *"sampled inside a TDX
+guest that presented backend X's measured InitData and received the key"* — not
+which weights, and nothing about the container beyond what that InitData's
+policy names.
 
 **Prerequisites before any "produced by model M" statement.** Each is a
 measurement change (new registry records):
 
 | # | Requirement | Why |
 |---|---|---|
-| P1 | Per-model watermark key **and** a per-model release identity the KBS can distinguish (per-model InitData role or claim) | Today every backend guest presents the same measured identity, so a per-model key path is separated only by what the pod spec asks for — operator-controlled |
+| P1 | Per-model watermark key **and** a per-model release identity the KBS can distinguish (per-model InitData role or claim) | Until 2026-12-10 every backend guest presented the same measured identity, so a per-model key path was separated only by what the pod spec asked for — operator-controlled. Each backend now has its own InitData digest, which the KBS pins for that backend's sealed bundle; no watermark key exists |
 | P2 | Measured container pin: `tag@sha256` image and the launch arguments (`--enable-watermark`, `--watermark-config`, `enforce_all`) in the measured `policy.rego` (the gateway's `policy-litellm.rego` already pins its image this way) | Otherwise a guest of the right class can run another engine, or the same engine without the flags, and still receive the key |
 | P3 | Measured weights: a weights digest verified in-guest before key release or serving, bound into the measured inputs | Without it the chain ends at "the approved engine", not "the approved weights" |
 | P4 | Key custody in the KBS: generated and stored there, delivered through CDH to a guest-only file (mode 0600), never in a manifest or on the command line (upstream: inline JSON is visible in `/proc/*/cmdline`) | The key is the whole secret; KBS administration and storage stay in the TCB, as for every KBS-released key |
@@ -845,11 +924,18 @@ specific image, flags or weights wait for P1–P3.
   guests, model weights, a given prompt or completion, the Skills Hub scanner
   guest, or Trustee. There is no per-request hardware verification, and an
   HTTP 200 or an unsigned summary is not verification.
-- **The client verifier's coverage is bounded (2026-12-08).** It accepts AMD
+- **The client verifier's coverage is bounded (2026-12-15).** The verifier
+  commit the skill pins (`9f286f1`, unchanged in skill 0.4.0) accepts AMD
   SEV-SNP reports only, on the VCEK path (legacy SEV/SEV-ES are rejected; VLEK
-  is not supported). It compares the reported, committed, launch and current
+  is not supported, and the signed SNP document says `vlek_supported: false`).
+  It compares the reported, committed, launch and current
   TCB with the signed minimum. It does not check VCEK revocation or
-  `family_id`/`image_id`/`guest_svn`/`platform_info`.
+  `family_id`/`image_id`/`guest_svn`/`platform_info`. The verifier's `main`
+  (PR #15, 2026-12-08, not in the skill's pin) adds a fail-closed check of AMD's
+  product CRL, which covers the ARK and the ASK or ASVK only; by that
+  verifier's reading of AMD's documents, no AMD CRL covers an individual VCEK.
+  Its opt-in VLEK path is tested against AMD sample
+  evidence only; no VLEK-signed report has passed its full verification.
 - Per-boot key rotation proves key freshness per boot; a *live* guest can still
   be compromised after measurement — runtime policy and KBS release gates
   remain the containment story (unchanged).
@@ -886,29 +972,45 @@ specific image, flags or weights wait for P1–P3.
   The KBS releases the gateway's secrets by InitData role with an affirming
   launch measurement; it does not pin each guest's exact InitData digest
   (`HOST_DATA`). That pin is planned once the KBS itself runs confidentially
-  (§5). On neither TEE does the KBS compare InitData or a machine identity, and
-  the role that selects secrets is declared by the launcher in InitData. For
-  TDX guests it compares no measurement at all (a genuine quote, TCB
-  `UpToDate` and debug off suffice).
+  (§5). The only InitData pins are on the TDX backends' sealed bundles (since
+  2026-12-10, each released only to a guest presenting that backend's
+  MRCONFIGID); no other rule compares InitData, on either TEE, and no rule
+  compares a machine identity. The role that selects secrets is declared by the
+  launcher in InitData. For TDX guests the KBS compares no `MRTD` or RTMR (a
+  genuine quote, TCB `UpToDate` and debug off suffice).
 - A relayed handshake from a genuine co-located guest passes unless instance
   identity is pinned (§3.4). The signed SNP `/2` AMD publication (v17 on
-  2026-12-03) carried three active `CHIP_ID`s and `revoked: []`; signed
+  2026-12-03, v144 on 2026-12-15) carries three active `CHIP_ID`s and `revoked: []`; signed
   vendor-custody metadata is not an exclusive physical-instance guarantee.
   Matching was local/source behavior until the client verifier added
   `snp-machine-identity` (2026-12-08), and the historical 2026-11-29 v10
   capture/read-back does not establish complete current strict client/PR #430
   admission. There is
   **no live TDX PIID publication** or strict live TDX identity read-back. Local
-  TDX implementation does not close this gap without verified collateral, signed
-  publication and read-back.
+  TDX implementation and the merged verifier path (§3.4) do not close this gap
+  without signed publication and read-back.
 - **Direct Intel quote/PCK authentication is not full-bundle verification.** The
-  reviewed verifier does not replay a CC event log to RTMR0–3. Canonical-list
+  reviewed local verifier does not replay a CC event log to RTMR0–3. Canonical-list
   TDX deployment configuration is explicitly **SKIP**, not an unperformed PASS.
+  The verifier path merged on 2026-12-08 (§3.4) replays the event log's digests
+  to RTMR0–3 but reads no event payload, and it is not in the skill's pin.
   The exact full-bundle InitData TOML is delivered for the normative gateway and
   backend forms, but that document is not a full Docker Compose, image, launch
-  flag, weights or gateway application-configuration attestation. Compact
+  flag or weights attestation. Compact
   inline envelopes do not carry it. These are coverage gaps in the local
   verifier, not relaxed client/verifier obligations.
+- **The published gateway configuration covers one file (2026-12-14).** For
+  every signed gateway tuple, the InitData and the `config.yaml` it pins (by
+  SHA-256, through the agent policy) are published under
+  `https://kubetee.ai/.well-known/tee-gateway-configs/<host_data>/`, with an
+  Ed25519-signed index. Skill 0.4.0's `config` command checks the chain from the
+  verified report's `HOST_DATA` to that file. It accepts only startup arguments
+  and policy rules whose digests that skill version reviewed, so a release that
+  changes either reports `CONFIG NOT VERIFIED` until a new skill version ships.
+  That is the case for the production release of 2026-12-19
+  (`1.112.9-kubetee.1`).
+  The chain covers the configuration file the gateway starts with, not settings
+  it holds elsewhere, backends or weights.
 - **A compact GPU summary is not public verification of the complete raw GPU
   set.** The documented fresh composite binds the caller nonce in the CPU quote
   and eight GPU SPDM frames. Only the compact summary + `evidence_digest` are
@@ -917,7 +1019,10 @@ specific image, flags or weights wait for P1–P3.
   verification of those bytes remains separate. The commitment does not attest
   model weights or prove that a public caller independently checked all eight
   reports. On 2026-12-08 the public gateway envelope carried no TDX backend
-  relay at all (verifier `SKIP registry-match`).
+  relay at all (verifier `SKIP registry-match`). A backend's own evidence (TDX
+  quote, event log and the compact GPU summary) can instead be returned with an
+  inference response when the caller sends `X-KubeTEE-Nonce`; registry
+  revision 5's captures were taken that way (§3.4).
 - CoRIM/EAR adoption is format-level; it does not import Veraison's (currently
   SNP-incomplete) appraisal as our verification path.
 - **A future machine-identity pin would reduce the candidate set from "any
@@ -966,8 +1071,10 @@ the list.)*
    handling, raw-quote binding, signed history selection, active/revocation
    policy and explicit Processor CA `UNAVAILABLE`. Direct in-process Intel
    quote/PCK authentication is now also locally implemented and independently
-   reviewed. Fresh TDX replica capture, signed publication and read-back remain
-   outstanding.)*
+   reviewed. 2026-12-15: a separate Intel path with PIID matching is merged to
+   the verifier's `main` (PR #16) but not in the skill's pin, and registry
+   revision 5's captures carry fresh per-pod Intel collateral; signed PIID
+   publication and read-back remain outstanding.)*
 4. **Complete evidence-bundle configuration, replay and publication tests.**
    Implement CC event-log replay to RTMR0–3 and canonical-list TDX
    InitData/MRCONFIGID verification in the standalone verifier; keep
@@ -979,7 +1086,9 @@ the list.)*
    authorized partner path. Complete independent source review of the publisher
    hardening, then—only with authorization—sign/publish a generation and read
    its exact bytes plus the client's authenticated floor. Local tests by
-   themselves do not close these operational gates.
+   themselves do not close these operational gates. *(2026-12-15: the merged
+   verifier path replays event-log digests to RTMR0–3 (§3.4); the other parts of
+   this item are open.)*
 5. **Silicon-LTK dual possession.** After hardware LTK enrollment and a
    guest-accessible signing ABI exist, prove possession of both the per-boot
    evidence key and the enrolled hardware identity key.
@@ -993,7 +1102,8 @@ the list.)*
 
 Item 3's verified Intel-PCK input path is implemented and proved against
 existing genuine offline fixtures; its next gate is fresh vetted collateral for
-every relevant replica, identity publication and independent read-back. Item 4
+every relevant replica (on 2026-12-10 for registry revision 5's five captures),
+identity publication and independent read-back. Item 4
 blocks a complete full-bundle conformance claim; the current passing local
 suites do not substitute for it. Item 5 waits for hardware enrollment and the
 signing ABI; item 2 waits for the upstream exporter seam. Offline Platform CA
@@ -1004,21 +1114,21 @@ and deployment gate, not a merged rollout.
 **Follow-up to the gateway TLS delivery (planned, 2026-12-07).** Run Trustee
 (KBS, AS, RVPS) in a TEE; once the KBS itself runs confidentially, pin each
 gateway guest's exact InitData digest (`HOST_DATA`) in its release policy; and
-automate Certificate Transparency monitoring of the gateway names. None of
-these is deployed, so the §4 boundaries on Trustee administration, the release
-policy and CT apply until then.
+automate Certificate Transparency monitoring of the gateway names. On
+2026-12-15 none of these is deployed, so the §4 boundaries on Trustee
+administration, the release policy and CT apply until then.
 
 ## 6. Rollout shape (proposal only — no dates)
 
-**Progress (updated 2026-12-03; step 3 updated 2026-12-07):** step 1, the
+**Progress (updated 2026-12-03; step 3 updated 2026-12-07; step 5 updated 2026-12-15):** step 1, the
 **dedicated gateway evidence-key** slice of step 3 (and, since 2026-12-07, its
 gateway TLS-serving-key slice), the backend transition-chain slice of step 5
-(**live v3**), and
-the SNP `/2` **signed AMD `CHIP_ID` publication** (v17 at 2026-12-03) are done only to those
+(**live revision 7** since 2026-12-16), and
+the SNP `/2` **signed AMD `CHIP_ID` publication** (v17 at 2026-12-03, v144 on 2026-12-15, v170 on 2026-12-19) are done only to those
 stated scopes. Signed identity publication is not complete strict client/PR #430
 admission. Returning-verifier floors work, while first-contact newest/complete
 history remains open and the bounded witness is reviewed/proposed, not deployed.
-The Kimi-only signed CoRIM exists, but it is not broader delivery. Step 2 is
+The Kimi-only signed CoRIM was withdrawn on 2026-12-15 and was never broader delivery. Step 2 is
 **blocked**, step 4 is **open**, and step 6 is the contract revision being made
 now. **Overall Phase 6 is not complete.**
 
@@ -1049,21 +1159,24 @@ now. **Overall Phase 6 is not complete.**
    the buyer-facing tier, and Silicon-LTK dual proof-of-possession (EAT model
    M2) after enrolled hardware and its signing ABI exist (§3.4). *(open)*
 5. Transition chaining is **done at live backend registry v3** for
-   returning-verifier floors; that chain does not belong to the SNP document. First-contact
+   returning-verifier floors (revision 7 since 2026-12-16, chained from
+   revision 6); that chain does not belong to the SNP document. First-contact
    newest/complete history remains **OPEN**: the separate bounded signed-head
    witness is reviewed/proposed, with no deployed witness, endpoint, KMS or
-   selected wire format. Kimi-only signed CoRIM exists. The signed AMD `CHIP_ID`
+   selected wire format. The Kimi-only signed CoRIM was withdrawn on 2026-12-15. The signed AMD `CHIP_ID`
    publication is **live** in SNP `/2` `tee-measurements.json` (v17 at the
    2026-12-03 read-back, with three active IDs, `revoked: []`, separate
-   `machine_custody`, no chain and no `not_after`). Local/source Rust matching enforces revocation-first,
+   `machine_custody`, no chain and no `not_after`; v144 on 2026-12-15 has the
+   same IDs and shape). Local/source Rust matching enforces revocation-first,
    active-second and custody policy; the historical 2026-11-29 **v10** capture
    and read-back verified three gateway replicas then, with singular
    `capture.report_sha256` and `observed_pod_identities` recording that batch.
    Those historical results are not a current all-replica PASS or complete strict
    client/PR #430 admission. The local TDX PIID contract and absent-identity
    policy are implemented and independently reviewed; the gm-miner adapter proves
-   real Intel-verified Platform CA metadata extraction offline, while fresh
-   per-replica capture, publication and read-back remain outstanding. The safe
+   real Intel-verified Platform CA metadata extraction offline, and registry
+   revision 5's captures carry fresh per-pod collateral, while identity
+   publication and read-back remain outstanding. The safe
    multi-record CoRIM set publication and RVPS ingest preparation are local
    (prepared messages only — no live RVPS registration), not a live URL or general
    matcher. Vendor custody remains in the TCB.

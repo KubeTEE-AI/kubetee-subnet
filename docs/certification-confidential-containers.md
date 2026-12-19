@@ -5,8 +5,8 @@
 > NIST IR 8320, ISO/IEC, CCC, ARM CCA, Intel TDX, AMD SEV-SNP). It is a
 > general-purpose research survey, **not** a description of KubeTEE's own
 > certification status or a statement that KubeTEE is certified under any of
-> these frameworks. KubeTEE's current posture (Intel TDX GPU miners in Early
-> Access, AMD SEV-SNP **GPU miners** as a Phase 1 roadmap item, FIPS-140-2
+> these frameworks. KubeTEE's current posture (Intel TDX GPU miners in
+> Phase 1, AMD SEV-SNP **GPU miners** as a Phase 1 roadmap item, FIPS-140-2
 > validated RKE2 baseline) is described in the [README](../README.md) and
 > [GPU-NODE-REQUIREMENTS.md](GPU-NODE-REQUIREMENTS.md). The separately operated
 > AMD SEV-SNP CPU gateway does not establish SNP GPU-miner delivery. This
