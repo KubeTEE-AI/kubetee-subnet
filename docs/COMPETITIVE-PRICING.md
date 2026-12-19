@@ -2,7 +2,7 @@
 
 This document is the full design behind the README [Validator Scoring & Attestation](../README.md#validator-scoring--attestation) → [Competitive Pricing](../README.md#competitive-pricing) subsection. It explains how the SN90 (KubeTEE) validator prices a GPU-hour against the other Bittensor compute subnets, **Targon (SN4)**, **Lium (SN51)** and **Chutes (SN64)**, and how that price becomes miner weights.
 
-> **Status: live in validator v1.5.0.** Every epoch the subnet-owner
+> **Status: live since validator v1.5.0; this document describes v1.6.2 (2026-12-13).** Every epoch the subnet-owner
 > validator reads all three providers and publishes one shared market
 > snapshot (`market.json`). Every validator prices each GPU class at
 >
@@ -20,11 +20,12 @@ This document is the full design behind the README [Validator Scoring & Attestat
 > competitiveness. Those sections are marked **design**.
 >
 > **Two different price feeds.** The *compensation* feed reads TAO/USD
-> from Taostats and alpha→TAO from the on-chain metagraph (`mg.price`), so
-> the validator can size the miner pool in USD. The *competitive* feed
-> above decides what a GPU-hour is worth. Both fail **closed**: without a
-> usable value the cycle is skipped and the previous on-chain weights stay
-> in place.
+> from the chain's accepted TAO/USD oracle (Taostats, then CoinGecko, then
+> the last good value when the oracle is unavailable or stale) and
+> alpha→TAO from the on-chain metagraph (`mg.price`), so the validator can
+> size the miner pool in USD. The *competitive* feed above decides what a
+> GPU-hour is worth. Both fail **closed**: without a usable value the cycle
+> is skipped and the previous on-chain weights stay in place.
 
 ---
 
@@ -108,7 +109,7 @@ The snapshot is unsigned. It is public aggregate data from public APIs. Its inte
 | A provider's observation is older than 3 epochs, or the provider is absent | Every validator logs a WARNING and sets `kubetee_market_source_stale{provider}` to 1 |
 | No provider usable for a class | The class pays its floor |
 | No `market.json` for the current epoch, or it fails validation | Cycle skipped (`skip_total{reason="market"}`); previous on-chain weights persist |
-| Taostats TAO/USD unavailable | Cycle skipped; previous on-chain weights persist |
+| No TAO/USD from the chain oracle, Taostats, CoinGecko or the last good value, and no published `payout.json` fallback | Cycle skipped; previous on-chain weights persist |
 
 The owner also still publishes `price-card.json` (card, floors and the `targon_pricing` / `lium_pricing` switches) and `payout.json`, the objects that validators older than v1.4.0 read. A v1.4.0+ validator prices only from `market.json`.
 
@@ -118,7 +119,7 @@ The price is a **scoring input**, not a bill. Each epoch:
 
 1. **Readiness.** Each miner's cluster must pass the infrastructure-readiness gate (a `PROBATION` → `EARNING` reliability state machine).
 2. **USD target.** For each ready miner, `target = Σ price[c] × qualifying GPUs of class c × hours per epoch`.
-3. **Weight.** `weight = target / miner pool in USD`, where the pool is the miner slot of the live emission vector, priced with the compensation feed. If the targets add up to more than the pool, every miner is paid pro rata (`kubetee_validator_miner_underpayment_ratio` above 1). The unpaid remainder goes to the owner UID (see [Tokenomics](./TOKENOMICS.md)).
+3. **Weight.** `weight = target / miner pool in USD`, where the pool is the miner slot's part of the alpha the metagraph records for the last epoch (`miner / (validator + miner)` from the live emission vector; 40 / 81 since 2026-12-14), priced with the compensation feed. If the targets add up to more than the pool, every miner is paid pro rata (`kubetee_validator_miner_underpayment_ratio` above 1). The unpaid remainder goes to the owner UID (see [Tokenomics](./TOKENOMICS.md)).
 
 Miners are not scored on their own price today: every ready GPU of a class earns the same `price[c]`.
 
@@ -153,7 +154,7 @@ The validator exports the inputs and results as Prometheus metrics, including `k
 
 ## Roadmap alignment
 
-- **Phase 0 (shipped):** the USD compensation feed (Taostats TAO/USD + on-chain alpha→TAO) and the live Targon supply-side read.
+- **Phase 0 (shipped):** the USD compensation feed (TAO/USD, on-chain alpha→TAO) and the live Targon supply-side read. Since v1.4.5 TAO/USD comes from the chain's oracle first, with Taostats as a fallback.
 - **Shipped since (v1.4.0+):** Lium and Chutes added as providers, the shared three-provider `market.json` with manual floors, and the `max(floor, 1.05 × highest)` rule.
 - **Phase 1 (Expansion):** TEE-attestation, Armada job metrics and health added to scoring.
 - **Phase 2 (Paid Jobs/Services/Inference):** the demand-driven target price published as the resources price per hour for Alpha / TAO paid jobs, with USDC-on-BASE and TAO-on-BASE billing on top. TAO is live on Base as a Chainlink CCIP-bridged ERC-20 (2026-08-21; [ForeverMoney SN98](https://x.com/forevermoney_ai/status/2090469070248235027)).

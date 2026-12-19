@@ -57,6 +57,18 @@ Add `-F 'size=2560x1440'` for 2K output. Poll `GET /v1/videos/{id}` until `compl
 
 $0.056 per **requested** second (`seconds`), charged at submission; [`/gamma/pricing.json`](https://llm.kubetee.ai/gamma/pricing.json) publishes the current price. The frame-grid snap-up (§1) delivers slightly more video than requested at no extra charge. The gateway refuses with a 400, before anything is charged, the two requests the model would accept and then fail: text-to-video without `aspect_ratio`, and `seconds` under 4. Known caveat (being fixed): a job that passes gateway validation but fails backend-side validation after acceptance can still be billed; failures raised inside the gateway are never billed.
 
+## 5. Attestation evidence
+
+The video routes return the same `X-KubeTEE-*` evidence headers as chat ([`CLIENT-FACING-ATTESTATION.md`](CLIENT-FACING-ATTESTATION.md) describes them). Fresh evidence, requested with `X-KubeTEE-Nonce: <64 hex characters>`, is limited to **one request per 60 s per key**. One video job is several calls, so do not send a nonce on each of them:
+
+| Call | Send |
+|---|---|
+| `POST /v1/videos` (create) | `X-KubeTEE-Nonce`: fresh evidence from the gateway and the serving backend |
+| `GET /v1/videos/{id}` (poll) | No nonce. `X-KubeTEE-Proof: 1` returns the backend's most recent attestation and has no rate limit |
+| `GET /v1/videos/{id}/content` (download) | `X-KubeTEE-Nonce` again, 60 s or more after the create, for fresh gateway evidence with the file |
+
+A nonce sent inside the 60 s window is answered with a 429 and is not billed. Its body and its `Retry-After` and `X-KubeTEE-RateLimit-Alternative` headers say when to retry and what to send meanwhile. The signed proof (`X-KubeTEE-Proof-*`) binds chat responses; on the video routes the gateway returns `X-KubeTEE-Proof-Error` in its place. Create and poll responses also carry the serving backend's evidence; the download carries the gateway's.
+
 ---
 
 *Advanced paths (latent-mask editing of a source video/audio, 300 s continuations at scale) exist in the serving stack and can be enabled per key — talk to us if you need them.*

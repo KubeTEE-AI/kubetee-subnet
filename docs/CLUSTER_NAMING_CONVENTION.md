@@ -333,8 +333,8 @@ spec:
     clusterSelector:
       matchLabels:
         environment: production
-        gpu-enabled: "true"
-        gpu-type: h100
+        kubetee.ai/gpu-enabled: "true"
+        kubetee.ai/gpu-type: b200
 ```
 
 This ensures workloads deploy correctly even if cluster names or UIDs change.
