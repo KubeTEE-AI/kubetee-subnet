@@ -57,7 +57,7 @@ As a member of the [Confidential Computing Consortium (CCC)](https://confidentia
 - **Multi Cluster Scheduler**: multi-cluster batch scheduling with fair-use queuing, gang scheduling, and preemption across decentralized clusters
 - **SOTA AI services**: NVIDIA NeMo Helix, NIM models, and AI Blueprints as first-class confidential enterprise services — and, where NVIDIA's own stack falls short (see [Kata / CoCo Limitations](./docs/NEMO-AND-SUBNETS-INTEGRATIONS.md#3-nvidia-kata-and-confidential-computing-compatibility)), SOTA [Bittensor subnet integrations](./docs/NEMO-AND-SUBNETS-INTEGRATIONS.md#5-the-bittensor-subnet-nemo-mapping) running inside Kata + CoCo TEE instead
 - **Decentralized**: one hotkey per cluster, nodes located in distinct data center, expanding across global regions
-- **Open Source**: Built on OpenInfra Foundation and CNCF projects with community-driven innovation
+- **Built on open source**: OpenInfra Foundation and CNCF projects with community-driven innovation; KubeTEE's own code is source-available under the PolyForm Shield License 1.0.0
 
 ---
 
@@ -116,7 +116,7 @@ Each miner cluster is identified by a permanent Bittensor **hotkey/coldkey** pai
 
 The RKE2 baseline is **[FIPS-140-2 validated](https://docs.rke2.io/security/fips_support)** today; FIPS-140-3 is a [Phase 3](#phase-3--job-typeservices-growth) target. Both are referred to below simply as the FIPS-validated baseline.
 
-> **Open-source by default.** Every technology in the KubeTEE stack is open source — RKE2, Rancher, Kata Containers, Confidential Containers, Armada, LiteLLM, Longhorn, cert-manager, NVIDIA GPU Operator, and the Bittensor subtensor SDK. KubeTEE does not vendor-lock or proprietary-fork any of them. Where KubeTEE adds patches, fixes, or features (e.g. the Kata runtime-rs NVSwitch passthrough fix, the CSI direct-volume data-loss fix, the LiteLLM provider integration), the modifications live in **forks under the [KubeTEE-AI](https://github.com/KubeTEE-AI) GitHub organization** and are contributed upstream wherever the upstream project accepts them. The forks are public so anyone can audit what changed, and the contribution path back to upstream is the long-term goal for every patch.
+> **Built on open source.** The upstream technologies in the KubeTEE stack are open source — RKE2, Rancher, Kata Containers, Confidential Containers, Armada, LiteLLM, Longhorn, cert-manager, NVIDIA GPU Operator, and the Bittensor subtensor SDK. KubeTEE does not vendor-lock any of them. Where KubeTEE adds patches, fixes, or features to upstream code (e.g. the Kata runtime-rs NVSwitch passthrough fix, the CSI direct-volume data-loss fix, the LiteLLM provider integration), the modifications live in **forks under the [KubeTEE-AI](https://github.com/KubeTEE-AI) GitHub organization** and are contributed upstream wherever the upstream project accepts them. The forks are public so anyone can audit what changed, and the contribution path back to upstream is the long-term goal for every patch. KubeTEE's own code (this validator and the attestation verifier) is public and source-available under the [PolyForm Shield License 1.0.0](LICENSE); it is not open source.
 
 ### Phase 1: Expansion and external miners
 
