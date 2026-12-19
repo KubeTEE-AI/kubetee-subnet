@@ -84,7 +84,7 @@ wheels = [
 
 [[package]]
 name = "bittensor"
-version = "11.3.14"
+version = "11.3.15"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bittensor-core" },
@@ -95,21 +95,21 @@ dependencies = [
     { name = "typer" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/17/5f/e5c31416b9e2d4b0abdb637a85e5dffe11b853233e63876d35586327610d/bittensor-11.3.14.tar.gz", hash = "sha256:1d710cb08ecaa85eee8fd13e9fb730deccc824010bfc8acdd413520d15c0a6cf", size = 2298812, upload-time = "2026-12-16T20:43:35.976Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/79/47/a52cde1942b520ff00b6bf0c1fb8d87fb2e6320799275efd93bd2bbaf361/bittensor-11.3.15.tar.gz", hash = "sha256:91a6bc98c20638ea595581d8f319f2910e6700741ab9b23b2d9c8be11e5d018a", size = 2299785, upload-time = "2026-12-18T16:02:57.477Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0e/3b/6d5561242faa28bad79481ba100686442c12c409b2d58fc6c0ff318099d1/bittensor-11.3.14-py3-none-any.whl", hash = "sha256:d357a6a397fd54c18af8356a906667b0046400333b177cad5a2fd0329471ddde", size = 1258415, upload-time = "2026-12-16T20:43:05.588Z" },
+    { url = "https://files.pythonhosted.org/packages/b7/bd/1d0662a874532d81047a710fa76d37141f701aaaf0e6e27f16d8cfbc72e1/bittensor-11.3.15-py3-none-any.whl", hash = "sha256:0f844063bc3d5ab510ea5b7c8dc9a763748936aecb0038abf1834e267d87a7bb", size = 1259403, upload-time = "2026-12-18T16:02:29.052Z" },
 ]
 
 [[package]]
 name = "bittensor-core"
-version = "0.1.21"
+version = "0.1.22"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/39/1f/c93be59af58a18751f40ad61a30448f89b1a854a76a46d804177bb731be2/bittensor_core-0.1.21.tar.gz", hash = "sha256:12fb9a4e758d30538d38289f27173dae02a28c503a76e69e99630328d6c2c3fb", size = 31626883, upload-time = "2026-12-16T20:43:41.995Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ec/d4/2d47d843108d0b2ac12c266d39d56d4a90fe3b1b2914f61280a3f1af7890/bittensor_core-0.1.22.tar.gz", hash = "sha256:bcbcd3cb4d49e602e9f74cb84f1cfef6b6fdcd75a64a9768c2d8d47039d5c2d4", size = 31626734, upload-time = "2026-12-18T16:03:02.666Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2f/3d/11be67c32071a740878af9a283bf3b48ecb9fc00f6be338a7bdfcc5be712/bittensor_core-0.1.21-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:7535d94ac853197090264a20234c0106c7e58bd1e09e384b3e30cafed88981a5", size = 7032743, upload-time = "2026-12-16T20:43:08.205Z" },
-    { url = "https://files.pythonhosted.org/packages/35/82/491ebbdbcfe3fee2818d96fc3038dfb58ded898a724651d67d64c21215c6/bittensor_core-0.1.21-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:0838d594492b88a46adb5103ad5cfd599e81dc108061862cfcf669f7abd7e12d", size = 51602192, upload-time = "2026-12-16T20:43:15.684Z" },
-    { url = "https://files.pythonhosted.org/packages/51/d6/a6d324e68200f2de92a21133f0a2c1a08d4104bca0c457864933b8e68718/bittensor_core-0.1.21-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:c1f40928fc3375ef02ecae6490f0773f0b88206532f4f90178551dad95db9a71", size = 52892530, upload-time = "2026-12-16T20:43:23.957Z" },
-    { url = "https://files.pythonhosted.org/packages/27/ac/f21961402e066ba78bd25ebd08a264a0aba901b2a657d9a3ed0642350b1c/bittensor_core-0.1.21-cp310-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:718488e6a93d1698f4f3b35afa0a566fafd351f68900dfba27a21d554cdcb51a", size = 54183392, upload-time = "2026-12-16T20:43:32.394Z" },
+    { url = "https://files.pythonhosted.org/packages/2a/15/3f61964876d1cffac4d58b78153f30b0d81dd3399059e75299184b9026c6/bittensor_core-0.1.22-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:568a78a4d708cf8c7955d5c4482353376238b1098ba4e1ae1293df8b833b08ec", size = 7032742, upload-time = "2026-12-18T16:02:31.75Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/31/39a70a31608249e8a04673d5532cda36e94f7ed30c9f01272457c3a881cb/bittensor_core-0.1.22-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:e2e9c035e9519fb509640389172e5d6a2663ba4bebc3b72c9ff118e1871e58f4", size = 51602193, upload-time = "2026-12-18T16:02:38.51Z" },
+    { url = "https://files.pythonhosted.org/packages/6a/ef/2425b3cbee767cab1a895710a363d2a06e426155c00f714aa4cec111f1b5/bittensor_core-0.1.22-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:a2cede8337e18a0f43133bc65fdbb688293c9f6ae7974faacf969e07e62ff7e1", size = 52892532, upload-time = "2026-12-18T16:02:46.611Z" },
+    { url = "https://files.pythonhosted.org/packages/67/6b/89f950010ce86e6944d5729ce226396f42f406b296ab92943dc1d2448d23/bittensor_core-0.1.22-cp310-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:1e672c3a559d85f2de7bb3582ecffe4e41586009400b2ff10a1ccb655aa15060", size = 54183393, upload-time = "2026-12-18T16:02:54.49Z" },
 ]
 
 [[package]]
@@ -539,8 +539,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "bittensor", specifier = "==11.3.14" },
-    { name = "bittensor-core", specifier = "==0.1.21" },
+    { name = "bittensor", specifier = "==11.3.15" },
+    { name = "bittensor-core", specifier = "==0.1.22" },
     { name = "black", marker = "extra == 'dev'", specifier = "==26.12.0" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "prometheus-client", specifier = ">=0.20" },
