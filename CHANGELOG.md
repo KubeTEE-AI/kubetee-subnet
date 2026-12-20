@@ -7,6 +7,13 @@ and versioning policy lives in
 
 ## [Unreleased]
 
+### Documentation
+
+- `TOKENOMICS.md`: the corporate structure names no miner operator. Miners are
+  external operators who compete for the miner pool under identical rules; the
+  subnet owner runs no miner. The concentration, mitigation and
+  wash-consumption sections state the same rules for every miner.
+
 ## [1.7.1] - 2026-12-20
 
 ### Fixed
