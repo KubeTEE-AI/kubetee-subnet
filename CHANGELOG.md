@@ -13,6 +13,8 @@ and versioning policy lives in
   external operators who compete for the miner pool under identical rules; the
   subnet owner runs no miner. The concentration, mitigation and
   wash-consumption sections state the same rules for every miner.
+- `TOKENOMICS.md`: the "Why the recycle comparison is retained" subsection is
+  removed; SN90 burns both service revenue and unused miner emission.
 
 ## [1.7.1] - 2026-12-20
 
