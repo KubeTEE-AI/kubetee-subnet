@@ -112,8 +112,9 @@ def test_upgrade_with_lium_403_and_no_cache_publishes(tmp_path, caplog):
     assert [args for args in written if args[0] == "market.json"] == [
         ("market.json", shared)
     ]
+    # Average of Targon 1.20, carried Lium 1.3425 and Chutes 1.3041.
     assert market_price("RTX6000", shared) == pytest.approx(
-        1.05 * 1.342502792680975
+        (1.2 + 1.342502792680975 + 1.3041353179349524) / 3
     )
     assert "carrying rates of epoch 26923 (52 epochs old)" in caplog.text
     assert "market source lium is stale" in caplog.text
@@ -135,13 +136,12 @@ def test_no_retained_lium_anywhere_publishes_without_lium(tmp_path, caplog):
     assert parse_market_snapshot(shared, EPOCH) is not None
     # Targon Target 1.20, Chutes 1.3041, floor 1.20.
     assert market_price("RTX6000", shared) == pytest.approx(
-        1.05 * 1.3041353179349524
+        (1.2 + 1.3041353179349524) / 2
     )
-    assert market_price("B300", shared) == pytest.approx(
-        1.05 * 6.952704936750611
-    )
+    # B300: Targon alone. B200: average of Targon 4.6351 and Chutes 5.8265.
+    assert market_price("B300", shared) == pytest.approx(6.952704936750611)
     assert market_price("B200", shared) == pytest.approx(
-        1.05 * 5.8264716802786785
+        (4.635136624500407 + 5.8264716802786785) / 2
     )
     assert "publishing without Lium" in caplog.text
     assert "market source lium is absent" in caplog.text

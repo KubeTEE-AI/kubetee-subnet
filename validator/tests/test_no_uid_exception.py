@@ -95,7 +95,7 @@ def _run(obj):
 def test_config_has_no_owner_miner_uid():
     assert not hasattr(config, "OWNER_MINER_UID")
     assert "owner_miner_uid" not in config.Config.__dataclass_fields__
-    # The UID 0 recycle sink is a different setting and stays.
+    # The UID 0 burn sink is a different setting and stays.
     assert "owner_uid" in config.Config.__dataclass_fields__
 
 

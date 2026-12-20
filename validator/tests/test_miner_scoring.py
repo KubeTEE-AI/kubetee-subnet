@@ -1,4 +1,4 @@
-"""minimize_scoring: USD-denominated split, owner recycle, weights sum 1.0."""
+"""minimize_scoring: USD-denominated split, owner burn, weights sum 1.0."""
 
 import pytest
 
@@ -77,7 +77,7 @@ def test_not_ready_miner_earns_nothing():
     assert scores.weights[2] == pytest.approx(1.0)
 
 
-def test_nothing_ready_recycles_to_owner():
+def test_nothing_ready_burns_through_owner():
     miners = [
         MinerInput(0, "owner-hk", ready=False, gpu_class=None, gpu_workers=0),
         MinerInput(1, "down", ready=False, gpu_class="B200", gpu_workers=1),

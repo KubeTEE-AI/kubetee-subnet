@@ -4,15 +4,15 @@ An EARNING miner's score is:
     usd_target_per_hour x tenure x window_hours / usd_per_alpha
 where usd_target_per_hour applies the GPU $/GPU/hour card to that miner's GPU
 capacity, and tenure is 0..1 for a clean probation streak. Whatever miners do
-not earn is recycled to the owner UID (set as weight on the owner's hotkey).
+not earn goes to the owner UID, where the chain burns it (set as weight on the owner's hotkey).
 Weights are normalized to sum 1.0.
 
 Model: the epoch emission is a single pot expressed in USD (a fixed,
 configurable emission budget `emission_usd_per_epoch`). Each EARNING miner
 earns `usd_per_hour x tenure x window_hours` toward that pot. Miners' earned
 USD is converted to weight proportional to their earned USD; the unallocated
-remainder of the pot (pot minus total earned) is recycled to the owner UID.
-If nothing is earned, everything is recycled to the owner UID.
+remainder of the pot (pot minus total earned) goes to the owner UID and is burned.
+If nothing is earned, everything goes to the owner UID and is burned.
 """
 
 from __future__ import annotations
@@ -92,7 +92,7 @@ def compute_weights(
     The weight = USD_target / emission_pool_usd (Targon-style: the pool is the
     denominator, not usd_per_alpha). If the sum of weights > 1, they are
     pro-rata normalized (the chain does this anyway). The remainder is
-    recycled to the owner UID (set as weight on the owner's hotkey).
+    sent to the owner UID and burned by the chain (set as weight on the owner's hotkey).
     """
     if emission_pool_usd <= 0:
         raise ValueError("emission_pool_usd must be positive")
@@ -142,7 +142,7 @@ def compute_weights(
         weights = {uid: w * scale for uid, w in weights.items()}
         total_weight = 1.0
 
-    # Recycle to owner UID: what miners didn't earn of the pool
+    # Burn through the owner UID: what miners didn't earn of the pool
     owner_weight = max(0.0, 1.0 - total_weight)
     if owner_present:
         weights[owner_uid] = weights.get(owner_uid, 0.0) + owner_weight
