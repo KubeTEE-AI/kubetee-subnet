@@ -427,9 +427,7 @@ def test_three_provider_average_then_floor_never_card_clamp():
     # B300: average(9.75, 5, 8) = 7.5833 is under the 9.75 floor.
     assert market_price("B300", market) == pytest.approx(9.75)
     # B200: average(6.01045, 3, 7), over the 4.0 floor, no premium.
-    assert market_price("B200", market) == pytest.approx(
-        (6.01045 + 3 + 7) / 3
-    )
+    assert market_price("B200", market) == pytest.approx((6.01045 + 3 + 7) / 3)
     market["providers"]["chutes"]["B300"]["maxPrice"] = 100
     # 12.66 or 10.00 card ceiling stays wholly out of this calculation.
     assert market_price("B300", market) == pytest.approx((9.75 + 5 + 100) / 3)
