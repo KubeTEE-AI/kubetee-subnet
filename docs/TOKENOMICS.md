@@ -207,7 +207,7 @@ Unused miner emission is burned the same way since 2026-12-20: no treasury is fu
 - Token is already functional (used per its programmatic utility on a functional system).
 - No fundraising framing, no roadmap promises tied to sales.
 - Arm's-length OTC disposal of any emission the owner entity does liquidate.
-- Disclosure — especially important for a related-party structure.
+- Disclosure.
 - No staking of accumulated balances for yield (would add a passive-income feature on top).
 
 ### Owner position with non-decaying lock
@@ -310,12 +310,11 @@ flowchart LR
     Proto["Bittensor protocol<br/>configured emission vector<br/>owner 18 / validator 50 / miner 32"]
     Proto -->|"18% owner stream"| Kube["KubeTEE AI LTD<br/>subnet owner<br/>mechanism + IP"]
     Proto -->|"32% miner stream<br/>(one pool)"| Pool["Miner emission pool<br/>(scored, competed for)"]
-    Pool -->|"scored share<br/>shrinks as network grows"| Hori["1-HORIZON LTD<br/>miner operator<br/>GPU/TEE capex"]
-    Pool -->|"scored share<br/>grows as network grows"| Ext["External miners<br/>(permissionless, competitive)"]
+    Pool -->|"scored share"| Ext["External miners<br/>(permissionless, competitive)<br/>GPU/TEE capex"]
 ```
 
 - **KubeTEE AI LTD — subnet owner**: owns the subnet layer (mechanism, the $198k (≈1,003 TAO) registration, the configured 18% owner stream — owner position covered by the auto-lock and perpetual-lock commitment). Receives protocol value through the owner-emission path, and, under earlier vectors, through the gamma emission shares as the disclosed [gamma service credit](#disclosure-gamma-service-credit) on the target subnets. Any separately implemented customer payment is a distinct reviewed receipt path, not proof of an enabled treasury or settlement flow.
-- **1-HORIZON LTD — miner operator**: a miner competing inside SN90 for a slice of the miner pool (32% of SN90 emission in the configured vector since 2026-12-20). Funds GPU, TEE hardware, and rack commitments. Registers, competes, and is deregistered under identical rules as every other miner — same registration cost, same immunity period, no reserved UIDs.
+- **Miners — external operators**: compete inside SN90 for the miner pool (32% of SN90 emission in the configured vector since 2026-12-20). They fund GPU, TEE hardware, and rack commitments, and register, compete, and are deregistered under identical rules — same registration cost, same immunity period, no reserved UIDs.
 
 ### What the subnet owner pays for
 
@@ -328,22 +327,22 @@ This is the owner's operating cost, and it is part of what the owner cut and the
 
 ### What the split gets right
 
-Separating the subnet-owner entity from the miner entity means each receives value **through protocol emission channels**: KubeTEE's 18% arrives as owner emissions and the gamma emission shares of earlier vectors as the disclosed [gamma service credit](#disclosure-gamma-service-credit) on other subnets; 1-HORIZON's share arrives as scored miner emissions. Neither entity needs to sell tokens against promises, hold custody of a customer Gamma deposit or wallet, or accumulate a treasury from unused miner emissions — all unused miner emission is burned. A paid service may still have the explicit service-credit delivery obligation described above. Capex lands in the right place — GPUs, TEE hardware, rack commitments sit in 1-HORIZON, insulated from the subnet-layer entity, which owns the mechanism and IP and pays for the control-plane infrastructure [above](#what-the-subnet-owner-pays-for).
+Separating the subnet owner from the miners means each receives value **through protocol emission channels**: KubeTEE's 18% arrives as owner emissions and the gamma emission shares of earlier vectors as the disclosed [gamma service credit](#disclosure-gamma-service-credit) on other subnets; the miners' shares arrive as scored miner emissions. Neither needs to sell tokens against promises, hold custody of a customer Gamma deposit or wallet, or accumulate a treasury from unused miner emissions — all unused miner emission is burned. A paid service may still have the explicit service-credit delivery obligation described above. Capex lands in the right place — GPUs, TEE hardware, rack commitments sit with the miners, insulated from the subnet-layer entity, which owns the mechanism and IP and pays for the control-plane infrastructure [above](#what-the-subnet-owner-pays-for).
 
 ### Concentration risk (classification risk is concentration, not existence)
 
-A related-party miner on the subnet is unremarkable — most owner teams bootstrap capacity this way. What degrades both the DePIN story and the digital-commodity posture is **1-HORIZON becoming the dominant miner**: at that point the network is not meaningfully permissionless, the compute consumers pay for is mostly produced by the owner's sister company, and token value starts depending on one director's operational decisions across both entities — the managerial-efforts prong creeping back in. This is the "own a DC, fully self-mine, limit access" anti-pattern.
+What degrades both the DePIN story and the digital-commodity posture is **a miner related to the subnet owner becoming the dominant miner**: at that point the network is not meaningfully permissionless, the compute consumers pay for is mostly produced by a party close to the owner, and token value starts depending on the same people's operational decisions on both sides — the managerial-efforts prong creeping back in. This is the "own a DC, fully self-mine, limit access" anti-pattern.
 
 ### Phase 1: external miners only
 
-**Only external miners are onboarded and scored**, including related-party miners such as 1-HORIZON under identical rules. The subnet owner operates the control plane and runs no miner. The owner UID, where unearned miner emission is set as weight and burned, remains separate from miner participation.
+**Only external miners are onboarded and scored**, all under identical rules. The subnet owner operates the control plane and runs no miner. The owner UID, where unearned miner emission is set as weight and burned, remains separate from miner participation.
 
 ### Load-bearing mitigations (in order)
 
-1. The incentive mechanism must be **objective and published**, scoring measurable compute properties so no validator judgment call can favor 1-HORIZON.
+1. The incentive mechanism must be **objective and published**, scoring measurable compute properties so no validator judgment call can favor any miner.
 2. The validator set should include parties KubeTEE does not control (a consumer-aligned validator from a consuming subnet or AI service doubles as both quality signal and independence proof).
-3. 1-HORIZON registers, competes, and is deregistered under identical rules as every other miner — same registration cost, same immunity period, no reserved UIDs.
-4. **Want external miners to out-compete 1-HORIZON over time** — a declining related-party share is the on-chain evidence the network is real. Target state: a taostats chart where the related-party (purple) share shrinks as external (gray) miners grow.
+3. Every miner registers, competes, and is deregistered under identical rules — same registration cost, same immunity period, no reserved UIDs.
+4. **Want many independent miners over time** — a broad and growing set of external miners, none of them dominant, is the on-chain evidence the network is real.
 
 ---
 
@@ -404,9 +403,9 @@ If the incentive mechanism scores miners on utilization, a miner can spend Alpha
 - Score **verifiable properties** instead: delivered capacity, attested TEE execution, latency/correctness on validator-issued challenges.
 - Treat real consumption as a demand signal rather than the direct emission driver, **or** make self-consumption economically neutral (spend ≥ emission value gained).
 
-Given 1-HORIZON mines on the subnet its sister company owns, this must be closed before anyone asks — a related-party miner on a utilization-scored subnet is exactly where an observer would go looking first.
+This must be closed before anyone asks — a utilization-scored subnet is exactly where an observer would go looking first.
 
-SN90 takes the first defense: miners are scored on provable available capacity, so self-consumption buys a related-party miner no score and the spend is pure loss. The residual is on the demand side — the planned competitive-pricing formula derives `demand_pressure` from Armada queue depth, and a deeper queue lifts the target price every miner is scored against. That must be closed before the term bears weight: see [Wash consumption (open question)](./COMPETITIVE-PRICING.md#wash-consumption-open-question).
+SN90 takes the first defense: miners are scored on provable available capacity, so self-consumption buys a miner no score and the spend is pure loss. The residual is on the demand side — the planned competitive-pricing formula derives `demand_pressure` from Armada queue depth, and a deeper queue lifts the target price every miner is scored against. That must be closed before the term bears weight: see [Wash consumption (open question)](./COMPETITIVE-PRICING.md#wash-consumption-open-question).
 
 ---
 
