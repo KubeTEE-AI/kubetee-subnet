@@ -15,6 +15,18 @@ and versioning policy lives in
   wash-consumption sections state the same rules for every miner.
 - `TOKENOMICS.md`: the "Why the recycle comparison is retained" subsection is
   removed; SN90 burns both service revenue and unused miner emission.
+- `TOKENOMICS.md`: the Cross-Subnet Consumption Loop describes Gamma as it
+  runs under runtime 600 (mint for SN90 buys and burns SN90 Alpha, credited
+  TAO inflow, USD-valued credit spent at SN90's service). The recycle model
+  is rewritten for burn: the spend leg, the DePIN crossover (now circulating
+  supply) and a burn coverage ratio. "TAO on Base" becomes "Payments from
+  Base", which waits for the Subtensor bridge; the README and
+  `COMPETITIVE-PRICING.md` say the same.
+- `TOKENOMICS.md` revised as a whole to the state on 2026-12-20: Gamma
+  mechanics read against runtime 600, SN90 on root's gamma whitelist, the
+  gamma credit deposits (no daily spend cap since 2026-12-09, spent at those
+  subnets' services), current Gamma totals, and corporate structure headings
+  that name no miner operator.
 
 ## [1.7.1] - 2026-12-20
 
