@@ -171,7 +171,7 @@ The validator exports the inputs and results as Prometheus metrics, including `k
 - **Phase 0 (shipped):** the USD compensation feed (TAO/USD, on-chain alpha→TAO) and the live Targon supply-side read. Since v1.4.5 TAO/USD comes from the chain's oracle first, with Taostats as a fallback.
 - **Shipped since (v1.4.0+):** Lium and Chutes added as providers, the shared three-provider `market.json` with manual floors, and the `max(floor, 1.05 × highest)` rule, replaced on 2026-12-20 by `max(floor, average of the providers)`.
 - **Phase 1 (Expansion):** TEE-attestation, Armada job metrics and health added to scoring.
-- **Phase 2 (Paid Jobs/Services/Inference):** the demand-driven target price published as the resources price per hour for Alpha / TAO paid jobs, with USDC-on-BASE and TAO-on-BASE billing on top. TAO is live on Base as a Chainlink CCIP-bridged ERC-20 (2026-08-21; [ForeverMoney SN98](https://x.com/forevermoney_ai/status/2090469070248235027)).
+- **Phase 2 (Paid Jobs/Services/Inference):** the demand-driven target price published as the resources price per hour for Alpha / TAO paid jobs, with billing from Base on top once the bridge between Base and Bittensor proposed in Subtensor ([RaoFoundation/subtensor#3373](https://github.com/RaoFoundation/subtensor/pull/3373)) ships.
 - **Phase 3 (Job-Type/Services Growth):** extend the price rule to new job classes as new workload types come online.
 
 ## References
