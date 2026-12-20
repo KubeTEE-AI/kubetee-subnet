@@ -654,7 +654,7 @@ class Validator:
         log.info("miner payout: %s", "; ".join(parts) or "(none)")
         log.info(
             "total pool this epoch: $%s USD (miner earned $%s "
-            "+ Recycled $%s)",
+            "+ burned $%s)",
             f"{total_pool:,.2f}",
             f"{total_earned:,.2f}",
             f"{owner_usd:,.2f}",
@@ -678,7 +678,7 @@ class Validator:
                 ),
             )
         log.info(
-            "weights: earning=%d recycled=%.4f %s",
+            "weights: earning=%d burned=%.4f %s",
             sum(1 for i in inputs if i.ready),
             scores.owner_weight,
             {u: round(w, 4) for u, w in sorted(weights.items())},

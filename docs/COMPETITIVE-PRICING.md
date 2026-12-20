@@ -2,15 +2,15 @@
 
 This document is the full design behind the README [Validator Scoring & Attestation](../README.md#validator-scoring--attestation) → [Competitive Pricing](../README.md#competitive-pricing) subsection. It explains how the SN90 (KubeTEE) validator prices a GPU-hour against the other Bittensor compute subnets, **Targon (SN4)**, **Lium (SN51)** and **Chutes (SN64)**, and how that price becomes miner weights.
 
-> **Status: live since validator v1.5.0; this document describes v1.6.2 (2026-12-13).** Every epoch the subnet-owner
+> **Status: live since validator v1.5.0; this document describes v1.6.2 (2026-12-13) with the average rule of 2026-12-20, which is not yet released: until the next release, v1.6.2 applies `max(floor, 1.05 × highest)`.** Every epoch the subnet-owner
 > validator reads all three providers and publishes one shared market
 > snapshot (`market.json`). Every validator prices each GPU class at
 >
 > ```
-> price[c] = max( floor[c], 1.05 × highest( targon[c], lium[c], chutes[c] ) )
+> price[c] = max( floor[c], average( targon[c], lium[c], chutes[c] ) )
 > ```
 >
-> There is no card ceiling. The code is in `validator/market_snapshot.py`
+> No premium is added, and there is no card ceiling. The code is in `validator/market_snapshot.py`
 > (snapshot and rule), `validator/targon_payout_feed.py`,
 > `validator/market_pricing.py` (Lium) and
 > `validator/chutes_earnings_feed.py`.
@@ -45,9 +45,11 @@ Every price, floor and example in this document is per GPU-hour, in USD.
 
 ## Why competitive pricing matters
 
-SN90 sells confidential compute, and miners choose where to put their GPUs. If SN90 pays a B200 node less than Targon, Lium or Chutes would, the miner moves its capacity there. If it pays far above the market, emission is spent buying capacity the market prices lower, and the [DePIN subsidy ratio](./TOKENOMICS.md) never crosses over.
+SN90 sells confidential compute, and miners choose where to put their GPUs. If SN90 pays a B200 node far below the market, the miner moves its capacity to Targon, Lium or Chutes. If it pays far above the market, emission is spent buying capacity the market prices lower, and the [DePIN subsidy ratio](./TOKENOMICS.md) never crosses over.
 
-So SN90 does not fix pay by decree. Each epoch it reads what the best-paying competitor pays for the same GPU class, adds a small premium, and holds a manual floor under it.
+So SN90 does not fix pay by decree. Each epoch it reads what the three competitors pay for the same GPU class, pays their average, and holds a manual floor under it.
+
+SN90 pays the market average for a GPU class, rather than a premium over its best-paying provider. KubeTEE decided this on 2026-12-20, together with a larger validator share of emission and the burn of what miners do not earn, to favor the stakers of the SN90 token and improve the economics of the subnet.
 
 ## The three providers
 
@@ -66,19 +68,31 @@ The previous `stats.targon.com/api/miners` endpoint is retired: it listed only c
 For each class `c`:
 
 ```
-market[c] = highest( targon[c], lium[c], chutes[c] )   # providers without a value are skipped
-price[c]  = max( floor[c], 1.05 × market[c] )
+market[c] = average( targon[c], lium[c], chutes[c] )   # providers without a value, or with zero, are left out
+price[c]  = max( floor[c], market[c] )
 ```
 
-- **Highest, not average.** SN90 must match the best-paying alternative, so the class takes the top provider.
-- **+5%.** A small premium over that market, so moving to SN90 is never a loss.
+- **Average, not highest.** The class takes the mean of the providers that report it. A provider with no value for the class, or a value of zero, is left out of the average, so one or two providers still give a price.
+- **No premium.** The price is the average itself.
 - **Manual floor.** The subnet owner sets a USD floor per class, so one thin provider (a class can be a single node on a competitor) cannot drag pay down. A published floor is accepted only inside `[0.5×, 1.25×]` of the compiled-in default for that class.
-- **No card ceiling.** If the market rises above the published card, SN90 pays market + 5%.
+- **No card ceiling.** If the market average rises above the published card, SN90 pays the market average.
 - A class that no provider prices pays its floor. A class with neither a provider value nor a floor is not priced that epoch, and a snapshot with no usable class at all skips the cycle.
+
+### Example: epoch 27125 (2026-12-20)
+
+From the live snapshot of that epoch, priced with the average rule and, for comparison, with the earlier rule `max(floor, 1.05 × highest)`:
+
+| Class | Targon | Lium | Chutes | Floor | Earlier rule | Average rule |
+|-------|--------|------|--------|-------|--------------|--------------|
+| B200 | 5.192 | 6.080 | 8.301 | 5.00 | 8.716 | 6.524 |
+| B300 | 7.788 | 7.125 | 6.616 | 6.00 | 8.177 | 7.176 |
+| RTX6000 | 1.200 | 1.567 | 1.425 | 1.20 | 1.646 | 1.398 |
+
+The average is above the floor in each class, so the market sets the price.
 
 ### Example: epoch 26889 (2026-12-08)
 
-From the live validator log for that epoch:
+From the live validator log for that epoch, under the rule then in force (`max(floor, 1.05 × highest)`):
 
 | Class | Floor | Price paid |
 |-------|-------|------------|
@@ -119,7 +133,7 @@ The price is a **scoring input**, not a bill. Each epoch:
 
 1. **Readiness.** Each miner's cluster must pass the infrastructure-readiness gate (a `PROBATION` → `EARNING` reliability state machine).
 2. **USD target.** For each ready miner, `target = Σ price[c] × qualifying GPUs of class c × hours per epoch`.
-3. **Weight.** `weight = target / miner pool in USD`, where the pool is the miner slot's part of the alpha the metagraph records for the last epoch (`miner / (validator + miner)` from the live emission vector; 40 / 81 since 2026-12-14), priced with the compensation feed. If the targets add up to more than the pool, every miner is paid pro rata (`kubetee_validator_miner_underpayment_ratio` above 1). The unpaid remainder goes to the owner UID (see [Tokenomics](./TOKENOMICS.md)).
+3. **Weight.** `weight = target / miner pool in USD`, where the pool is the miner slot's part of the alpha the metagraph records for the last epoch (`miner / (validator + miner)` from the live emission vector; 32 / 82 since 2026-12-20), priced with the compensation feed. If the targets add up to more than the pool, every miner is paid pro rata (`kubetee_validator_miner_underpayment_ratio` above 1). Otherwise the part of the pool that miners do not earn is set as weight on the owner UID, and the chain burns it (see [Tokenomics](./TOKENOMICS.md)).
 
 Miners are not scored on their own price today: every ready GPU of a class earns the same `price[c]`.
 
@@ -146,7 +160,7 @@ demand_pressure[c] = f( armada_queue_depth[c], wait_time[c] )   # 0..1
 | Targon payout | `stats.targon.com` snapshot API | Same public endpoint, or `market.json` |
 | Lium Earned p75 | `grafana.lium.io` public dashboard | Same public dashboard query, or `market.json` |
 | Chutes payout median | `api.chutes.ai` + SN64 metagraph | Same public endpoints, or `market.json` |
-| Floors, per-class prices | `market.json` on Hippius S3 | Recompute `max(floor, 1.05 × highest)` from the snapshot |
+| Floors, per-class prices | `market.json` on Hippius S3 | Recompute `max(floor, average of the providers)` from the snapshot |
 | Miner pool | Live emission vector + metagraph | Any Bittensor node or indexer |
 | SN90 demand (design) | Armada queues | Armada metrics |
 
@@ -155,7 +169,7 @@ The validator exports the inputs and results as Prometheus metrics, including `k
 ## Roadmap alignment
 
 - **Phase 0 (shipped):** the USD compensation feed (TAO/USD, on-chain alpha→TAO) and the live Targon supply-side read. Since v1.4.5 TAO/USD comes from the chain's oracle first, with Taostats as a fallback.
-- **Shipped since (v1.4.0+):** Lium and Chutes added as providers, the shared three-provider `market.json` with manual floors, and the `max(floor, 1.05 × highest)` rule.
+- **Shipped since (v1.4.0+):** Lium and Chutes added as providers, the shared three-provider `market.json` with manual floors, and the `max(floor, 1.05 × highest)` rule, replaced on 2026-12-20 by `max(floor, average of the providers)`.
 - **Phase 1 (Expansion):** TEE-attestation, Armada job metrics and health added to scoring.
 - **Phase 2 (Paid Jobs/Services/Inference):** the demand-driven target price published as the resources price per hour for Alpha / TAO paid jobs, with USDC-on-BASE and TAO-on-BASE billing on top. TAO is live on Base as a Chainlink CCIP-bridged ERC-20 (2026-08-21; [ForeverMoney SN98](https://x.com/forevermoney_ai/status/2090469070248235027)).
 - **Phase 3 (Job-Type/Services Growth):** extend the price rule to new job classes as new workload types come online.

@@ -7,8 +7,35 @@ and versioning policy lives in
 
 ## [Unreleased]
 
+### Changed
+
+- GPU price rule: each class is now priced at
+  `max(floor, average(targon, lium, chutes))` instead of
+  `max(floor, 1.05 x highest(targon, lium, chutes))`. No premium is added. A
+  provider with no value for the class, or a value of zero, is left out of
+  the average, so one or two providers still give a price. The manual floor
+  stays and there is still no card ceiling. The legacy `lium_pricing` rule
+  (`max(static floor, 1.10 x highest(Lium, Targon))`) is unchanged.
+- Log lines, the dashboard and comments call the withheld miner emission
+  burned: SN90's `RecycleOrBurn` setting is `Burn` since 2026-12-20 (read at
+  block 9,765,271). The validator still sets everything miners do not earn as
+  weight on the owner UID; the chain now burns it instead of recycling it.
+
 ### Documentation
 
+- The average price rule, SN90's 2026-12-20 emission split (owner 18%,
+  validators 50%, miners 32%, no gamma emission share; root stakers paid
+  about 17.7% of emission from the validator slot) and the burn of withheld
+  miner emission are documented in `COMPETITIVE-PRICING.md`, `TOKENOMICS.md`,
+  `README.md`, `CONTRIBUTING.md` and `validator/README.md`. KubeTEE made
+  these three changes to favor the stakers of the SN90 token and improve the
+  economics of the subnet. `TOKENOMICS.md` states what burning means under
+  subtensor `v600`: burned alpha is destroyed and still counts toward SN90's
+  alpha issuance, so the halving schedule is not delayed and that alpha is
+  never minted again; neither setting changes SN90's share of TAO emission,
+  and withheld miner emission carries no emission penalty. The miner pool
+  share is now 32 / 82. `COMPETITIVE-PRICING.md` gains a worked example from
+  the live snapshot of epoch 27125.
 - Phase 1 docs no longer mention a subnet-owner miner: only external miners
   are onboarded and scored, and the owner runs the control plane and no miner.
   `TOKENOMICS.md` gains "What the subnet owner pays for" (the AMD SEV-SNP CPU
