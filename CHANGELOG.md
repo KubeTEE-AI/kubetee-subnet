@@ -7,8 +7,15 @@ and versioning policy lives in
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-20
+
+A 1.6.x validator and a 1.7.0 validator set different weights from the same
+snapshot; Watchtower on the v1 tag upgrades a validator within the hour.
+
 ### Changed
 
+- SDK: `bittensor` 11.3.15 and `bittensor-core` 0.1.22 (from 11.3.12 and
+  0.1.19), the newest stable releases, paired with runtime 509 and 600.
 - GPU price rule: each class is now priced at
   `max(floor, average(targon, lium, chutes))` instead of
   `max(floor, 1.05 x highest(targon, lium, chutes))`. No premium is added. A
