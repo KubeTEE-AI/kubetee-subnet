@@ -165,10 +165,6 @@ The choice is a **sustainability versus terminal-scarcity trade**: recycle optim
 
 SN90 burns unused miner emission since 2026-12-20: its halving stays on the issuance schedule, and the burned alpha is not available to be emitted again.
 
-### Why the recycle comparison is retained
-
-The comparison illustrates a sustainability versus terminal-scarcity trade: recycling consumption could fund future miner emissions, whereas burning cannot replenish that budget. SN90 has selected the burn direction for service revenue and, since 2026-12-20, for unused miner emission. This remains explanatory background, not an approval for automatic cross-rail buybacks, direct miner payments or miner-emission policy changes.
-
 ### Registration collateral can change where the registration fee goes (Phase 1)
 
 Subtensor v437 adds a third possible destination for the registration price. With a nonzero `CollateralLockShare` (p), only the `(1 − p)` share is destroyed; the `p` share is **staked to the registering hotkey and locked**, then released back to withdrawable stake at `CollateralDrainRatio` (k) Alpha per Alpha of emission that hotkey earns.
