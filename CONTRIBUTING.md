@@ -71,8 +71,8 @@ mechanism sound. A PR that changes scoring or weight-setting must preserve:
    rather than failing miners.
 2. **Miner/owner weight split**: weights sum to `1.0`; the owner remainder
    is set on the owner UID — the protocol's recycle/burn sink. Under
-   `recycle_or_burn=recycle` that alpha returns to unissued supply and never
-   credits the owner key; it is not an owner payout
+   `recycle_or_burn=Burn` (SN90's setting since 2026-12-20) that alpha is
+   burned and never credits the owner key; it is not an owner payout
    ([Bittensor subnet guide](https://www.bittensor.com/docs/guides/subnets)).
 3. **Single weight matrix**: one `set_weights` per epoch (no `mechanism_id`
    split), boundary-aligned, with `weights_rate_limit` cooldown.
