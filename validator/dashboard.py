@@ -231,12 +231,12 @@ tr:hover td{{background:rgba(79,156,255,0.04)}}
   <div class="panel">
     <h2>Hour pool (USD/hr)</h2>
     <div class="metric">${_fmt(total_pool / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</div>
-    <div style="margin-top:10px;font-size:14px">Miner: <b>${_fmt(miner_usd / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</b> · Recycled: <b>${_fmt(owner_usd / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</b></div>
+    <div style="margin-top:10px;font-size:14px">Miner: <b>${_fmt(miner_usd / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</b> · Burned: <b>${_fmt(owner_usd / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</b></div>
   </div>
   <div class="panel">
     <h2>Epoch pool (USD)</h2>
     <div class="metric">${_fmt(total_pool)}</div>
-    <div style="margin-top:10px;font-size:14px">Miner earned: <b>${_fmt(miner_usd)}</b> · Recycled: <b>${_fmt(owner_usd)}</b></div>
+    <div style="margin-top:10px;font-size:14px">Miner earned: <b>${_fmt(miner_usd)}</b> · Burned: <b>${_fmt(owner_usd)}</b></div>
   </div>
 </div>
 

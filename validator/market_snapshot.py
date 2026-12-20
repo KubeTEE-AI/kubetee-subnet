@@ -452,7 +452,11 @@ def fetch_market_snapshot(epoch):
 
 
 def market_price(klass, market):
-    """Rule: choose HIGHEST of all three providers, +5%, then manual floor.
+    """Rule: AVERAGE of the providers that report the class, then manual floor.
+
+    No premium is added. A provider with no observation for the class is left
+    out of the average, and so is a rate of zero, so one or two providers
+    still give a price.
 
     A retired class (Hopper) has no price: it raises like any class with no
     observation, whatever an older snapshot or a stray floor says.
@@ -462,13 +466,16 @@ def market_price(klass, market):
     rates = []
     for provider in PROVIDERS:
         rate = provider_rates(market, provider).get(klass)
-        if rate is not None:
+        # A zero or negative rate is "no observation", not a price: it would
+        # pull the average down.
+        if rate is not None and rate > 0:
             rates.append(rate)
     if not rates:
         raise ValueError("no shared scalar observation for " + klass)
     # A class with no configured manual floor has NO retired 0.75*card floor.
     return max(
-        float(market.get("floors", {}).get(klass, 0.0)), 1.05 * max(rates)
+        float(market.get("floors", {}).get(klass, 0.0)),
+        sum(rates) / len(rates),
     )
 
 

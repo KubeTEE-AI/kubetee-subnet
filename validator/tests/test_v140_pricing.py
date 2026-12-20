@@ -134,7 +134,8 @@ def test_live_rtx6000_row_with_no_node_prices_at_target_not_maximum():
         "RTX6000": 1.2,
         "B200": 4.635136624500407,
     }
-    assert market_price("RTX6000", market) == pytest.approx(1.26)
+    # One provider, no premium: the Target price itself.
+    assert market_price("RTX6000", market) == pytest.approx(1.2)
     assert parse_market_snapshot(market, 1) is not None
 
 
@@ -155,7 +156,7 @@ def test_no_payout_and_no_target_price_means_no_targon_price():
         "maxPrice": 2,
     }
     assert provider_rates(market, "targon") == {}
-    assert market_price("RTX6000", market) == pytest.approx(1.575)
+    assert market_price("RTX6000", market) == pytest.approx(1.5)
     assert parse_market_snapshot(market, 1) is not None
     market["providers"]["lium"] = {}
     with pytest.raises(ValueError):
@@ -413,43 +414,49 @@ def test_full_snapshot_uses_tdx_vm_target_but_legacy_uses_raw_maximum():
         1, {"B300": 4}, rows, {}, chutes({"B300": 0}, 1), raw_targon=rows
     )
     assert provider_rates(market, "targon") == {"B300": 9.75}
-    assert market_price("B300", market) == pytest.approx(10.2375)
+    # Chutes reports 0 for the class: left out of the average.
+    assert market_price("B300", market) == pytest.approx(9.75)
     from targon_payout_feed import _legacy_maximum_rows
 
     # Legacy is aggregated max across raw rows; no new hourly/markup field.
     assert _legacy_maximum_rows(rows)["B300"] == 99
 
 
-def test_three_provider_max_plus_five_then_floor_never_card_clamp():
+def test_three_provider_average_then_floor_never_card_clamp():
     market = snapshot()
-    assert market_price("B300", market) == pytest.approx(10.2375)
-    assert market_price("B200", market) == pytest.approx(7.35)
+    # B300: average(9.75, 5, 8) = 7.5833 is under the 9.75 floor.
+    assert market_price("B300", market) == pytest.approx(9.75)
+    # B200: average(6.01045, 3, 7), over the 4.0 floor, no premium.
+    assert market_price("B200", market) == pytest.approx((6.01045 + 3 + 7) / 3)
     market["providers"]["chutes"]["B300"]["maxPrice"] = 100
     # 12.66 or 10.00 card ceiling stays wholly out of this calculation.
-    assert market_price("B300", market) == pytest.approx(105)
+    assert market_price("B300", market) == pytest.approx((9.75 + 5 + 100) / 3)
     market["providers"]["chutes"]["B300"]["maxPrice"] = 1
     market["providers"]["targon"]["B300"] = {
         "unitRate": 6.01045,
         "maxPrice": 9.75,
     }
     assert market_price("B300", market) == pytest.approx(9.75)
-    assert market_price("B300", snapshot(floors={})) == pytest.approx(10.2375)
+    assert market_price("B300", snapshot(floors={})) == pytest.approx(
+        (9.75 + 5 + 8) / 3
+    )
 
 
-def test_targon_fallback_participates_in_highest_of_three():
+def test_targon_fallback_participates_in_average_of_three():
     assert market_price("B300", snapshot(floors={"B300": 1})) == pytest.approx(
-        10.2375
+        (9.75 + 5 + 8) / 3
     )
     market = snapshot(floors={"B300": 1})
     market["providers"]["chutes"]["B300"]["maxPrice"] = 0
     market["providers"]["lium"]["B300"]["maxPrice"] = 0
     assert provider_rates(market, "lium")["B300"] == 0
-    assert market_price("B300", market) == pytest.approx(10.2375)
+    # A zero rate is no observation: Targon alone prices the class.
+    assert market_price("B300", market) == pytest.approx(9.75)
     market["providers"]["targon"]["B300"] = {
         "unitRate": 6.01045,
         "maxPrice": 9.75,
     }
-    assert market_price("B300", market) == pytest.approx(6.3109725)
+    assert market_price("B300", market) == pytest.approx(6.01045)
 
 
 def test_v3_only_and_current_chain_epoch_only_for_reader_payload():
@@ -529,7 +536,9 @@ def test_no_external_prices_on_reader_only_shared_epoch_object():
         assert shared == obj.market_for_epoch(1, 361, 360, 240.0)
         assert fetch.call_count == 1
         assert chutes_api.call_count == 0
-        assert obj.effective_market(shared)["B200"] == pytest.approx(7.35)
+        assert obj.effective_market(shared)["B200"] == pytest.approx(
+            (6.01045 + 3 + 7) / 3
+        )
         assert "H200" not in obj.effective_market(shared)
         assert obj.targon_chart(shared)["B300"] == 9.75
         assert obj.lium_chart(shared)["B300"] == 5
