@@ -620,7 +620,7 @@ class Validator:
         )
         card_source, pricing_source, targon_age = (
             "published",
-            "shared-three-provider-110-floor",
+            "shared-three-provider-average-floor",
             0.0,
         )
         hours_per_epoch = (tempo * 12) / 3600.0

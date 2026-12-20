@@ -7,6 +7,15 @@ and versioning policy lives in
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-20
+
+### Fixed
+
+- The validator dashboard and the `kubetee_pricing_source` metric label name
+  the rule `shared-three-provider-average-floor`. They said
+  `shared-three-provider-110-floor`, a name left from an earlier rule. The
+  price rule and the weights are unchanged from 1.7.0.
+
 ## [1.7.0] - 2026-12-20
 
 A 1.6.x validator and a 1.7.0 validator set different weights from the same
