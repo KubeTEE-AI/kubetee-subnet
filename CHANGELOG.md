@@ -9,6 +9,9 @@ and versioning policy lives in
 
 ### Documentation
 
+- `TOKENOMICS.md` is rewritten as a short explanation of how SN90 tokenomics
+  works. It keeps the emission split and drops block numbers, totals, earlier
+  vectors and code references; its three diagrams are simple top-down flows.
 - `TOKENOMICS.md`: the corporate structure names no miner operator. Miners are
   external operators who compete for the miner pool under identical rules; the
   subnet owner runs no miner. The concentration, mitigation and
