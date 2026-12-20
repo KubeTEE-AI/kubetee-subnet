@@ -7,11 +7,10 @@ and versioning policy lives in
 
 ## [Unreleased]
 
-## [2.0.0] - 2026-12-20
+## [1.7.0] - 2026-12-20
 
-Major: a validator on 1.6.x and one on 2.0.0, reading the same metagraph and
-the same `market.json`, set different weights. Every validator that runs this
-code must upgrade.
+A 1.6.x validator and a 1.7.0 validator set different weights from the same
+snapshot; Watchtower on the v1 tag upgrades a validator within the hour.
 
 ### Changed
 
