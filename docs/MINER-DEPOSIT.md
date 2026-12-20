@@ -158,7 +158,7 @@ long.
 
 A locked alpha is not a recycled one, so a higher `p` means proportionally less
 of each registration returning to unissued supply. See
-[Tokenomics — Registration collateral can change where the registration fee goes](./TOKENOMICS.md#registration-collateral-can-change-where-the-registration-fee-goes-phase-1).
+[Tokenomics — Registration fee and collateral](./TOKENOMICS.md#registration-fee-and-collateral).
 
 ---
 
