@@ -7,8 +7,16 @@ and versioning policy lives in
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-20
+
+Major: a validator on 1.6.x and one on 2.0.0, reading the same metagraph and
+the same `market.json`, set different weights. Every validator that runs this
+code must upgrade.
+
 ### Changed
 
+- SDK: `bittensor` 11.3.15 and `bittensor-core` 0.1.22 (from 11.3.12 and
+  0.1.19), the newest stable releases, paired with runtime 509 and 600.
 - GPU price rule: each class is now priced at
   `max(floor, average(targon, lium, chutes))` instead of
   `max(floor, 1.05 x highest(targon, lium, chutes))`. No premium is added. A

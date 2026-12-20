@@ -2,7 +2,7 @@
 
 This document is the full design behind the README [Validator Scoring & Attestation](../README.md#validator-scoring--attestation) → [Competitive Pricing](../README.md#competitive-pricing) subsection. It explains how the SN90 (KubeTEE) validator prices a GPU-hour against the other Bittensor compute subnets, **Targon (SN4)**, **Lium (SN51)** and **Chutes (SN64)**, and how that price becomes miner weights.
 
-> **Status: live since validator v1.5.0; this document describes v1.6.2 (2026-12-13) with the average rule of 2026-12-20, which is not yet released: until the next release, v1.6.2 applies `max(floor, 1.05 × highest)`.** Every epoch the subnet-owner
+> **Status: live since validator v1.5.0; this document describes v2.0.0 (2026-12-20), which replaced `max(floor, 1.05 × highest)` with the average rule.** Every epoch the subnet-owner
 > validator reads all three providers and publishes one shared market
 > snapshot (`market.json`). Every validator prices each GPU class at
 >
