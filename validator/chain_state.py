@@ -141,7 +141,7 @@ def derive_hotkey_keypair(seed: str) -> Keypair:
 
 
 class ChainState:
-    """Thin wrapper over the official bittensor SDK (bittensor 11.3.12, subtensor v506)."""
+    """Thin wrapper over the official bittensor SDK (bittensor 11.3.16, subtensor v601)."""
 
     def __init__(self, network: str, endpoint: str, hotkey_seed: str) -> None:
         network = (network or "finney").strip()

@@ -31,6 +31,14 @@ and versioning policy lives in
   subnets' services), current Gamma totals, and corporate structure headings
   that name no miner operator.
 
+## [1.7.2] - 2026-12-21
+
+### Changed
+
+- SDK: bittensor 11.3.16 and bittensor-core 0.1.23 (from 11.3.15 /
+  0.1.22), the pair for runtime spec 601. Prices, weights and the
+  validator's chain calls are unchanged from 1.7.1.
+
 ## [1.7.1] - 2026-12-20
 
 ### Fixed
