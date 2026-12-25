@@ -180,6 +180,38 @@ def build_html(snapshot: dict) -> str:
     if not rows:
         rows = "<tr><td colspan='9' style='color:#8ea1c0'>No miners this epoch</td></tr>"
 
+    # Configured suppliers have their own panel: they are paid from the miner
+    # pool but provide no GPU capacity. Without any, the page is unchanged.
+    suppliers = snapshot.get("suppliers") or []
+    supplier_usd = float(snapshot.get("supplier_usd", 0.0))
+    supplier_hr = supplier_epoch = supplier_panel = ""
+    if suppliers:
+        per_hour = supplier_usd / hours_per_epoch if hours_per_epoch > 0 else 0
+        supplier_hr = f" · Suppliers: <b>${_fmt(per_hour)}/hr</b>"
+        supplier_epoch = f" · Suppliers: <b>${_fmt(supplier_usd)}</b>"
+        supplier_rows = ""
+        for s in suppliers:
+            uid = "—" if s.get("uid") is None else int(s["uid"])
+            supplier_rows += (
+                f"<tr><td>{uid}</td>"
+                f"<td>{html.escape(str(s.get('hotkey', '')))}</td>"
+                f"<td>{html.escape(str(s.get('status', '')))}</td>"
+                f"<td class='num'>${_fmt(float(s.get('usd_per_day', 0.0)))}/day</td>"
+                f"<td class='num'>${_fmt(float(s.get('usd', 0.0)), 4)}</td>"
+                f"<td class='num'>{_fmt(float(s.get('weight', 0.0)) * 100, 4)}%</td></tr>\n"
+            )
+        supplier_panel = f"""
+<div class="panel full">
+  <h2>Configured suppliers — not GPU capacity</h2>
+  <div style="font-size:13px;color:var(--muted);margin-bottom:10px">Hotkeys paid a fixed USD amount per day from the miner pool, set by the subnet owner. They provide no GPUs and are not scored as miners.</div>
+  <table>
+    <thead><tr><th>UID</th><th>Hotkey</th><th>Status</th><th class="num">Set amount</th><th class="num">This epoch</th><th class="num">% of pool</th></tr></thead>
+    <tbody>
+{supplier_rows}    </tbody>
+  </table>
+</div>
+"""
+
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -231,12 +263,12 @@ tr:hover td{{background:rgba(79,156,255,0.04)}}
   <div class="panel">
     <h2>Hour pool (USD/hr)</h2>
     <div class="metric">${_fmt(total_pool / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</div>
-    <div style="margin-top:10px;font-size:14px">Miner: <b>${_fmt(miner_usd / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</b> · Burned: <b>${_fmt(owner_usd / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</b></div>
+    <div style="margin-top:10px;font-size:14px">Miner: <b>${_fmt(miner_usd / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</b>{supplier_hr} · Burned: <b>${_fmt(owner_usd / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</b></div>
   </div>
   <div class="panel">
     <h2>Epoch pool (USD)</h2>
     <div class="metric">${_fmt(total_pool)}</div>
-    <div style="margin-top:10px;font-size:14px">Miner earned: <b>${_fmt(miner_usd)}</b> · Burned: <b>${_fmt(owner_usd)}</b></div>
+    <div style="margin-top:10px;font-size:14px">Miner earned: <b>${_fmt(miner_usd)}</b>{supplier_epoch} · Burned: <b>${_fmt(owner_usd)}</b></div>
   </div>
 </div>
 
@@ -280,7 +312,7 @@ tr:hover td{{background:rgba(79,156,255,0.04)}}
 {rows}    </tbody>
   </table>
 </div>
-
+{supplier_panel}
 <div class="footer">Published from the subnet-owner validator via the public Hippius S3 bucket · {pub_str}</div>
 </body>
 </html>
@@ -291,7 +323,8 @@ def build_dashboard_json(snapshot: dict) -> dict:
     """Build the per-cycle public snapshot for the dashboard JSON."""
     total_earned = float(snapshot.get("miner_usd", 0.0))
     owner_usd = float(snapshot.get("owner_usd", 0.0))
-    total_pool = total_earned + owner_usd
+    supplier_usd = float(snapshot.get("supplier_usd", 0.0))
+    total_pool = total_earned + supplier_usd + owner_usd
     usd_per_alpha = float(snapshot.get("usd_per_alpha", 0.0))
     miners = []
     for m in snapshot.get("miners", []):
@@ -313,7 +346,7 @@ def build_dashboard_json(snapshot: dict) -> dict:
                 "share": round(share, 1),
             }
         )
-    return {
+    blob = {
         "version": _DASHBOARD_VERSION,
         "epoch": int(snapshot.get("epoch", 0)),
         "tempo": int(snapshot.get("tempo", 360)),
@@ -341,6 +374,11 @@ def build_dashboard_json(snapshot: dict) -> dict:
         "card_source": snapshot.get("card_source", ""),
         "published_at": float(time.time()),
     }
+    if snapshot.get("suppliers"):
+        # Apart from "miners", so no reader counts them as GPU capacity.
+        blob["suppliers"] = list(snapshot["suppliers"])
+        blob["supplier_usd"] = supplier_usd
+    return blob
 
 
 def publish_dashboard(store, snapshot: dict) -> None:

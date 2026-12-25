@@ -17,9 +17,19 @@ If nothing is earned, everything goes to the owner UID and is burned.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 _GPUS_PER_WORKER = 8
+
+# Configured suppliers together earn at most this part of the miner pool.
+# The amounts are typed by hand and the pool moves with the alpha price, so
+# the bound is a clamp applied every cycle, not a refusal at start: a price
+# drop must not stop a validator that was started within the bound.
+SUPPLIER_MAX_POOL_SHARE = 0.25
+
+# The chain stores weights as u16, scaled so that the largest is this value.
+_U16_MAX = 65535
 
 
 @dataclass(frozen=True)
@@ -38,11 +48,26 @@ class MinerInput:
 
 
 @dataclass(frozen=True)
+class SupplierInput:
+    """A registered hotkey paid a configured USD amount, not GPU capacity."""
+
+    uid: int
+    hotkey: str
+    usd_per_day: float
+
+
+@dataclass(frozen=True)
 class ScoreWeights:
     weights: dict[int, float]  # uid -> normalized weight (sums to 1.0)
     miner_usd: dict[int, float]  # uid -> usd earned toward the pot this epoch
     owner_weight: float  # the owner's normalized remainder share
     total_pool_usd: float  # miner_earned_usd + owner_remainder
+    # Configured suppliers, never mixed into miner_usd: uid -> USD this
+    # epoch after the cap, uid -> the weight those USD give, and the factor
+    # the cap applied (1.0 = not capped).
+    supplier_usd: dict[int, float] = field(default_factory=dict)
+    supplier_weights: dict[int, float] = field(default_factory=dict)
+    supplier_scale: float = 1.0
 
     @property
     def miner_shares(self) -> dict[int, float]:
@@ -78,6 +103,31 @@ def usd_from_breakdown(
     return total
 
 
+def _capped_supplier_usd(
+    suppliers: Sequence[SupplierInput],
+    window_hours: float,
+    emission_pool_usd: float,
+) -> tuple[dict[int, float], float]:
+    """uid -> USD for the window, and the scale the pool cap applied."""
+    earned = {
+        s.uid: s.usd_per_day * window_hours / 24.0
+        for s in suppliers
+        if s.usd_per_day > 0
+    }
+    total = sum(earned.values())
+    cap = SUPPLIER_MAX_POOL_SHARE * emission_pool_usd
+    if total <= cap:
+        return earned, 1.0
+    scale = cap / total
+    return {uid: usd * scale for uid, usd in earned.items()}, scale
+
+
+def rounds_to_zero(weights: dict[int, float], uid: int) -> bool:
+    """Whether the chain's u16 conversion drops this uid's weight."""
+    top = max(weights.values(), default=0.0)
+    return top <= 0 or round(weights.get(uid, 0.0) / top * _U16_MAX) == 0
+
+
 def compute_weights(
     miners: list[MinerInput],
     usd_card: dict[str, float],
@@ -85,6 +135,7 @@ def compute_weights(
     window_hours: float,
     owner_uid: int,
     emission_pool_usd: float,
+    suppliers: Sequence[SupplierInput] = (),
 ) -> ScoreWeights:
     """Split the epoch emission weight between eligible miners and the owner.
 
@@ -93,6 +144,9 @@ def compute_weights(
     denominator, not usd_per_alpha). If the sum of weights > 1, they are
     pro-rata normalized (the chain does this anyway). The remainder is
     sent to the owner UID and burned by the chain (set as weight on the owner's hotkey).
+
+    Each configured supplier earns usd_per_day for the window, from the same
+    pool and by the same rule, after the suppliers' cap.
     """
     if emission_pool_usd <= 0:
         raise ValueError("emission_pool_usd must be positive")
@@ -114,7 +168,17 @@ def compute_weights(
         if earned > 0:
             miner_usd[miner.uid] = earned
 
-    if not miner_usd:
+    supplier_usd, supplier_scale = _capped_supplier_usd(
+        suppliers, window_hours, emission_pool_usd
+    )
+    if supplier_usd and not owner_present:
+        # The fold-back below would hand the whole remainder to a supplier.
+        raise ValueError(
+            f"owner UID {owner_uid} is not in the metagraph: the remainder "
+            "of the pool cannot be burned, so suppliers cannot be paid"
+        )
+
+    if not miner_usd and not supplier_usd:
         if owner_present or owner_uid == 0:
             weights = {owner_uid: 1.0} if owner_present else _even(miners)
         else:
@@ -126,20 +190,27 @@ def compute_weights(
             total_pool_usd=emission_pool_usd,
         )
 
-    total_earned = sum(miner_usd.values())
-
     # Weight = miner USD target / emission pool (Targon-style).
     # If sum > 1, pro-rata normalize (chain does this anyway).
     weights: dict[int, float] = {}
     for uid, earned in miner_usd.items():
         w = earned / emission_pool_usd
         weights[uid] = w
+    supplier_weights = {
+        uid: usd / emission_pool_usd for uid, usd in supplier_usd.items()
+    }
+    for uid, w in supplier_weights.items():
+        # A UID can be both a GPU miner and a supplier.
+        weights[uid] = weights.get(uid, 0.0) + w
 
     # Pro-rata normalize if weights exceed 1.0
     total_weight = sum(weights.values())
     if total_weight > 1.0:
         scale = 1.0 / total_weight
         weights = {uid: w * scale for uid, w in weights.items()}
+        supplier_weights = {
+            uid: w * scale for uid, w in supplier_weights.items()
+        }
         total_weight = 1.0
 
     # Burn through the owner UID: what miners didn't earn of the pool
@@ -156,6 +227,9 @@ def compute_weights(
         miner_usd,
         owner_weight=owner_weight,
         total_pool_usd=emission_pool_usd,
+        supplier_usd=supplier_usd,
+        supplier_weights=supplier_weights,
+        supplier_scale=supplier_scale,
     )
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from dataclasses import dataclass, field
 
@@ -82,6 +83,56 @@ def _parse_usd_card(raw: str, env_name: str) -> dict[str, float]:
     return card
 
 
+def _parse_supplier_usd_per_day(raw: str, env_name: str) -> dict[str, float]:
+    """Parse "<hotkey>=<usd per day>,..." into {hotkey: usd per day}.
+
+    Any malformed entry stops the start: a typo in a hotkey would otherwise
+    pay nobody, and a typo in an amount would pay the wrong sum.
+    """
+    if not raw:
+        return {}
+    # Imported here so that an unset setting needs nothing from the SDK.
+    from bittensor.sp_core import decode_ss58, encode_ss58
+
+    suppliers: dict[str, float] = {}
+    for entry in raw.split(","):
+        hotkey, sep, amount = (part.strip() for part in entry.partition("="))
+        if not sep or not hotkey:
+            raise ConfigError(
+                f"{env_name} entries must be hotkey=usd, got {entry!r}"
+            )
+        try:
+            canonical = encode_ss58(decode_ss58(hotkey))
+        except ValueError as exc:
+            raise ConfigError(
+                f"{env_name}: {hotkey!r} is not an SS58 hotkey: {exc}"
+            ) from exc
+        if canonical != hotkey:
+            # The metagraph uses prefix 42; another prefix never matches it.
+            raise ConfigError(
+                f"{env_name}: {hotkey!r} is not in Bittensor's SS58 format, "
+                f"use {canonical}"
+            )
+        try:
+            usd = float(amount)
+        except ValueError as exc:
+            raise ConfigError(
+                f"{env_name}[{hotkey}] must be numeric, got {amount!r}"
+            ) from exc
+        if not math.isfinite(usd):
+            raise ConfigError(
+                f"{env_name}[{hotkey}] must be finite, got {amount!r}"
+            )
+        if usd < 0:
+            raise ConfigError(
+                f"{env_name}[{hotkey}] must not be negative, got {amount!r}"
+            )
+        if hotkey in suppliers:
+            raise ConfigError(f"{env_name} lists {hotkey} twice")
+        suppliers[hotkey] = usd
+    return suppliers
+
+
 @dataclass(frozen=True)
 class Config:
     netuid: int
@@ -102,6 +153,8 @@ class Config:
     hippius_access_key: str
     hippius_secret_key: str
     metrics_port: int
+    # Supplier hotkey (SS58) -> USD per day, paid from the miner pool.
+    supplier_usd_per_day: dict[str, float] = field(default_factory=dict)
 
     @property
     def is_publisher(self) -> bool:
@@ -147,4 +200,8 @@ def load_config() -> Config:
         hippius_access_key=_optional("KUBETEE_HIPPIUS_ACCESS_KEY"),
         hippius_secret_key=_optional("KUBETEE_HIPPIUS_SECRET_KEY"),
         metrics_port=_get_int("KUBETEE_METRICS_PORT", 9100),
+        supplier_usd_per_day=_parse_supplier_usd_per_day(
+            _optional("KUBETEE_SUPPLIER_USD_PER_DAY"),
+            "KUBETEE_SUPPLIER_USD_PER_DAY",
+        ),
     )
