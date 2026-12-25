@@ -11,10 +11,15 @@ import html
 import json
 import time
 
+from miner_scoring import estimated_supplier_usd
+
 _DASHBOARD_VERSION = 1
 
 # Rewarded classes only: Hopper (H100, H200) has no row since v1.6.0.
 _GPU_ORDER = ["B300", "B200", "RTX6000"]
+
+# Parts of the stake weight the supplier payout is estimated for.
+_CARRYING_SHARES = (0.5, 0.75, 1.0)
 
 
 def _fmt(n, d=2):
@@ -180,6 +185,49 @@ def build_html(snapshot: dict) -> str:
     if not rows:
         rows = "<tr><td colspan='9' style='color:#8ea1c0'>No miners this epoch</td></tr>"
 
+    # Configured suppliers have their own panel: they draw on the miner
+    # pool but provide no GPU capacity. Without any, the page is unchanged.
+    suppliers = snapshot.get("suppliers") or []
+    supplier_usd = float(snapshot.get("supplier_target_usd", 0.0))
+    supplier_hr = supplier_epoch = supplier_panel = ""
+    if suppliers:
+        per_hour = supplier_usd / hours_per_epoch if hours_per_epoch > 0 else 0
+        supplier_hr = f" · Supplier targets: <b>${_fmt(per_hour)}/hr</b>"
+        supplier_epoch = f" · Supplier targets: <b>${_fmt(supplier_usd)}</b>"
+        per_day = 24 / hours_per_epoch if hours_per_epoch > 0 else 0
+        all_weight = sum(float(s.get("weight", 0.0)) for s in suppliers)
+        supplier_rows = ""
+        for s in suppliers:
+            uid = "—" if s.get("uid") is None else int(s["uid"])
+            weight = float(s.get("weight", 0.0))
+            estimates = "".join(
+                f"<td class='num'>~${_fmt(estimated_supplier_usd(total_pool * per_day, weight, all_weight, share))}</td>"
+                for share in _CARRYING_SHARES
+            )
+            supplier_rows += (
+                f"<tr><td>{uid}</td>"
+                f"<td>{html.escape(str(s.get('hotkey', '')))}</td>"
+                f"<td>{html.escape(str(s.get('status', '')))}</td>"
+                f"<td class='num'>${_fmt(float(s.get('configured_usd_per_day', 0.0)))}/day</td>"
+                f"<td class='num'>${_fmt(float(s.get('target_usd', 0.0)), 4)}</td>"
+                f"<td class='num'>{_fmt(weight * 100, 4)}%</td>{estimates}</tr>\n"
+            )
+        estimate_heads = "".join(
+            f'<th class="num">Estimate at {share:.0%}</th>'
+            for share in _CARRYING_SHARES
+        )
+        supplier_panel = f"""
+<div class="panel full">
+  <h2>Configured suppliers — not GPU capacity</h2>
+  <div style="font-size:13px;color:var(--muted);margin-bottom:10px">Hotkeys that this validator is configured to give a share of the miner pool, set in USD per day. They provide no GPUs and are not scored as miners. This panel shows the configuration and the weight computed from it, not payments: the chain pays a supplier only if validators with about half of the subnet's stake weight set its weight, and then in proportion to the stake weight that does. The last columns estimate the USD per day at a given part of the stake weight.</div>
+  <table>
+    <thead><tr><th>UID</th><th>Hotkey</th><th>Status</th><th class="num">Configured</th><th class="num">Target this epoch</th><th class="num">Weight (% of pool)</th>{estimate_heads}</tr></thead>
+    <tbody>
+{supplier_rows}    </tbody>
+  </table>
+</div>
+"""
+
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -231,12 +279,12 @@ tr:hover td{{background:rgba(79,156,255,0.04)}}
   <div class="panel">
     <h2>Hour pool (USD/hr)</h2>
     <div class="metric">${_fmt(total_pool / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</div>
-    <div style="margin-top:10px;font-size:14px">Miner: <b>${_fmt(miner_usd / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</b> · Burned: <b>${_fmt(owner_usd / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</b></div>
+    <div style="margin-top:10px;font-size:14px">Miner: <b>${_fmt(miner_usd / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</b>{supplier_hr} · Burned: <b>${_fmt(owner_usd / hours_per_epoch if hours_per_epoch > 0 else 0)}/hr</b></div>
   </div>
   <div class="panel">
     <h2>Epoch pool (USD)</h2>
     <div class="metric">${_fmt(total_pool)}</div>
-    <div style="margin-top:10px;font-size:14px">Miner earned: <b>${_fmt(miner_usd)}</b> · Burned: <b>${_fmt(owner_usd)}</b></div>
+    <div style="margin-top:10px;font-size:14px">Miner earned: <b>${_fmt(miner_usd)}</b>{supplier_epoch} · Burned: <b>${_fmt(owner_usd)}</b></div>
   </div>
 </div>
 
@@ -280,7 +328,7 @@ tr:hover td{{background:rgba(79,156,255,0.04)}}
 {rows}    </tbody>
   </table>
 </div>
-
+{supplier_panel}
 <div class="footer">Published from the subnet-owner validator via the public Hippius S3 bucket · {pub_str}</div>
 </body>
 </html>
@@ -291,7 +339,8 @@ def build_dashboard_json(snapshot: dict) -> dict:
     """Build the per-cycle public snapshot for the dashboard JSON."""
     total_earned = float(snapshot.get("miner_usd", 0.0))
     owner_usd = float(snapshot.get("owner_usd", 0.0))
-    total_pool = total_earned + owner_usd
+    supplier_usd = float(snapshot.get("supplier_target_usd", 0.0))
+    total_pool = total_earned + supplier_usd + owner_usd
     usd_per_alpha = float(snapshot.get("usd_per_alpha", 0.0))
     miners = []
     for m in snapshot.get("miners", []):
@@ -313,7 +362,7 @@ def build_dashboard_json(snapshot: dict) -> dict:
                 "share": round(share, 1),
             }
         )
-    return {
+    blob = {
         "version": _DASHBOARD_VERSION,
         "epoch": int(snapshot.get("epoch", 0)),
         "tempo": int(snapshot.get("tempo", 360)),
@@ -341,6 +390,11 @@ def build_dashboard_json(snapshot: dict) -> dict:
         "card_source": snapshot.get("card_source", ""),
         "published_at": float(time.time()),
     }
+    if snapshot.get("suppliers"):
+        # Apart from "miners", so no reader counts them as GPU capacity.
+        blob["suppliers"] = list(snapshot["suppliers"])
+        blob["supplier_target_usd"] = supplier_usd
+    return blob
 
 
 def publish_dashboard(store, snapshot: dict) -> None:

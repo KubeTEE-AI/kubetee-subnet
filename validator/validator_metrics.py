@@ -151,6 +151,35 @@ MINER_POOL_CROSSCHECK = Gauge(
     "is in Emission[]; NaN when an input is missing.",
 )
 
+# Configured suppliers: hotkeys paid USD from the miner pool that provide no
+# GPU capacity. They also appear in kubetee_validator_uid_weight, by UID.
+# All of these are what this validator configured and computed; the chain
+# pays only as far as other validators set the same weights.
+SUPPLIER_USD_PER_DAY = Gauge(
+    "kubetee_validator_supplier_configured_usd_per_day",
+    "Configured supplier (not a GPU miner): USD per day in its setting.",
+    ["hotkey"],
+)
+SUPPLIER_TARGET_USD = Gauge(
+    "kubetee_validator_supplier_target_usd",
+    "Configured supplier (not a GPU miner): USD its weight is computed from "
+    "this epoch, after the suppliers' cap. A target, not a payment. 0 while "
+    "it gets no weight (not registered, or no recent price).",
+    ["hotkey"],
+)
+SUPPLIER_WEIGHT = Gauge(
+    "kubetee_validator_supplier_weight",
+    "Configured supplier (not a GPU miner): the weight this validator "
+    "computed for it.",
+    ["hotkey"],
+)
+SUPPLIER_SCALE = Gauge(
+    "kubetee_validator_supplier_scale",
+    "Factor the cap on the suppliers' share of the miner pool applied to "
+    "every supplier (1 = not capped).",
+)
+SUPPLIER_SCALE.set(1.0)
+
 _VECTOR_OUTCOMES = ("ok", "error", "unusable")
 _CHANGE_SLOTS = ("burn", "recycle", "owner", "validator", "miner", "gamma")
 _READ_OUTCOMES = ("ok", "error")
@@ -274,11 +303,31 @@ def underpayment_ratio(owed_usd: float, pool_usd: float, priced: bool):
     return owed_usd / pool_usd
 
 
-def record_miner_pool(pool_usd: float, owed_usd: float, priced: bool) -> None:
-    """Record the miner pool, what miners are owed, and their ratio."""
+def record_suppliers(suppliers: list[dict], scale: float) -> None:
+    """Record the configured suppliers as the published snapshot lists them."""
+    for entry in suppliers:
+        hotkey = entry["hotkey"]
+        SUPPLIER_USD_PER_DAY.labels(hotkey).set(
+            entry["configured_usd_per_day"]
+        )
+        SUPPLIER_TARGET_USD.labels(hotkey).set(entry["target_usd"])
+        SUPPLIER_WEIGHT.labels(hotkey).set(entry["weight"])
+    SUPPLIER_SCALE.set(scale)
+
+
+def record_miner_pool(
+    pool_usd: float, owed_usd: float, priced: bool, supplier_usd: float = 0.0
+) -> None:
+    """Record the miner pool, what miners are owed, and their ratio.
+
+    Suppliers draw on the same pool, so the ratio counts their USD: above 1,
+    miners and suppliers are both paid pro rata.
+    """
     MINER_POOL_USD.set(pool_usd if priced else math.nan)
     MINER_OWED_USD.set(owed_usd)
-    MINER_UNDERPAYMENT.set(underpayment_ratio(owed_usd, pool_usd, priced))
+    MINER_UNDERPAYMENT.set(
+        underpayment_ratio(owed_usd + supplier_usd, pool_usd, priced)
+    )
 
 
 def _positive(value) -> bool:

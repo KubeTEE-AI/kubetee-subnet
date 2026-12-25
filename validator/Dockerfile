@@ -40,7 +40,7 @@ RUN pip install --no-cache-dir \
 # Validator modules copied flat into /app (the directory is a flat unit of
 # bare-import modules, not a package). Placed last so validator code changes
 # invalidate only this layer + the user setup below.
-COPY validator/*.py /app/
+COPY validator/*.py validator/suppliers.toml /app/
 
 # Run as a non-root user (the validator handles a hotkey seed and bearer tokens
 # in env; a container escape should not get root).

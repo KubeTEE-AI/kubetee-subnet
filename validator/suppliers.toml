@@ -1,0 +1,3 @@
+# Suppliers paid from the SN90 miner pool for services that are not GPU
+# capacity. One line per supplier: "<hotkey SS58>" = <USD per day>
+[usd_per_day]
