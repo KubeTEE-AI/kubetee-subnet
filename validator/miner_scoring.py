@@ -17,6 +17,7 @@ If nothing is earned, everything goes to the owner UID and is burned.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -30,6 +31,10 @@ SUPPLIER_MAX_POOL_SHARE = 0.25
 
 # The chain stores weights as u16, scaled so that the largest is this value.
 _U16_MAX = 65535
+
+# SN90's kappa: the part of the stake weight that must set a weight for the
+# chain's consensus to count it.
+_KAPPA = 32767 / 65535
 
 
 @dataclass(frozen=True)
@@ -62,9 +67,10 @@ class ScoreWeights:
     miner_usd: dict[int, float]  # uid -> usd earned toward the pot this epoch
     owner_weight: float  # the owner's normalized remainder share
     total_pool_usd: float  # miner_earned_usd + owner_remainder
-    # Configured suppliers, never mixed into miner_usd: uid -> USD this
-    # epoch after the cap, uid -> the weight those USD give, and the factor
-    # the cap applied (1.0 = not capped).
+    # Configured suppliers, never mixed into miner_usd: uid -> USD the weight
+    # is computed from this epoch, after the cap; uid -> that weight; and the
+    # factor the cap applied (1.0 = not capped). These are targets: what the
+    # chain pays depends on the other validators (estimated_supplier_usd).
     supplier_usd: dict[int, float] = field(default_factory=dict)
     supplier_weights: dict[int, float] = field(default_factory=dict)
     supplier_scale: float = 1.0
@@ -108,7 +114,13 @@ def _capped_supplier_usd(
     window_hours: float,
     emission_pool_usd: float,
 ) -> tuple[dict[int, float], float]:
-    """uid -> USD for the window, and the scale the pool cap applied."""
+    """uid -> USD for the window, and the scale the pool cap applied.
+
+    A pool that is not a finite amount gives suppliers nothing: a USD amount
+    has no weight in it, and NaN would pass every comparison below.
+    """
+    if not suppliers or not math.isfinite(emission_pool_usd):
+        return {}, 1.0
     earned = {
         s.uid: s.usd_per_day * window_hours / 24.0
         for s in suppliers
@@ -126,6 +138,22 @@ def rounds_to_zero(weights: dict[int, float], uid: int) -> bool:
     """Whether the chain's u16 conversion drops this uid's weight."""
     top = max(weights.values(), default=0.0)
     return top <= 0 or round(weights.get(uid, 0.0) / top * _U16_MAX) == 0
+
+
+def estimated_supplier_usd(
+    pool_usd: float, weight: float, all_supplier_weight: float, carrying: float
+) -> float:
+    """Estimate of what the chain pays a supplier, in the pool's period.
+
+    `carrying` is the part (0..1) of the stake weight whose validators set
+    these supplier weights; the rest is taken to set the same weights without
+    the suppliers. Below kappa the consensus weight is 0. Above it a rank is
+    the sum of stake x weight, so the payout grows with the carrying stake.
+    """
+    if carrying < _KAPPA:
+        return 0.0
+    ranks = 1.0 - all_supplier_weight * (1.0 - carrying)
+    return pool_usd * weight * carrying / ranks
 
 
 def compute_weights(

@@ -18,6 +18,7 @@ import json
 import logging
 import math
 import os
+import time
 import urllib.error
 import urllib.request
 
@@ -117,6 +118,14 @@ def _load_tao_usd_cache() -> float | None:
     return None
 
 
+def _tao_usd_cache_time() -> float | None:
+    """When the disk cache was written: only a live price is saved there."""
+    try:
+        return os.path.getmtime(CACHE_PATH)
+    except OSError:
+        return None
+
+
 def _save_tao_usd_cache(tao_usd: float) -> None:
     try:
         os.makedirs(os.path.dirname(CACHE_PATH), exist_ok=True)
@@ -132,15 +141,31 @@ class PriceFeed:
         self._netuid = config.netuid
         self._chain_state = chain_state
         self._last_tao_usd = _load_tao_usd_cache()
+        # When that value was read from a live source; None = not known.
+        self._last_tao_usd_at = (
+            None if self._last_tao_usd is None else _tao_usd_cache_time()
+        )
 
     @property
     def last_tao_usd(self) -> float | None:
         """Last good TAO/USD (live, disk, or seeded from payout.json)."""
         return self._last_tao_usd
 
+    def tao_usd_age_seconds(self) -> float | None:
+        """Age of the last TAO/USD, or None when it is not known.
+
+        A price seeded from payout.json has no known age: `published_at` is
+        when the owner published it, and the owner may have used its cache.
+        """
+        if self._last_tao_usd_at is None:
+            return None
+        return time.time() - self._last_tao_usd_at
+
     def seed_tao_usd(self, tao_usd: float) -> None:
         """Remember a TAO/USD from payout.json / a prior cycle (no disk write)."""
         if tao_usd > 0:
+            if float(tao_usd) != self._last_tao_usd:
+                self._last_tao_usd_at = None
             self._last_tao_usd = float(tao_usd)
 
     def seed_from_published(self, published: object) -> None:
@@ -150,6 +175,7 @@ class PriceFeed:
 
     def _remember(self, value: float) -> float:
         self._last_tao_usd = value
+        self._last_tao_usd_at = time.time()
         _save_tao_usd_cache(value)
         return value
 

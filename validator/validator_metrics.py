@@ -153,20 +153,24 @@ MINER_POOL_CROSSCHECK = Gauge(
 
 # Configured suppliers: hotkeys paid USD from the miner pool that provide no
 # GPU capacity. They also appear in kubetee_validator_uid_weight, by UID.
+# All of these are what this validator configured and computed; the chain
+# pays only as far as other validators set the same weights.
 SUPPLIER_USD_PER_DAY = Gauge(
     "kubetee_validator_supplier_configured_usd_per_day",
-    "Configured supplier (not a GPU miner): USD per day it is set to earn.",
+    "Configured supplier (not a GPU miner): USD per day in its setting.",
     ["hotkey"],
 )
-SUPPLIER_USD = Gauge(
-    "kubetee_validator_supplier_usd",
-    "Configured supplier (not a GPU miner): USD this epoch, after the "
-    "suppliers' cap. 0 while the hotkey is not registered.",
+SUPPLIER_TARGET_USD = Gauge(
+    "kubetee_validator_supplier_target_usd",
+    "Configured supplier (not a GPU miner): USD its weight is computed from "
+    "this epoch, after the suppliers' cap. A target, not a payment. 0 while "
+    "it gets no weight (not registered, or no recent price).",
     ["hotkey"],
 )
 SUPPLIER_WEIGHT = Gauge(
     "kubetee_validator_supplier_weight",
-    "Configured supplier (not a GPU miner): its normalized weight.",
+    "Configured supplier (not a GPU miner): the weight this validator "
+    "computed for it.",
     ["hotkey"],
 )
 SUPPLIER_SCALE = Gauge(
@@ -303,8 +307,10 @@ def record_suppliers(suppliers: list[dict], scale: float) -> None:
     """Record the configured suppliers as the published snapshot lists them."""
     for entry in suppliers:
         hotkey = entry["hotkey"]
-        SUPPLIER_USD_PER_DAY.labels(hotkey).set(entry["usd_per_day"])
-        SUPPLIER_USD.labels(hotkey).set(entry["usd"])
+        SUPPLIER_USD_PER_DAY.labels(hotkey).set(
+            entry["configured_usd_per_day"]
+        )
+        SUPPLIER_TARGET_USD.labels(hotkey).set(entry["target_usd"])
         SUPPLIER_WEIGHT.labels(hotkey).set(entry["weight"])
     SUPPLIER_SCALE.set(scale)
 

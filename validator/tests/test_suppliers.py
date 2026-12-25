@@ -5,6 +5,9 @@ keyed by hotkey, and is shown apart from them on every public output.
 """
 
 import dataclasses
+import math
+import os
+import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -12,7 +15,9 @@ import pytest
 from bittensor.intents.weights import normalize
 from bittensor.sp_core import encode_ss58
 
+import config
 import dashboard
+import price_feed
 import validator as validator_module
 import validator_metrics as metrics
 from chain_state import ChainState, Miner
@@ -22,6 +27,7 @@ from miner_scoring import (
     MinerInput,
     SupplierInput,
     compute_weights,
+    estimated_supplier_usd,
     rounds_to_zero,
 )
 from test_config import _set
@@ -67,13 +73,97 @@ def _score(miners, suppliers=(), pool=POOL, owner_uid=0):
 # --- settings -------------------------------------------------------------
 
 
-@pytest.mark.parametrize("raw", [None, "", "   "])
-def test_unset_or_empty_setting_is_no_supplier(monkeypatch, raw):
+def _list_file(monkeypatch, tmp_path, text):
+    path = tmp_path / "suppliers.toml"
+    path.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(config, "SUPPLIERS_FILE", path)
+    monkeypatch.delenv(ENV, raising=False)
+    return path
+
+
+def test_shipped_list_parses():
+    """Every release starts from this file: a bad entry stops them all."""
+    assert isinstance(config._read_supplier_list(config.SUPPLIERS_FILE), dict)
+
+
+def test_as_shipped_the_weights_are_those_of_main(monkeypatch):
+    """The file in this repository, variable unset, through a whole cycle.
+
+    The expected weights were computed by v1.7.2 (main at 5c982d9). The
+    release that lists the first supplier changes this test on purpose.
+    """
     _set(monkeypatch)
     monkeypatch.delenv(ENV, raising=False)
-    if raw is not None:
-        monkeypatch.setenv(ENV, raw)
-    assert load_config().supplier_usd_per_day == {}
+    cfg = load_config()
+    assert cfg.supplier_source == "suppliers.toml"
+    assert cfg.supplier_usd_per_day == {}
+    assert _run(_cycle_validator(cfg.supplier_usd_per_day, gpu=True))[
+        "weights"
+    ] == {0: 0.4331065759637188, 3: 0.5668934240362812, 7: 0.0}
+
+
+def test_unset_variable_reads_the_shipped_list(monkeypatch, tmp_path):
+    _set(monkeypatch)
+    _list_file(
+        monkeypatch,
+        tmp_path,
+        f'[usd_per_day]\n"{SUP_A}" = 2  # who\n"{SUP_B}" = 13.50\n',
+    )
+    cfg = load_config()
+    assert cfg.supplier_usd_per_day == {SUP_A: 2.0, SUP_B: 13.5}
+    assert cfg.supplier_source == "suppliers.toml"
+
+
+@pytest.mark.parametrize(
+    "raw, expected", [("", {}), ("   ", {}), (f"{SUP_B}=1", {SUP_B: 1.0})]
+)
+def test_variable_replaces_the_shipped_list(
+    monkeypatch, tmp_path, raw, expected
+):
+    """Set, even to nothing, it wins as a whole: no merge of the two."""
+    _set(monkeypatch)
+    _list_file(monkeypatch, tmp_path, f'[usd_per_day]\n"{SUP_A}" = 2.0\n')
+    monkeypatch.setenv(ENV, raw)
+    cfg = load_config()
+    assert cfg.supplier_usd_per_day == expected
+    assert cfg.supplier_source == ENV
+
+
+@pytest.mark.parametrize(
+    "text, reason",
+    [
+        ("", r"\[usd_per_day\]"),
+        ("usd_per_day = 2", r"\[usd_per_day\]"),
+        ("[usd_per_day]\n[other]\n", "nothing else"),
+        (f"[usd_per_day]\n{SUP_A} = ", "TOML"),
+        (f"[usd_per_day]\n{SUP_A} = 1\n{SUP_A} = 2", "TOML"),
+        (f'[usd_per_day]\n{SUP_A} = "2.00"', "numeric"),
+        (f"[usd_per_day]\n{SUP_A} = true", "numeric"),
+        (f"[usd_per_day]\n{SUP_A} = -1", "negative"),
+        (f"[usd_per_day]\n{SUP_A} = nan", "finite"),
+        (f"[usd_per_day]\n{SUP_A} = inf", "finite"),
+        ("[usd_per_day]\n5abc = 1", "SS58"),
+        (f"[usd_per_day]\n{encode_ss58(bytes(32), 0)} = 1", "SS58"),
+    ],
+)
+def test_malformed_shipped_list_exits_2(
+    monkeypatch, tmp_path, capsys, text, reason
+):
+    _set(monkeypatch)
+    _list_file(monkeypatch, tmp_path, text)
+    with pytest.raises(ConfigError, match=reason):
+        load_config()
+    with pytest.raises(SystemExit) as stop:
+        validator_module.main()
+    assert stop.value.code == 2
+    assert "suppliers.toml" in capsys.readouterr().err
+
+
+def test_missing_shipped_list_stops_the_start(monkeypatch, tmp_path):
+    _set(monkeypatch)
+    _list_file(monkeypatch, tmp_path, "").unlink()
+    with pytest.raises(ConfigError, match="cannot read suppliers.toml"):
+        load_config()
 
 
 def test_setting_maps_hotkey_to_usd_per_day(monkeypatch):
@@ -110,21 +200,70 @@ def test_malformed_setting_stops_the_start(monkeypatch, raw, reason):
 
 
 @pytest.mark.parametrize(
-    "miners, pool",
+    "miners, pool, weights, miner_usd, owner_weight",
     [
-        ([OWNER, IDLE], POOL),
-        ([OWNER, _gpu(3, 8)], POOL),
-        ([OWNER, _gpu(3, 8), _gpu(4, 64)], POOL),
-        ([_gpu(3, 8)], POOL),
-        ([], POOL),
+        ([OWNER, IDLE], POOL, {0: 1.0}, {}, 1.0),
+        (
+            [OWNER, _gpu(3, 8)],
+            POOL,
+            {3: 0.2834467120181406, 0: 0.7165532879818595},
+            {3: 48.0},
+            0.7165532879818595,
+        ),
+        (
+            [OWNER, _gpu(3, 8), _gpu(4, 64)],
+            POOL,
+            {3: 0.11111111111111112, 4: 0.888888888888889, 0: 0.0},
+            {3: 48.0, 4: 384.0},
+            0.0,
+        ),
+        ([_gpu(3, 8)], POOL, {3: 1.0}, {3: 48.0}, 0.7165532879818595),
+        ([], POOL, {}, {}, 1.0),
+        ([OWNER, IDLE], math.nan, {0: 1.0}, {}, 1.0),
     ],
 )
-def test_no_supplier_scores_exactly_as_before(miners, pool):
-    before = compute_weights(miners, CARD, 1.47, HOURS, 0, pool)
-    after = _score(miners, pool=pool)
-    assert after == before
-    assert after.supplier_usd == {}
-    assert after.supplier_scale == 1.0
+def test_no_supplier_scores_exactly_as_main(
+    miners, pool, weights, miner_usd, owner_weight
+):
+    """Expected values computed by v1.7.2 (main at 5c982d9), not here."""
+    scores = _score(miners, pool=pool)
+    assert scores.weights == weights
+    assert scores.miner_usd == miner_usd
+    assert scores.owner_weight == owner_weight
+    assert scores.supplier_usd == {}
+    assert scores.supplier_scale == 1.0
+
+
+@pytest.mark.parametrize("pool", [math.nan, math.inf])
+def test_pool_without_a_finite_price_gives_suppliers_nothing(pool):
+    scores = _score([OWNER, IDLE], [SupplierInput(5, "sup", 2.0)], pool)
+    assert scores.weights == {0: 1.0}
+    assert scores.supplier_usd == {}
+    assert scores.supplier_scale == 1.0
+
+
+@pytest.mark.parametrize(
+    "carrying, usd",
+    [(0.448, 0.0), (0.4999, 0.0), (0.504, 1.01), (0.6, 1.2), (1.0, 2.0)],
+)
+def test_estimate_follows_the_stake_that_carries_the_weight(carrying, usd):
+    weight = 2.0 / POOL_PER_DAY
+    assert estimated_supplier_usd(
+        POOL_PER_DAY, weight, weight, carrying
+    ) == pytest.approx(usd, abs=0.005)
+
+
+def test_estimate_matches_the_chain_steps():
+    """Median, clip, rank and normalize, as run_epoch.rs does them."""
+    supplier, carrying = 0.2, 0.7
+    rows = [(carrying, supplier), (1 - carrying, 0.0)]
+    # Over half of the stake sets both weights at these values or higher.
+    consensus_supplier, consensus_owner = supplier, 1 - supplier
+    rank_s = sum(st * min(w, consensus_supplier) for st, w in rows)
+    rank_o = sum(st * min(1 - w, consensus_owner) for st, w in rows)
+    assert estimated_supplier_usd(
+        100.0, supplier, supplier, carrying
+    ) == pytest.approx(100.0 * rank_s / (rank_s + rank_o))
 
 
 def test_one_supplier_and_no_miner():
@@ -250,6 +389,7 @@ def _cycle_validator(suppliers, *, gpu=False, sup_coldkey=OTHER_CK):
     obj.chain.owner_hotkey = OWNER_HK
     obj.chain.owner_coldkey = OWNER_CK
     obj.chain.emission_pool_usd.return_value = POOL
+    obj.price_feed.tao_usd_age_seconds.return_value = 0.0
     return obj
 
 
@@ -285,18 +425,112 @@ def test_supplier_moved_to_the_owner_coldkey_earns_nothing(caplog):
     assert "owner coldkey" in caplog.text
 
 
-def test_unpriced_pool_skips_the_cycle_when_suppliers_are_set():
-    """The pool falls back to $1 without chain data: $2 a day would then be
-    a tenth of the pool. Keep the previous weights instead."""
+GPU_ONLY = {0: 0.4331065759637188, 3: 0.5668934240362812, 7: 0.0}  # main
+
+
+@pytest.mark.parametrize(
+    "change, reason",
+    [
+        (lambda o: setattr(o.chain, "last_pool_priced", False), "no price"),
+        (lambda o: _price(o, tao=math.nan), "no usable price"),
+        (lambda o: _price(o, alpha=math.nan), "no usable price"),
+        (lambda o: _price(o, alpha=math.inf), "no usable price"),
+        (lambda o: _price(o, tao=0.0), "no usable price"),
+        (lambda o: _price(o, age=None), "unknown age"),
+        (lambda o: _price(o, age=3601.0), "3601s old"),
+        (lambda o: _price(o, age=-5.0), "-5s old"),
+    ],
+)
+def test_without_a_recent_price_only_the_supplier_share_is_skipped(
+    caplog, change, reason
+):
+    """GPU miners are scored exactly as on main, with no supplier set."""
+    obj = _cycle_validator({SUP_A: 2.0}, gpu=True)
+    change(obj)
+    with caplog.at_level("WARNING", logger="kubetee-validator"):
+        snap, weights = _published_and_weights(obj)
+    assert weights == GPU_ONLY
+    assert "suppliers get no weight this cycle" in caplog.text
+    assert reason in caplog.text
+    (row,) = snap["suppliers"]
+    assert row["status"] == "no weight this epoch: no recent price"
+    assert row["target_usd"] == 0.0 and row["weight"] == 0.0
+
+
+def _price(obj, tao=150.0, alpha=1.5, age=0.0):
+    obj.price_feed.tao_usd.return_value = tao
+    obj.price_feed.usd_per_alpha.return_value = alpha
+    obj.price_feed.tao_usd_age_seconds.return_value = age
+
+
+def test_price_at_the_age_limit_is_still_used():
     obj = _cycle_validator({SUP_A: 2.0})
-    obj.chain.last_pool_priced = False
-    before = metrics.SKIP.labels("pool_unpriced")._value.get()
+    _price(obj, age=float(validator_module.SUPPLIER_PRICE_MAX_AGE_SECONDS))
+    assert _run(obj)["weights"][7] == pytest.approx(2.0 / POOL_PER_DAY)
+
+
+def test_nan_pool_never_reaches_the_weights_with_a_supplier():
+    obj = _cycle_validator({SUP_A: 2.0})
+    obj.chain.emission_pool_usd.return_value = math.nan
+    assert _run(obj)["weights"] == {0: 1.0, 3: 0.0, 7: 0.0}
+    # A GPU miner's own USD over a NaN pool is NaN: set nothing at all.
+    obj = _cycle_validator({SUP_A: 2.0}, gpu=True)
+    obj.chain.emission_pool_usd.return_value = math.nan
     assert _run(obj) == {}
-    assert metrics.SKIP.labels("pool_unpriced")._value.get() == before + 1
-    # GPU-only validators keep today's behavior.
-    obj = _cycle_validator({})
-    obj.chain.last_pool_priced = False
-    assert _run(obj)["weights"][0] == 1.0
+
+
+# --- the age of the TAO/USD price -----------------------------------------
+
+
+@pytest.fixture
+def feed(monkeypatch, tmp_path):
+    monkeypatch.setattr(price_feed, "CACHE_PATH", str(tmp_path / "tao.json"))
+    chain = MagicMock()
+    chain.tao_usd_price.return_value = {
+        "accepted_usd": 240.0,
+        "blocks_since_last_feed": 3,
+    }
+    cfg = SimpleNamespace(taostats_api_key="k", netuid=90)
+
+    def fail(*_a, **_k):
+        raise price_feed.PriceFeedError("down")
+
+    monkeypatch.setattr(price_feed, "_get_json", fail)
+    return lambda: price_feed.PriceFeed(cfg, chain_state=chain), chain
+
+
+def test_price_age_counts_from_the_last_live_read(monkeypatch, feed):
+    make, chain = feed
+    prices = make()
+    assert prices.tao_usd_age_seconds() is None
+    start = time.time()
+    monkeypatch.setattr(price_feed.time, "time", lambda: start)
+    assert prices.tao_usd() == 240.0
+    assert prices.tao_usd_age_seconds() == 0.0
+    # Every source is down: the cached price is used and gets older.
+    chain.tao_usd_price.return_value = None
+    monkeypatch.setattr(price_feed.time, "time", lambda: start + 7200)
+    assert prices.tao_usd() == 240.0
+    assert prices.tao_usd_age_seconds() == 7200.0
+
+
+def test_price_age_survives_a_restart(feed):
+    make, _ = feed
+    make().tao_usd()
+    old = time.time() - 5000
+    os.utime(price_feed.CACHE_PATH, (old, old))
+    assert make().tao_usd_age_seconds() == pytest.approx(5000, abs=60)
+
+
+def test_published_price_has_no_known_age(feed):
+    make, _ = feed
+    prices = make()
+    prices.tao_usd()
+    prices.seed_from_published({"tao_usd": 240.0})  # its own price back
+    assert prices.tao_usd_age_seconds() is not None
+    prices.seed_from_published({"tao_usd": 239.0})
+    assert prices.last_tao_usd == 239.0
+    assert prices.tao_usd_age_seconds() is None
 
 
 def test_capped_and_vanishing_suppliers_are_warned_about(caplog):
@@ -314,7 +548,10 @@ def test_capped_and_vanishing_suppliers_are_warned_about(caplog):
 def _start_validator(suppliers, owners=None):
     obj = object.__new__(validator_module.Validator)
     obj.config = SimpleNamespace(
-        netuid=90, owner_uid=0, supplier_usd_per_day=suppliers
+        netuid=90,
+        owner_uid=0,
+        supplier_usd_per_day=suppliers,
+        supplier_source="suppliers.toml",
     )
     obj.chain = MagicMock()
     obj.chain.owner_hotkey = OWNER_HK
@@ -327,7 +564,9 @@ def _start_validator(suppliers, owners=None):
 
 
 def test_start_refuses_the_owner_hotkey():
-    with pytest.raises(ConfigError, match="owner hotkey.*burn"):
+    with pytest.raises(
+        ConfigError, match="suppliers.toml.*owner hotkey.*burn"
+    ):
         _start_validator({OWNER_HK: 2.0}).check_suppliers()
 
 
@@ -413,6 +652,10 @@ def test_hotkey_owner_is_none_for_an_unknown_key_or_a_failed_read():
 
 
 def _published(obj):
+    return _published_and_weights(obj)[0]
+
+
+def _published_and_weights(obj):
     obj.hippius = MagicMock()
     obj._last_market = {}
     obj._chutes_snapshot = lambda *a: None
@@ -422,25 +665,25 @@ def _published(obj):
             validator_module._dashboard, "publish_dashboard"
         ) as publish,
     ):
-        _run(obj)
-    return publish.call_args[0][1]
+        weights = _run(obj)["weights"]
+    return publish.call_args[0][1], weights
 
 
 def test_snapshot_lists_suppliers_apart_from_miners():
     snap = _published(_cycle_validator({SUP_A: 100.0, SUP_B: 5.0}, gpu=True))
     assert [m["uid"] for m in snap["miners"]] == [3]
-    paid, absent = snap["suppliers"]
+    listed, absent = snap["suppliers"]
     usd = 100 / EPOCHS_PER_DAY
-    assert paid["hotkey"] == SUP_A and paid["uid"] == 7
-    assert paid["status"] == "paid"
-    assert paid["usd_per_day"] == 100.0
-    assert paid["usd"] == pytest.approx(usd, abs=0.01)
-    assert paid["weight"] == pytest.approx(usd / POOL)
+    assert listed["hotkey"] == SUP_A and listed["uid"] == 7
+    assert listed["status"] == "weight computed"
+    assert listed["configured_usd_per_day"] == 100.0
+    assert listed["target_usd"] == pytest.approx(usd, abs=0.01)
+    assert listed["weight"] == pytest.approx(usd / POOL)
     assert absent["uid"] is None and absent["weight"] == 0.0
-    assert absent["status"] == "not registered"
+    assert absent["status"] == "no weight: not registered"
     # Every dollar of the pool is miner, supplier or burned.
-    assert snap["supplier_usd"] == pytest.approx(usd, abs=0.01)
-    assert snap["miner_usd"] + snap["supplier_usd"] + snap[
+    assert snap["supplier_target_usd"] == pytest.approx(usd, abs=0.01)
+    assert snap["miner_usd"] + snap["supplier_target_usd"] + snap[
         "owner_usd"
     ] == pytest.approx(snap["total_pool_usd"], abs=0.02)
     assert "B200" in snap["fleet_gpus"]
@@ -451,7 +694,7 @@ def test_public_json_and_page_name_the_supplier():
     blob = dashboard.build_dashboard_json(snap)
     assert blob["miners"] == []
     assert blob["suppliers"] == snap["suppliers"]
-    assert blob["supplier_usd"] == snap["supplier_usd"]
+    assert blob["supplier_target_usd"] == snap["supplier_target_usd"]
     assert blob["total_pool_usd"] == pytest.approx(POOL, abs=0.02)
     page = dashboard.build_html(snap)
     assert "Configured suppliers" in page
@@ -459,6 +702,35 @@ def test_public_json_and_page_name_the_supplier():
     assert SUP_A in page and "not registered" in page
     assert "0.0591%" in page  # the small share is not rounded to 0.1%
     assert "No miners this epoch" in page
+
+
+@pytest.mark.parametrize(
+    "usd, coldkey, status",
+    [
+        (0.0, OTHER_CK, "no weight: configured at $0"),
+        (0.01, OTHER_CK, "no weight: rounds to zero on chain"),
+        (2.0, OWNER_CK, "no weight: owner key"),
+        (2.0, OTHER_CK, "weight computed"),
+    ],
+)
+def test_outputs_never_say_paid(usd, coldkey, status):
+    """One validator cannot know what the chain pays."""
+    obj = _cycle_validator({SUP_A: usd}, sup_coldkey=coldkey)
+    snap = _published(obj)
+    assert snap["suppliers"][0]["status"] == status
+    blob = dashboard.build_dashboard_json(snap)
+    assert "paid" not in repr(blob["suppliers"])
+    page = dashboard.build_html(snap)
+    panel = page[page.index("Configured suppliers") :]
+    assert "not payments" in panel
+    assert ">paid<" not in panel
+
+
+def test_page_estimates_the_payout_by_carrying_stake():
+    page = dashboard.build_html(_published(_cycle_validator({SUP_A: 2.0})))
+    for share, usd in (("50%", "1.00"), ("75%", "1.50"), ("100%", "2.00")):
+        assert f"Estimate at {share}" in page
+        assert f"~${usd}<" in page
 
 
 def test_outputs_without_suppliers_carry_no_supplier_field():
@@ -473,9 +745,9 @@ def test_metrics_label_suppliers_and_count_them_in_the_pool_ratio():
     usd = 100 / EPOCHS_PER_DAY
     weight = metrics.SUPPLIER_WEIGHT.labels(SUP_A)._value.get()
     assert weight == pytest.approx(usd / POOL)
-    assert metrics.SUPPLIER_USD.labels(SUP_A)._value.get() == pytest.approx(
-        usd
-    )
+    assert metrics.SUPPLIER_TARGET_USD.labels(
+        SUP_A
+    )._value.get() == pytest.approx(usd)
     assert metrics.SUPPLIER_WEIGHT.labels(SUP_B)._value.get() == 0.0
     assert metrics.SUPPLIER_SCALE._value.get() == 1.0
     assert metrics.MINER_OWED_USD._value.get() == 0.0
