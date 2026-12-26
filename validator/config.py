@@ -7,16 +7,6 @@ import os
 from dataclasses import dataclass, field
 
 
-_SECRETS = (
-    "VALIDATOR_HOTKEY_SEED",
-    "RANCHER_URL",
-    "RANCHER_BEARER_TOKEN",
-    "TAOSTATS_API_KEY",
-    "KUBETEE_HIPPIUS_ACCESS_KEY",
-    "KUBETEE_HIPPIUS_SECRET_KEY",
-)
-
-
 class ConfigError(RuntimeError):
     """Raised when required configuration is missing or malformed."""
 
@@ -32,7 +22,17 @@ def _optional(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
-def _refuse_sealed() -> None:
+_SECRETS = (
+    "VALIDATOR_HOTKEY_SEED",
+    "RANCHER_URL",
+    "RANCHER_BEARER_TOKEN",
+    "TAOSTATS_API_KEY",
+    "KUBETEE_HIPPIUS_ACCESS_KEY",
+    "KUBETEE_HIPPIUS_SECRET_KEY",
+)
+
+
+def refuse_sealed_secrets() -> None:
     """Stop if a secret is still a sealed pointer (`sealed.<...>`).
 
     In a confidential VM the guest's own agent replaces each pointer with
@@ -155,7 +155,6 @@ class Config:
 
 def load_config() -> Config:
     """Load and validate configuration; raise ConfigError on any problem."""
-    _refuse_sealed()
     return Config(
         netuid=_require_int("SUBNET_NETUID"),
         network=_optional("BT_NETWORK", "finney") or "finney",

@@ -2,7 +2,7 @@
 
 import pytest
 
-from config import ConfigError, load_config
+from config import load_config
 from validator import load_validated_config
 
 # setting -> the Config field it fills
@@ -46,23 +46,24 @@ def test_a_secret_that_is_still_sealed_stops_the_start(
     assert not [other for other in SECRETS if other != name and other in shown]
 
 
-def test_every_secret_that_is_still_sealed_is_named(monkeypatch):
+def test_every_secret_that_is_still_sealed_is_named(monkeypatch, capsys):
     for name in SECRETS:
         monkeypatch.setenv(name, POINTER)
-    with pytest.raises(ConfigError) as caught:
-        load_config()
+    with pytest.raises(SystemExit):
+        load_validated_config()
+    shown = "".join(capsys.readouterr())
     for name in SECRETS:
-        assert name in str(caught.value)
+        assert name in shown
 
 
 def test_only_the_prefix_means_sealed(monkeypatch):
     monkeypatch.setenv("RANCHER_BEARER_TOKEN", "token-unsealed.x")
-    assert load_config().rancher_token == "token-unsealed.x"
+    assert load_validated_config().rancher_token == "token-unsealed.x"
 
 
 def test_an_optional_secret_may_still_be_absent(monkeypatch):
     monkeypatch.delenv("RANCHER_BEARER_TOKEN")
-    assert load_config().rancher_token == ""
+    assert load_validated_config().rancher_token == ""
 
 
 def test_printing_the_configuration_shows_no_secret(monkeypatch):

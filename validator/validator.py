@@ -18,7 +18,13 @@ import validator_metrics as metrics
 import cycle_watchdog
 import dashboard as _dashboard
 from chain_state import ChainState
-from config import Config, ConfigError, load_config, load_dry_run
+from config import (
+    Config,
+    ConfigError,
+    load_config,
+    load_dry_run,
+    refuse_sealed_secrets,
+)
 from hippius_store import (
     DEFAULT_CARD_KEY,
     DEFAULT_PAYOUT_KEY,
@@ -81,6 +87,7 @@ log = logging.getLogger("kubetee-validator")
 
 def load_validated_config() -> Config:
     try:
+        refuse_sealed_secrets()
         return load_config()
     except ConfigError as exc:
         print(f"ERROR {exc}", file=sys.stderr)
