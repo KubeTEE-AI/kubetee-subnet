@@ -18,7 +18,7 @@ import validator_metrics as metrics
 import cycle_watchdog
 import dashboard as _dashboard
 from chain_state import ChainState
-from config import Config, ConfigError, load_config
+from config import Config, ConfigError, load_config, load_dry_run
 from hippius_store import (
     DEFAULT_CARD_KEY,
     DEFAULT_PAYOUT_KEY,
@@ -109,7 +109,9 @@ class Validator:
         self.hippius: HippiusStore | None = None
         if config.is_publisher:
             self.hippius = HippiusStore(
-                config.hippius_access_key, config.hippius_secret_key
+                config.hippius_access_key,
+                config.hippius_secret_key,
+                read_only=dry_run,
             )
         self._last_card: dict[str, float] | None = None
         self._last_floors: dict[str, float] | None = None
@@ -698,7 +700,13 @@ class Validator:
 
         weights = self._pad_to_metagraph(weights, miners)
         if self.dry_run:
-            log.info("dry-run: would set_weights on %d uids", len(weights))
+            log.info(
+                "dry-run: epoch %d block=%d would set_weights on %d uids: %s",
+                self._current_epoch_from_chain(),
+                self._epoch(),
+                len(weights),
+                {uid: w for uid, w in sorted(weights.items()) if w},
+            )
         else:
             self._set_weights_once_per_epoch(weights)
 
@@ -1251,11 +1259,11 @@ class Validator:
 
 def main() -> int:
     config = load_validated_config()
-    dry_run = os.environ.get("DRY_RUN", "").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-    }
+    try:
+        dry_run = load_dry_run()
+    except ConfigError as exc:
+        print(f"ERROR {exc}", file=sys.stderr)
+        return 2
     once = os.environ.get("ONCE", "").strip().lower() in {"1", "true", "yes"}
     if config.is_publisher and not config.hippius_secret_key:
         print(
