@@ -1,13 +1,20 @@
-"""Validator configuration, loaded once from the environment (fail-fast).
-
-A secret may come from a file instead: `<NAME>_FILE` holds its path.
-"""
+"""Validator configuration, loaded once from the environment (fail-fast)."""
 
 from __future__ import annotations
 
 import json
 import os
 from dataclasses import dataclass, field
+
+
+_SECRETS = (
+    "VALIDATOR_HOTKEY_SEED",
+    "RANCHER_URL",
+    "RANCHER_BEARER_TOKEN",
+    "TAOSTATS_API_KEY",
+    "KUBETEE_HIPPIUS_ACCESS_KEY",
+    "KUBETEE_HIPPIUS_SECRET_KEY",
+)
 
 
 class ConfigError(RuntimeError):
@@ -25,38 +32,18 @@ def _optional(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
-def _secret(name: str) -> str:
-    """A secret from `<name>`, or from the file named by `<name>_FILE`.
+def _refuse_sealed() -> None:
+    """Stop if a secret is still a sealed pointer (`sealed.<...>`).
 
-    Once `<name>_FILE` is set, only a readable, non-empty file will do: an
-    optional secret must not become "not configured" because a file is
-    missing. Errors name the setting and the path, never a value.
+    In a confidential VM the guest's own agent replaces each pointer with
+    its secret before this process starts. When it cannot, it only logs a
+    warning, and the pointer would be used as the token or key.
     """
-    setting = f"{name}_FILE"
-    if setting not in os.environ:
-        return _optional(name)
-    if _optional(name):
-        raise ConfigError(f"{name} and {setting} are both set; keep one")
-    path = _require(setting)
-    try:
-        with open(path, encoding="utf-8") as handle:
-            value = handle.read().strip()
-    except OSError as exc:
+    sealed = [n for n in _SECRETS if _optional(n).startswith("sealed.")]
+    if sealed:
         raise ConfigError(
-            f"{setting}: cannot read {path}: {exc.strerror}"
-        ) from exc
-    except UnicodeDecodeError:
-        raise ConfigError(f"{setting}: {path} is not UTF-8 text") from None
-    if not value:
-        raise ConfigError(f"{setting}: {path} is empty")
-    return value
-
-
-def _require_secret(name: str) -> str:
-    value = _secret(name)
-    if not value:
-        raise ConfigError(f"missing required environment variable {name}")
-    return value
+            f"still sealed, not released to this guest: {', '.join(sealed)}"
+        )
 
 
 def _require_int(name: str) -> int:
@@ -168,18 +155,19 @@ class Config:
 
 def load_config() -> Config:
     """Load and validate configuration; raise ConfigError on any problem."""
+    _refuse_sealed()
     return Config(
         netuid=_require_int("SUBNET_NETUID"),
         network=_optional("BT_NETWORK", "finney") or "finney",
         endpoint=_optional("SUBTENSOR_ENDPOINT"),
-        hotkey_seed=_require_secret("VALIDATOR_HOTKEY_SEED"),
+        hotkey_seed=_require("VALIDATOR_HOTKEY_SEED"),
         owner_uid=_get_int("KUBETEE_OWNER_UID", 0),
-        rancher_url=_require_secret("RANCHER_URL").rstrip("/"),
-        rancher_token=_secret("RANCHER_BEARER_TOKEN"),
+        rancher_url=_require("RANCHER_URL").rstrip("/"),
+        rancher_token=_optional("RANCHER_BEARER_TOKEN"),
         rancher_ca_file=_optional("RANCHER_CA_FILE"),
         cycle_seconds=_get_int("KUBETEE_CYCLE_SECONDS", 360),
         window_hours=_get_float("KUBETEE_WINDOW_HOURS", 1.0),
-        taostats_api_key=_require_secret("TAOSTATS_API_KEY"),
+        taostats_api_key=_require("TAOSTATS_API_KEY"),
         usd_card_override=_parse_usd_card(
             _optional("KUBETEE_GPU_USD_PRICES"), "KUBETEE_GPU_USD_PRICES"
         ),
@@ -189,7 +177,7 @@ def load_config() -> Config:
         ),
         emission_usd_per_hour=_get_float("KUBETEE_EMISSION_USD_PER_HOUR", 0.0),
         skip_rancher=_get_bool("KUBETEE_SKIP_RANCHER", False),
-        hippius_access_key=_secret("KUBETEE_HIPPIUS_ACCESS_KEY"),
-        hippius_secret_key=_secret("KUBETEE_HIPPIUS_SECRET_KEY"),
+        hippius_access_key=_optional("KUBETEE_HIPPIUS_ACCESS_KEY"),
+        hippius_secret_key=_optional("KUBETEE_HIPPIUS_SECRET_KEY"),
         metrics_port=_get_int("KUBETEE_METRICS_PORT", 9100),
     )
