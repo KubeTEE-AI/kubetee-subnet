@@ -23,8 +23,7 @@ specifically `rvps/src/extractors/corim/` + `rvps/Cargo.toml`'s pinned
   policy queries BARE ids (`mr_td`, `rtmr_1`, `rtmr_2`, `xfam`, ...), so this
   CoRIM is inert to live appraisal (it cannot accidentally affirm an arbitrary
   guest). A KubeTEE appraisal policy opts in explicitly by querying these
-  namespaced URIs -- see `ATTESTATION-REFERENCE-MEASURES-SGLANG.md` for the
-  Rego snippet.
+  namespaced URIs.
 * The extractor does NOT verify CoRIM signatures (Trustee v0.23.0 note), so the
   detached Ed25519 signature here is a PUBLICATION integrity artifact (same key
   + key_id as the JSON record), not a Trustee-enforced input. It is emitted as
