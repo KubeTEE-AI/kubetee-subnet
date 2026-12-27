@@ -53,10 +53,7 @@ version domains from the backend registry version.
 evidence framing, measurement composition, request binding, key custody, the
 published reference documents, and the required verification.
 The [evidence reference](https://kubetee.ai/docs/evidence-reference/) is the endpoint
-how-to, [ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md)
-holds the backend reference values, and
-[EAST-WEST-ATTESTED-MTLS.md](./EAST-WEST-ATTESTED-MTLS.md) describes the
-backend hop.
+how-to. The backend reference values are in the signed registry (§5).
 
 ---
 
@@ -192,9 +189,7 @@ measurement merely to freshen provenance.
 
 Launch registers measure firmware + kernel + initrd + cmdline and InitData, **not
 application code**: an image roll that changes only application code keeps the
-same registers. The reference values for the deployed backends are in
-[ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md)
-§2–3 and in the registry records (§5).
+same registers. The reference values are in the registry records (§5).
 
 The measured **agent policy** is inside InitData: changing it changes
 `MRCONFIGID`, so enabling a denied capability is a measurement change a verifier
@@ -726,17 +721,6 @@ was also published until 2026-12-15, when it was withdrawn: it carried a record
 that registry version 5 marks `retired`, and nothing consumed it. No CoRIM is
 published today.
 
-The repository-local
-[`tee-measurements-sglang.tdx.schema.json`](./tee-measurements-sglang.tdx.schema.json)
-is instead the historical TDX `/1` projection schema, identified by a URN
-without asserting a new public HTTP endpoint.
-[`tee-measurements-sglang.tdx.draft.json`](./tee-measurements-sglang.tdx.draft.json)
-is explicitly unsigned historical capture/provenance, not production matching
-evidence; it validates against the separately scoped
-[`tee-capture-provenance.schema.json`](./tee-capture-provenance.schema.json).
-Its placeholder signature remains an unsigned marker, and neither schema makes a
-current-deployment, application/model-identity or raw-GPU-verification claim.
-
 **SNP and backend versions are independent.** The SNP document uses schema
 `kubetee.tee-measurements/2`, carries the AMD gateway `CHIP_ID`s in
 `attestation.machine_identity` (`active[]`, `revoked[]`, policy `required`),
@@ -1041,9 +1025,7 @@ PASS line names the matched `image_ref`. The values in the last column are the
 | Measurement derivation | `snp.launch_measurement` (recomputed with `sev-snp-measure` 0.0.13) | Independently recomputed with `sev-snp-measure` and compared with live signed reports. |
 
 Backend record provenance (fork commit, CI run, image digest, validation node)
-is carried per record in the registry and reproduced in
-[ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md)
-§1. The exact image is digest-pinned in the deployment and in the measured
+is carried per record in the registry. The exact image is digest-pinned in the deployment and in the measured
 InitData policy. Provenance links source, signed build and digest; it does **not**
 by itself promise bit-for-bit reproducibility of every upstream base image or
 build dependency. Verifiers use the signed reference and the live hardware
@@ -1263,7 +1245,7 @@ the checks for the gateway is in the
 | Are all gateway instances exactly a released image? | No continuous all-replica or full-contract acceptance is claimed. The signed SNP document admits the entries in `release_measurements` (§5 "Release admission"); verification selects the entry that matches each report. Before a production release becomes the current record, `verify-release.py` authenticates every replica's report. The signed document also carries `attestation.all_replicas_verified` and `observed_pod_identities`; these record a verification at a recorded time, not continuous status. On 2026-12-03 SNP v17 signed primary `.22` provenance and three measured `.22`/`.24` release tuples. Earlier captured replicas were independently verified at their recorded times; that is historical. On 2026-12-07 every production and staging replica (3/3 each) passed the independent verifier with `tls-key-custody` PASS and VERDICT PASS; that is a dated observation, not continuous status or full-contract acceptance. Each session still requires its own possession check. |
 | Does this establish zero-operator trust? | **No.** Trustee/KBS release authority, protected administration/storage, infrastructure control and reusable identities remain explicit trust boundaries. |
 | Is the served model's identity (image, flags, weights) attested? | **No.** Backend launch registers and InitData are shared across models; the measured agent policy does not pin the serving image or arguments; no weights digest is measured. |
-| Is the model output itself marked or bound to the backend guest? | **No.** A KBS-keyed SGLang text watermark is designed ([Phase 6 §3.6](./ATTESTATION-PHASE6-TRUST-BOOTSTRAP.md)) but not enabled. When enabled it identifies a holder of the watermark key; it is not a weights or model proof. |
+| Is the model output itself marked or bound to the backend guest? | **No.** A KBS-keyed SGLang text watermark is designed but not enabled. When enabled it identifies a holder of the watermark key; it is not a weights or model proof. |
 | What does the gateway attestation cover? | **The SNP gateway guest and the TLS key of the checked connection only.** It does not cover backend GPU guests, model weights, a given prompt or completion, the Skills Hub scanner guest, or Trustee. The scanner is a separate AMD SEV-SNP guest with its own InitData and KBS grants (§1). |
 | Is every request hardware-verified? | **No.** A client verifies one evidence fetch on one connection; the gateway does not attest per request. An HTTP 200 or an unsigned summary is not verification. |
 | Does the public gateway envelope carry backend evidence or an EAR? | **No (2026-12-08; unchanged 2026-12-15).** Top-level `quote` and `cc_eventlog` are null and no `appraisal` is present, so the verifier reports `registry-match` and `trustee-ear` as SKIP. |

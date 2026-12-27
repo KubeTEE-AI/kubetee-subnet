@@ -46,7 +46,7 @@ This distinction matters for customers:
 - **Attestation supports workload integrity.** For SEV-SNP guests, approved launch measurements and policies determine whether credentials should be released. For TDX guests, KubeTEE's KBS (Trustee v0.23.0) compares no measurement (a genuine quote, TCB `UpToDate` and debug off are enough), and on neither TEE does it compare InitData.
 - **Credentials should not expose confidential processing.** Secrets and decrypted content must remain within the documented trust boundary.
 
-The architectural pattern is service-to-service protection based on attested workload identity. See [East-west attested mTLS](./EAST-WEST-ATTESTED-MTLS.md) for the implementation design.
+The architectural pattern is service-to-service protection based on attested workload identity.
 
 ---
 

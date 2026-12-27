@@ -6,8 +6,7 @@ text, image, video, and audio **in**, text **out**, with reasoning traces and
 tool calling. One StatefulSet (1 replica) on a single H100 SXM5 80GB under Kata
 TDX CC (Intel TDX + NVIDIA CC) on a Phase 0 external production miner cluster,
 behind a per-model in-guest HAProxy that terminates mTLS on `:8443`; the
-east-west Gateway does L4/SNI TLS Passthrough
-([East-West Attested mTLS](./EAST-WEST-ATTESTED-MTLS.md)).
+east-west Gateway does L4/SNI TLS Passthrough.
 
 It **consumes** audio and video but only **emits text** (and tool calls) — not
 a TTS, image, or video *generation* model. For generation endpoints see
