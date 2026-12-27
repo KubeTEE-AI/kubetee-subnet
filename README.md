@@ -87,7 +87,6 @@ As a member of the [Confidential Computing Consortium (CCC)](https://confidentia
 | **Payment** | Gamma, the prepaid service credit of Bittensor | Payments from Base |
 | **Validator** | Live on Finney, sets weights once per epoch. The validator of the subnet owner runs in an AMD SEV-SNP guest; its evidence is not public yet | Public evidence of the validator |
 | **Miner clusters** | Only external miners are onboarded and scored. The [dashboard](https://s3.hippius.com/kubetee-validator/index.html) shows who earns in the current epoch. At the moment no cluster is in service | Onboarding without our help |
-| **Miner deposit** | Not collected | 10 TAO per node |
 | **Batch jobs** | Not available | Fine-tuning, evaluation and pipelines on miner clusters, with [Armada](https://armadaproject.io/) |
 
 A model name that ends in `-tee` means that the provider states that it runs the model in a TEE. KubeTEE does not describe those answers as verified.
@@ -180,10 +179,6 @@ KubeTEE sets the `kubetee.ai/*` labels of a cluster. Do not set them yourself.
 
 Read next: [GPU node requirements](./docs/GPU-NODE-REQUIREMENTS.md), [Miner onboarding](./docs/MINER-ONBOARDING.md), [Running workloads in a TEE](./docs/TEE-DEPLOYMENT-AND-CICD.md), [Cluster naming](./docs/CLUSTER_NAMING_CONVENTION.md).
 
-### Miner deposit (registration collateral)
-
-A deposit of **10 TAO for each node** is planned, as collateral on your own hotkey. It is not a fee, KubeTEE never holds it, and it cannot be taken away. If you stop meeting the requirements, it stays frozen until you meet them again. It is not collected today. Details: [Miner Deposit](./docs/MINER-DEPOSIT.md).
-
 ---
 
 ## Roadmap
@@ -208,7 +203,6 @@ The subnet is in **Phase 1**. A plan here is not a promise of a date.
 - [x] **The validator of the subnet owner runs in a TEE**
 - [ ] **Payments from Base**, after the bridge between Base and Bittensor ([RaoFoundation/subtensor#3373](https://github.com/RaoFoundation/subtensor/pull/3373)), with the same burn of SN90 Alpha
 - [ ] **Onboarding of miners without our help**: a miner proves control of its cluster and registers it
-- [ ] **Miner deposit**: measure it, then require it. A part of the registration price becomes collateral
 - [ ] **Scoring with hardware evidence** from each miner cluster, job results and uptime
 - [ ] More services on the gateway: deep research, search in your own documents, agent memory, guardrails
 - [ ] Agents that run in a TEE
@@ -237,7 +231,6 @@ The subnet is in **Phase 1**. A plan here is not a promise of a date.
 - [GPU node requirements](./docs/GPU-NODE-REQUIREMENTS.md)
 - [Miner onboarding](./docs/MINER-ONBOARDING.md)
 - [Running workloads in a TEE](./docs/TEE-DEPLOYMENT-AND-CICD.md)
-- [Miner deposit](./docs/MINER-DEPOSIT.md)
 - [Cluster naming](./docs/CLUSTER_NAMING_CONVENTION.md)
 
 **For validators and holders**

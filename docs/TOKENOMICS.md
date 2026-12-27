@@ -132,7 +132,7 @@ Only external miners are onboarded and scored, all under identical rules: same r
 
 ### Registration fee and collateral
 
-The protocol takes the registration price out of circulation. Bonding part of it as collateral on the miner's own hotkey, and the per-node miner deposit, are Phase 1 decisions ([Miner Deposit](./MINER-DEPOSIT.md)). Collateral would stay on the miner's hotkey: KubeTEE never holds it, and it cannot be confiscated. A miner that stops working stops being scored, and its collateral stays frozen.
+The protocol takes the registration price out of circulation. Bonding part of it as collateral on the miner's own hotkey, and the per-node miner deposit, are Phase 1 decisions. Collateral would stay on the miner's hotkey: KubeTEE never holds it, and it cannot be confiscated. A miner that stops working stops being scored, and its collateral stays frozen.
 
 ---
 
