@@ -10,8 +10,8 @@ east-west Gateway does L4/SNI TLS Passthrough.
 
 It **consumes** audio and video but only **emits text** (and tool calls) — not
 a TTS, image, or video *generation* model. For generation endpoints see
-the [video guide](https://kubetee.ai/docs/video/) and the LiteLLM
-surfaces table in the [README](../README.md#litellm-gateway--the-multi-service-front-door).
+the [image](https://kubetee.ai/docs/images/) and
+[video](https://kubetee.ai/docs/video/) guides.
 
 | | |
 |---|---|
@@ -328,9 +328,7 @@ emission at every level**:
 Latency is **uniform under load** (p50 ≈ p99) and did not degrade up to 128
 concurrent requests — it improved, because short completions batch more
 efficiently on the ~3B-active MoE at higher concurrency. No saturation point
-was found below 128 in-flight on the single card. This is measured evidence
-for the README's [Serving Configurations](../README.md#serving-configurations--every-service-requires-fast-inference)
-claim: the confidential boundary is a security property, not a performance tax.
+was found below 128 in-flight on the single card.
 
 **Coverage.** Every input modality (text / image / audio / video), multi-image,
 multi-audio, and mixed turns, remote-URL fetch, streaming in both thinking

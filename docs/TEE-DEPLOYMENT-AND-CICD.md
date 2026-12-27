@@ -50,6 +50,4 @@ provenance, and scans it for known high and critical vulnerabilities that have a
 fix. A release runs on staging first. Before it is published in the signed list,
 its signature and provenance are checked.
 
-For the other components, these checks are a
-[design reference](./NEMO-AND-SUBNETS-INTEGRATIONS.md#6-stage-0--supply-chain-security-gate),
-not an automatic step.
+For the other components, these checks are a design, not an automatic step.
