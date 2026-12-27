@@ -176,7 +176,7 @@ The SSH key command preserves existing `ubuntu`-user keys that you already manag
 
 ## 7. Miner deposit
 
-Every miner posts a **10 TAO per node deposit** as on-chain registration collateral on the mining hotkey (for example, 30 TAO for a three-node cluster) — see [Miner Deposit (Registration Collateral)](MINER-DEPOSIT.md).
+Every miner posts a **10 TAO per node deposit** as on-chain registration collateral on the mining hotkey (for example, 30 TAO for a three-node cluster).
 
 **Status:** not collected during Early Access; this is a Phase 1 requirement.
 
@@ -236,7 +236,6 @@ Do not run registration or service commands to work around stalled onboarding. C
 ## Additional resources
 
 - **[GPU Node Requirements](GPU-NODE-REQUIREMENTS.md)** — supported hardware and firmware
-- **[KubeTEE Miner Deposit](MINER-DEPOSIT.md)** — registration-collateral requirements and status
 - **[RKE2 Documentation](https://docs.rke2.io/)** — official RKE2 documentation
 - **[Rancher Documentation](https://rancher.com/docs/)** — official Rancher documentation
 
