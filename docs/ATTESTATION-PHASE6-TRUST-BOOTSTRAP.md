@@ -303,8 +303,7 @@ credential. Each environment has its own account; its key is a KBS resource
 released only to that environment's measured gateway role inside its sealed
 bundle, and the startup deletes the key file after loading it. CAA pins
 issuance for each gateway name to its account, wildcards are refused at the
-apex, the zone is DNSSEC-signed and Cloudflare Universal SSL is off (records
-and tests: [CLIENT-FACING-ATTESTATION.md §7A](./CLIENT-FACING-ATTESTATION.md)).
+apex, the zone is DNSSEC-signed and Cloudflare Universal SSL is off.
 
 The independent verifier, `kubetee-attestation-verifier` from `77bb4b52`
 (PR #11), requires `tls-key-custody` whenever `--tls-leaf` is given;
@@ -815,7 +814,7 @@ not runtime-tested against our launch configurations.
 response: the hardware quote covers the guest, and `X-KubeTEE-Proof` is a
 gateway signature over the response digest. Nothing rooted in the backend guest
 covers the model-output tokens themselves
-([CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md) §1 and §3A).
+([What this does not prove](./CLIENT-FACING-ATTESTATION.md#what-this-does-not-prove)).
 The SGLang watermark is the only mechanism in the stack that writes a signal
 *into the output tokens*, from inside the backend TDX guest, at token-selection
 time. The same mechanism is the machine-readable marking layer for EU AI Act

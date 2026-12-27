@@ -109,7 +109,7 @@ The production confidentiality boundary has two hops:
    into the CPU quote's `report_data` is **deployed** on the
    `X-KubeTEE-Nonce` tier, rate-limited to 1 per minute per key; the unlimited `X-KubeTEE-Proof` tier attaches the routed pod's cached
    evidence plus a gateway signature binding it to the response (§3.3, and
-   [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md) §3A).
+   [Signed answers](https://kubetee.ai/docs/evidence-reference/#proof)).
 
 Some model rows are served by an outside provider rather than a KubeTEE TDX
 backend, and a failed request may be retried on one. Since
@@ -251,8 +251,7 @@ Rules:
   runtime truncates SHA-384 to 32 bytes for `HOST_DATA`; it is not a SHA-256
   digest and must not be compared to one.
 * The **compact inline envelope** (`X-KubeTEE-Backend-Evidence`) is the
-  exception: it carries no `vm_config`. Fetch the full bundle to run this
-  check (see [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md) §4).
+  exception: it carries no `vm_config`. This check needs the full bundle.
 
 ---
 
@@ -462,7 +461,7 @@ reported, not assumed (`EdDSA`, `ES256` raw `r‖s`, or `RS256`), and verifying 
 is a **separate trust operation** from
 the hardware-report signature and the registry signature. Signature verification
 is fail-closed: no key ⇒ `X-KubeTEE-Proof-Error` and no signature. The full header
-set is in [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md) §3A; a
+set is in [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md#headers); a
 runnable check is in the [evidence reference](https://kubetee.ai/docs/evidence-reference/#connection).
 
 ### 3.4 Current binding — `kubetee.attestation.v2` (quote-bound per-boot key)
@@ -1246,9 +1245,9 @@ Accept backend evidence only after the TDX counterpart succeeds:
    it clear a circuit-breaker trip or replace the request binding.
 
 A response declaring "attested", an ordinary HTTP 200, image text, pod name or
-permitted API route is not evidence of any of those checks. The runnable form of
-this checklist is in [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md)
-§5.
+permitted API route is not evidence of any of those checks. A program that runs
+the checks for the gateway is in the
+[evidence reference](https://kubetee.ai/docs/evidence-reference/#connection).
 
 ---
 

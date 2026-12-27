@@ -10,7 +10,7 @@ separate SNP guest (§2A; staging and production since 2026-12-08). The gateway 
 (`1.112.2-kubetee.7`, then `1.112.2-kubetee.8` that day): the v2
 per-boot key is also the TLS serving key, and a client checks that the leaf of
 the connection that returned the evidence carries the quote-bound key
-([CLIENT-FACING-ATTESTATION.md §7A](./CLIENT-FACING-ATTESTATION.md)).
+([The TLS key](./CLIENT-FACING-ATTESTATION.md#the-tls-key)).
 The current release is whatever the signed
 [`tee-measurements.json`](https://kubetee.ai/.well-known/tee-measurements.json)
 names (`provenance`, `release_measurements`); a verifier's PASS line names the
@@ -164,7 +164,7 @@ supported.
 
 | Identity | Delivery and storage | Scope of the boundary |
 |---|---|---|
-| `llm.kubetee.ai` TLS certificate/key | **Generated in guest memory at each container start** (ACME mode since 2026-12-07; `staging-llm.kubetee.ai` likewise). The guest's CSR carries the key; Google Trust Services certifies it over ACME dns-persist-01, so the guest holds no DNS credential; for issuance it uses its environment's ACME account key from its sealed KBS bundle, which the startup deletes after loading it. | The key is the quote-bound per-boot key, so a client checks its custody per connection, and it is never KBS-released. Until 2026-12-07 the measured bootstrap instead read a static pair, `default/litellm-confidential/{tls.crt,tls.key}`, over CDH loopback into Memory `emptyDir` `/etc/tls`; that pair could be reused across starts. Non-possession holds per attesting session, not name-wide ([CLIENT-FACING-ATTESTATION.md §7A](./CLIENT-FACING-ATTESTATION.md)). |
+| `llm.kubetee.ai` TLS certificate/key | **Generated in guest memory at each container start** (ACME mode since 2026-12-07; `staging-llm.kubetee.ai` likewise). The guest's CSR carries the key; Google Trust Services certifies it over ACME dns-persist-01, so the guest holds no DNS credential; for issuance it uses its environment's ACME account key from its sealed KBS bundle, which the startup deletes after loading it. | The key is the quote-bound per-boot key, so a client checks its custody per connection, and it is never KBS-released. Until 2026-12-07 the measured bootstrap instead read a static pair, `default/litellm-confidential/{tls.crt,tls.key}`, over CDH loopback into Memory `emptyDir` `/etc/tls`; that pair could be reused across starts. Non-possession holds per attesting session, not name-wide ([The TLS key](./CLIENT-FACING-ATTESTATION.md#the-tls-key)). |
 | Gateway mTLS client identity | The CA and client pair arrive in the gateway's sealed KBS bundle; before normal LiteLLM startup the measured startup writes them to container-local `/run/kubetee-eastwest` in guest memory, failing closed if unavailable. Production does not declare a shared host-visible volume for this directory. | The key is confined to container guest storage after attested release. There is no claim that it must have been generated inside this particular VM. |
 | Backend mTLS server identity | Since 2026-12-10: the pod's one sealed bundle is unsealed through in-guest CDH when the container is created, and the startup writes the leaves to `/certs` and `/secrets` on Memory `emptyDir`s. The measured serving process reads that material and terminates mTLS directly. Until 2026-12-10 a measured init container fetched them into `/certs` on a disk-backed `emptyDir: {}`. | Guest memory **inside the CVM**, not a direct mount of an ordinary K8s TLS Secret. There is no claim that the key was generated inside this particular VM. |
 | Offline measurement-signing key | Kept outside the gateway; its Ed25519 public key is separately published at [`kubetee.ai/.well-known/tee-measurements-signing-key-2026.json`](https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json). | Its private counterpart is not delivered to a serving pod. This is independent of the registry-signature, SNP-report-signature and TLS-possession operations. |
@@ -340,7 +340,7 @@ check that day). Per-boot generation of the backend **TLS serving
 identities** and evidence keys, and byte-reproducible builds, remain open;
 none of these is complete zero-operator trust, and the gateway's TLS
 non-possession holds per attesting session, not name-wide
-([CLIENT-FACING-ATTESTATION.md §7A](./CLIENT-FACING-ATTESTATION.md)). The
+([The TLS key](./CLIENT-FACING-ATTESTATION.md#the-tls-key)). The
 Phase 4b + release `.8`
 GPU result is retained as a dated 2026-11-27 observation, with independent raw
 SPDM/NVAT verification a separate gate. There is no exclusive physical-instance
