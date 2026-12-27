@@ -700,7 +700,7 @@ Full detail — the chain primitive, Alpha conversion, grace/recovery, `btcli` c
 - [Competitive Pricing & Miner Scoring](./docs/COMPETITIVE-PRICING.md) — pricing SN90 against Targon/Lium/Chutes and how price becomes weights
 - [NVIDIA NeMo Helix & Bittensor Subnet Integrations](./docs/NEMO-AND-SUBNETS-INTEGRATIONS.md) — attestation-gated TLS, NIM Operator Kata/CoCo limits, SOTA Bittensor subnet substitutes per NeMo layer, and the Stage 0 supply-chain security gate
 - [Check KubeTEE yourself](https://kubetee.ai/docs/evidence/) and [Evidence reference](https://kubetee.ai/docs/evidence-reference/) — user guides on the website: how to check the gateway, and the endpoint, headers and errors for your own client
-- [Client-Facing Attestation](./docs/CLIENT-FACING-ATTESTATION.md) — what those guides do not hold: the full list of limits, the full header set, backend evidence, the verifier's PASS lines, reference values and keys, and the gateway's TLS possession
+- [Client-Facing Attestation](./docs/CLIENT-FACING-ATTESTATION.md) — for people who write or review a verifier: the limits of the evidence, the checks behind a PASS, the header names and the signing key
 - [East-West Attested mTLS](./docs/EAST-WEST-ATTESTED-MTLS.md) — the live spec for Trustee-issued gateway↔backend TLS
 - [Attestation Specification v2](./docs/ATTESTATION-SPEC-v2.md) — normative evidence framing, `REPORT_DATA` binding, published reference documents and release admission
 - [Attestation Reference Measures — SGLang backend](./docs/ATTESTATION-REFERENCE-MEASURES-SGLANG.md) — dated TDX launch registers and provenance of the `nim-terminator` backend records
