@@ -130,9 +130,9 @@ The owner share and the gamma service credit support these costs. None of this r
 
 Only external miners are onboarded and scored, all under identical rules: same registration cost, same immunity period, no reserved UIDs. Scoring is objective and published, so no validator judgment can favor a miner. The validator set should include parties KubeTEE does not control; a consumer that runs a validator on SN90 scores the compute it buys and shows independence at the same time. A broad set of independent miners, none of them dominant, is the evidence that the network is real.
 
-### Registration fee and collateral
+### Registration fee
 
-The protocol takes the registration price out of circulation. Bonding part of it as collateral on the miner's own hotkey, and the per-node miner deposit, are Phase 1 decisions. Collateral would stay on the miner's hotkey: KubeTEE never holds it, and it cannot be confiscated. A miner that stops working stops being scored, and its collateral stays frozen.
+The protocol takes the registration price out of circulation.
 
 ---
 

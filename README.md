@@ -177,7 +177,7 @@ What you provide:
 
 KubeTEE sets the `kubetee.ai/*` labels of a cluster. Do not set them yourself.
 
-Read next: [GPU node requirements](./docs/GPU-NODE-REQUIREMENTS.md), [Miner onboarding](./docs/MINER-ONBOARDING.md), [Cluster naming](./docs/CLUSTER_NAMING_CONVENTION.md).
+Read next: [GPU node requirements](./docs/GPU-NODE-REQUIREMENTS.md) and [Miner onboarding](./docs/MINER-ONBOARDING.md).
 
 ---
 
@@ -230,7 +230,6 @@ The subnet is in **Phase 1**. A plan here is not a promise of a date.
 **For miners**
 - [GPU node requirements](./docs/GPU-NODE-REQUIREMENTS.md)
 - [Miner onboarding](./docs/MINER-ONBOARDING.md)
-- [Cluster naming](./docs/CLUSTER_NAMING_CONVENTION.md)
 
 **For validators and holders**
 - [Running the validator](./validator/README.md)
