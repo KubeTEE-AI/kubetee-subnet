@@ -1,253 +1,119 @@
-# KubeTEE Subnet Validator
+# Run an SN90 validator
 
-The KubeTEE SN90 validator scores miners, sets on-chain weights, and (for the subnet-owner) publishes the data that the other validators read, and the dashboard. It runs as a single Python process inside a Docker container.
+The validator scores the miners of SN90 and sets one set of weights per epoch. It is one Python program in a container. It only reads: it never changes a miner cluster.
 
-## Quick start (Docker)
+## What you need
+
+- a hotkey registered on SN90 with a validator permit
+- a [Taostats](https://taostats.io) API key
+- a server with Docker Compose
+
+Only the hotkey is used. Never put a coldkey on this server.
+
+## Start
 
 ```bash
-# 1. From this directory, copy the env template and fill in your secrets
+git clone https://github.com/KubeTEE-AI/kubetee-subnet.git
+cd kubetee-subnet/validator
 cp .env.example .env
-$EDITOR .env
-
-# 2. Start the validator
-docker compose up -d
-
-# 3. Watch the logs
-docker compose logs -f
 ```
 
-The image is public (`ghcr.io/kubetee-ai/kubetee-validator:v1`) — no registry credentials are needed once the `kubetee-subnet` repo is public.
+Set these values in `.env` and leave `RANCHER_BEARER_TOKEN` empty:
 
-The `docker-compose.yaml` includes **Watchtower** as an optional sidecar that auto-updates the validator to the latest `v1.x.y` image every hour. The validator is pinned to the major tag `v1` (not `latest`, not a specific patch), so it auto-upgrades to the latest minor/patch release within v1 but **never crosses to a breaking v2**. To roll back, pin a specific tag and stop Watchtower (see [Auto-update & rollback](#auto-update--rollback) below).
+| Variable | Value |
+|---|---|
+| `SUBNET_NETUID` | `90` |
+| `VALIDATOR_HOTKEY_SEED` | the mnemonic of your hotkey |
+| `RANCHER_URL` | `https://validator.kubetee.ai` |
+| `TAOSTATS_API_KEY` | your Taostats key |
 
-### Dry-run (no `set_weights`, single cycle)
-
-Before going live, verify your config against the real Finney chain + Rancher without signing anything:
+Protect the file with `chmod 600 .env`. Then run one cycle that sets no weights:
 
 ```bash
 docker compose run --rm -e DRY_RUN=1 -e ONCE=1 validator
 ```
 
-This runs one epoch cycle, logs the full scoring breakdown, and exits. No weights are submitted to the chain.
+If the log says `dry-run: would set_weights on … uids`, start it:
 
-## Auto-update & rollback
-
-The `docker-compose.yaml` ships with **Watchtower** as a sidecar that auto-updates the validator to the latest `v1.x.y` image.
-
-**How it works:**
-- The validator is pinned to the **major tag `v1`** (not `latest`, not `v1.0.0`)
-- Watchtower polls ghcr.io every hour (`WATCHTOWER_POLL_INTERVAL=3600`)
-- When a new `v1.x.y` image is pushed, Watchtower pulls it and gracefully restarts the validator
-- Only the labeled validator container is touched — other containers on the host are never updated
-- Watchtower never updates itself (manual `docker compose pull watchtower` only)
-
-**Why the major tag, not `latest`:**
-- `v1` tracks the latest minor/patch within v1 — auto-upgrades are safe (no breaking changes by definition)
-- `latest` would cross major boundaries — a v2.0.0 push would auto-update a v1 validator to a breaking version
-- The `release-image.yml` workflow pushes `v1`, `v1.0`, `v1.0.0`, and `latest` on every semver tag
-
-**Rollback to a specific version:**
 ```bash
-# 1. Stop Watchtower so it doesn't re-upgrade
+docker compose up -d
+docker compose logs -f
+```
+
+Optional settings:
+
+| Variable | Default | Use |
+|---|---|---|
+| `SUBTENSOR_ENDPOINT` | public nodes | your own Bittensor node, as a websocket address |
+| `KUBETEE_OWNER_UID` | `0` | the slot that gets the weight that miners do not earn; keep it |
+
+`docker-compose.yaml` opens ports 9100 and 9101 on the server. Keep 9100 closed to the internet. You do not need 9101: remove that line.
+
+## Updates
+
+The image follows the tag `v1`: every new version 1, never a version 2. The compose file also starts Watchtower, which looks for a new image every hour and restarts the validator with it.
+
+Watchtower has access to the Docker socket, which gives it full control of the server. If you do not want that, stop it and update by hand:
+
+```bash
 docker compose stop watchtower
-
-# 2. Pin the validator to a specific version
-$EDITOR docker-compose.yaml
-#   change: image: ghcr.io/kubetee-ai/kubetee-validator:v1
-#   to:     image: ghcr.io/kubetee-ai/kubetee-validator:v1.0.0
-
-# 3. Pull and restart
 docker compose pull validator && docker compose up -d validator
 ```
 
-**Disable auto-update entirely:**
-```bash
-# Comment out or remove the watchtower service in docker-compose.yaml,
-# or just stop it:
-docker compose stop watchtower
-```
+To go back to an older version, stop Watchtower, put that version in `docker-compose.yaml` instead of `v1`, and run the second command.
 
-**Adjust the poll interval** (via `.env`):
-```bash
-# .env
-WATCHTOWER_POLL_INTERVAL=86400   # check once a day instead of hourly
-```
+## What it does
 
-## Two modes
+It runs a cycle every 6 minutes and sets weights once per epoch (72 minutes):
 
-The validator has two modes, selected entirely by the `.env` file:
+1. It reads the miners and the settings of SN90 from the chain.
+2. It reads the state of the miner clusters.
+3. It reads the market data that KubeTEE publishes for this epoch.
+4. It reads the rates between TAO, US dollars and Alpha.
+5. It decides which miners are ready and what each one is owed.
+6. It sets the weights. What miners do not earn goes to the owner's slot, and the chain burns it.
 
-### Reader mode (third-party validators)
+If it cannot read something that it needs, it skips the cycle and the previous weights stay. If a cycle hangs for 15 minutes, the program stops and Docker starts it again.
 
-```bash
-# .env
-SUBNET_NETUID=90
-BT_NETWORK=finney
-VALIDATOR_HOTKEY_SEED=<your mnemonic>
-RANCHER_URL=https://validator.kubetee.ai
-TAOSTATS_API_KEY=<your Taostats key>
-KUBETEE_OWNER_UID=0
-```
+How miners are paid: [Tokenomics](../docs/TOKENOMICS.md#how-miners-are-paid).
 
-A reader validator:
-- Has **no Rancher bearer token** — `RANCHER_BEARER_TOKEN` is omitted (defaults to empty)
-- Points `RANCHER_URL` at the subnet-owner's proxy (`https://validator.kubetee.ai`)
-- Signs each Rancher request with its **Bittensor hotkey** (sr25519) — the proxy verifies the signature against the live Finney metagraph and forwards to upstream Rancher
-- Does **not** serve the proxy (port 9101 is unused)
-- Does **not** publish to S3 (no Hippius keys)
+## What you trust
 
-A reader needs only: a valid Bittensor hotkey registered on SN90 with `validator_permit=True` + a Taostats API key. No Rancher account, no manual onboarding.
+Your validator does the scoring itself, but two of its inputs come from KubeTEE:
 
-**Phase 1 — external miners only:** only external miners are onboarded and scored, under one readiness and GPU-qualification policy for every participant, with no exception by UID. The subnet owner runs the control plane and no miner.
+- **The state of the miner clusters.** `validator.kubetee.ai` answers two read-only calls, the list of clusters and the servers of a cluster. Your validator signs each call with its hotkey.
+- **The market data of the epoch**, one public file.
 
-### Owner mode (subnet-owner only)
+It does not check hardware evidence of the miners' servers yet.
 
-The subnet-owner validator runs with additional credentials (`RANCHER_BEARER_TOKEN`, Hippius S3 keys) that are **not published** — they are private to the subnet owner. The owner validator:
-- Speaks **directly** to Rancher with the bearer token (GET-only, least-privilege GlobalRole)
-- **Serves the Rancher proxy** on port 9101 — third-party validators authenticate with their hotkey signature and the proxy injects the bearer token upstream
-- **Publishes** the data that the other validators read, and the dashboard, to Hippius S3
-
-## Environment variables
-
-See [`.env.example`](./.env.example) for the full list with inline comments. Summary:
-
-| Variable | Required | Owner | Reader | Description |
-|----------|----------|-------|--------|-------------|
-| `SUBNET_NETUID` | yes | 90 | 90 | Subnet UID |
-| `BT_NETWORK` | no | finney | finney | Chain network |
-| `VALIDATOR_HOTKEY_SEED` | yes | mnemonic | mnemonic | sr25519 seed for `set_weights` + proxy auth |
-| `RANCHER_URL` | yes | Rancher API URL | `https://validator.kubetee.ai` | Rancher evidence source |
-| `RANCHER_BEARER_TOKEN` | owner only | token | **empty** | Rancher API key (owner) / empty (reader uses proxy) |
-| `TAOSTATS_API_KEY` | yes | key | key | Fallback source for the TAO/USD rate |
-| `KUBETEE_OWNER_UID` | no | 0 | 0 | UID receiving the remainder weight (protocol recycle/burn sink — never paid to the owner key) |
-| `KUBETEE_HIPPIUS_ACCESS_KEY` | owner only | key | — | S3 publish (publisher role) |
-| `KUBETEE_HIPPIUS_SECRET_KEY` | owner only | key | — | S3 publish (publisher role) |
-| `KUBETEE_PROXY_PORT` | no | 9101 | — | Proxy listen port (owner only) |
-| `KUBETEE_METRICS_PORT` | no | 9100 | 9100 | Prometheus metrics port |
-| `DRY_RUN` | no | — | — | Set to `1` to skip `set_weights` |
-| `ONCE` | no | — | — | Set to `1` to run a single cycle and exit |
-
-## How scoring works
-
-Each cycle (default 360s ≈ one chain epoch):
-
-1. **Read metagraph** — Finney SN90 neurons, hotkeys, emissions, hyperparams
-2. **Read Rancher evidence** — clusters + nodes (owner: direct / reader: via proxy)
-3. **Read the data of the epoch** — `market.json`, which the subnet owner publishes once per epoch on Hippius S3
-4. **Read the rates** — TAO/USD from the chain's oracle (then Taostats, CoinGecko and the last good value), alpha→TAO from the metagraph
-5. **Score miners** — the ready GPUs of each miner → proportional weight
-6. **Set weights** — once per epoch, respecting `weights_rate_limit` cooldown
-7. **Publish** (owner only) — the data for the other validators and the dashboard, to Hippius S3
-
-Whatever miners do not earn is set as weight on the **owner UID** — the protocol's recycle/burn sink. Under SN90's `recycle_or_burn=Burn` setting (since 2026-12-20), that alpha is **burned** and **never credits the owner's key**: it is destroyed and still counts toward SN90's alpha issuance, so it is never minted again ([Bittensor subnet guide](https://www.bittensor.com/docs/guides/subnets)). The owner's emission is its owner slot in the owner-configured emission vector (18% today); gamma emission shares, when the vector has any (none since 2026-12-20), arrive as non-redeemable service credit on other subnets, not on the owner UID. The miner pool is `Emission[] × miner / (validator + miner)` from the live vector (32 / 82 ≈ 0.3902 since 2026-12-20); when miners' USD targets exceed it, every miner is paid pro rata under its target.
-
-## Fallback chain
-
-| Dependency | Primary | Fallback | Last resort |
-|------------|---------|----------|-------------|
-| TAO/USD | The chain's oracle | Taostats → CoinGecko (no key) → last good value → S3 `payout.json["tao_usd"]` | skip cycle |
-| Alpha→TAO | Chain metagraph `mg.price` | S3 `payout.json["alpha_to_tao"]` | skip cycle |
-| Data of the epoch | S3 `market.json` | — | skip cycle |
-| Rancher evidence | Owner: direct / Reader: proxy | — | skip cycle (stale evidence mis-scores) |
-| Chain metagraph | Finney subtensor | — | skip cycle (chain is source of truth) |
-
-The owner publishes `payout.json` with `tao_usd` and `alpha_to_tao`, so a reader validator still has a rate when its own sources do not answer.
-
-## Proxy (owner only)
-
-When `RANCHER_URL` + `RANCHER_BEARER_TOKEN` are both set, the validator also serves a hotkey-authenticated read-only Rancher proxy on port 9101.
-
-**Strict allowlist** — the proxy only forwards two endpoints:
-
-| Method | Path | Query | Action |
-|--------|------|-------|--------|
-| GET | `/v3/clusters` | `limit`, `marker` | forward to `RancherClient.list_clusters()` |
-| GET | `/v3/nodes` | `clusterId` (required), `limit`, `marker` | forward to `RancherClient.list_nodes(clusterId)` |
-| * | any other | * | **403** |
-
-Enforcement is at three layers: exact path match, GET-only, query param allowlist. A malicious validator cannot enumerate users, read secrets, or mutate Rancher state through the proxy.
-
-**Auth**: the reader signs `<path>\n<query>\n<ts>` with its hotkey private key (sr25519). The proxy verifies the signature using only the public SS58 address (from the live metagraph) — it never sees the reader's private key.
-
-**Eligibility**: the proxy only accepts hotkeys that are registered on the subnet **and** have `validator_permit=True` in the live metagraph. Miners (no permit) are always rejected with **403**.
-
-**Client version**: every reader request includes `BT-Validator-Version` (and `User-Agent: kubetee-validator/<ver>`). The proxy logs it on every query / 200 / 403. To reject deprecated clients later, set `KUBETEE_PROXY_MIN_VERSION` on the **owner** validator (e.g. `1.0.1`); unset means logging only (missing versions still allowed).
-
-**Reader requirement**: Cloudflare bot-fight mode on `kubetee.ai` blocks the default Python urllib User-Agent (error 1010). `RancherClient` sets `User-Agent: kubetee-validator/<version>` automatically.
-
-Every proxy request is logged:
-```
-proxy query: hotkey=5EKt…STEE version=1.1.5 path=/v3/clusters query=limit=1000
-proxy 200: hotkey=5EKt…STEE version=1.1.5 path=/v3/clusters items=4 bytes=35138
-```
+`validator.kubetee.ai` answers `403` when the signature is missing or wrong, when the hotkey has no validator permit, and for any other call.
 
 ## Metrics
 
-Prometheus metrics on port 9100 (`validator_metrics.py` is the full list):
+Prometheus metrics are on port 9100. The most useful ones:
 
-- `kubetee_validator_cycles_total{outcome}` — cycles, `ok` or `skip`
-- `kubetee_validator_skip_total{reason}` — cycles skipped, by reason
-- `kubetee_validator_last_completed_cycle_timestamp_seconds` — last full cycle
-- `kubetee_validator_miners_earning` — miners that earned weight this cycle
-- `kubetee_validator_uid_weight{uid}`, `kubetee_validator_owner_weight` — the weights set
-- `kubetee_hippius_publish_total{object,outcome}` — S3 publish attempts
-- `kubetee_validator_miner_emission_share` — miner / (validator + miner) from the live vector
-- `kubetee_validator_emission_slot_share{slot}`, `kubetee_validator_gamma_share{target_netuid}`,
-  `kubetee_validator_gamma_share_total` — the live emission vector
-- `kubetee_validator_emission_vector_reads_total{outcome}`,
-  `kubetee_validator_emission_vector_last_success_timestamp_seconds` — vector reads
-  (a failed read keeps the last good share)
-- `kubetee_validator_emission_vector_parts_deviation` — slots + gamma minus u64::MAX (0 = ok;
-  anything else discards the read)
-- `kubetee_validator_emission_vector_changes_total{slot}`,
-  `kubetee_validator_emission_vector_last_change_timestamp_seconds`,
-  `kubetee_validator_emission_vector_chain_last_change_block` — vector changes
-- `kubetee_validator_miner_pool_alpha{method}`, `kubetee_validator_miner_pool_crosscheck_ratio` —
-  payout pool (metagraph) against miner slot × alpha_out × tempo (vector)
-- `kubetee_validator_miner_burned_ratio` — `MinerBurned(netuid)` from chain storage
-- `kubetee_validator_miner_pool_usd`, `kubetee_validator_miner_owed_usd`,
-  `kubetee_validator_miner_underpayment_ratio` — owed / pool; above 1, every
-  miner is paid pro rata under its USD target
+| Metric | Meaning |
+|---|---|
+| `kubetee_validator_cycles_total{outcome}` | cycles, `ok` or `skip` |
+| `kubetee_validator_skip_total{reason}` | skipped cycles, by reason |
+| `kubetee_validator_last_completed_cycle_timestamp_seconds` | time of the last full cycle |
+| `kubetee_validator_miners_earning` | miners that earned weight |
+| `kubetee_validator_uid_weight{uid}` | the weights |
 
-## Local development
+`validator_metrics.py` has the full list.
+
+## Owner mode
+
+KubeTEE runs one validator in owner mode. It also serves `validator.kubetee.ai`, and it publishes the market data and the [dashboard](https://s3.hippius.com/kubetee-validator/index.html). It needs credentials that are not public.
+
+## Work on the code
+
+From the root of the repository:
 
 ```bash
-# Install dev deps
 pip install -e ".[dev]"
-
-# Run tests
-pytest tests/ -q
-
-# Run the validator locally (no Docker)
-python validator.py
-
-# Smoke test the proxy (from a reader perspective)
+pytest validator/tests -q
 VALIDATOR_HOTKEY_SEED=<mnemonic> python scripts/smoke_proxy.py
 ```
 
-## Files
-
-| File | Purpose |
-|------|---------|
-| `validator.py` | Main epoch loop — orchestrates all modules |
-| `config.py` | Env var loading + validation (fail-fast) |
-| `chain_state.py` | Bittensor SDK wrapper — metagraph, hyperparams, `set_weights` |
-| `rancher_client.py` | GET-only Rancher v3 client (owner: bearer / reader: hotkey-signed) |
-| `rancher_proxy.py` | Hotkey-authenticated proxy server (owner only, port 9101) |
-| `infrastructure_validation.py` | Miner readiness verdict from Rancher node/cluster data |
-| `miner_scoring.py` | USD-denominated proportional weight computation |
-| `price_feed.py` | TAO/USD and alpha→TAO rates, with their fallbacks |
-| `market_snapshot.py`, `market_pricing.py`, `targon_payout_feed.py`, `chutes_earnings_feed.py`, `price_card.py` | The data of the epoch: read, check and publish |
-| `hippius_store.py` | SigV4-signed S3 client (publish + anonymous read) |
-| `dashboard.py` | Static HTML dashboard generator (baked-in data) |
-| `validator_metrics.py` | Prometheus metrics |
-| `Dockerfile` | Image definition (python:3.14-slim, non-root) |
-| `docker-compose.yaml` | One-command deploy (owner or reader) |
-| `.env.example` | Full env var template with inline comments |
-| `tests/` | Pytest unit tests (131 tests, no bittensor_core needed) |
-| `scripts/smoke_finney.py` | Read-only Finney + Rancher sanity check |
-| `scripts/smoke_proxy.py` | Reader-side proxy smoke test |
-
-## Release
-
-See [RELEASE-AND-VERSIONING.md](../RELEASE-AND-VERSIONING.md) for the semantic versioning scheme, image tag mapping, and full release procedure.
+The last command tests the connection to `validator.kubetee.ai`. The main loop is in `validator.py`, and the scores are in `miner_scoring.py`. Releases: [RELEASE-AND-VERSIONING.md](../RELEASE-AND-VERSIONING.md).
