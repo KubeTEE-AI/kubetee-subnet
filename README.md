@@ -121,7 +121,7 @@ flowchart TB
 
 **The gateway.** Your encrypted connection ends inside the gateway's protected virtual machine. It makes its own TLS key at each start, and the evidence of the processor covers that key. A [signed list](https://kubetee.ai/.well-known/tee-measurements.json) names the releases that may run ([release admission](./docs/ATTESTATION-SPEC-v2.md#release-admission-release_measurements)). The evidence covers the gateway only, not the provider that runs the model.
 
-**Miner clusters.** Each external miner brings one or more RKE2 clusters, each with its own hotkey and in one data center. KubeTEE prepares and manages them with Rancher Fleet. Confidential workloads run there in virtual machines with encrypted memory ([Running workloads in a TEE](./docs/TEE-DEPLOYMENT-AND-CICD.md)).
+**Miner clusters.** Each external miner brings one or more RKE2 clusters, each with its own hotkey and in one data center. KubeTEE prepares and manages them with Rancher Fleet. Confidential workloads run there in virtual machines with encrypted memory.
 
 **The subnet owner** runs the gateway, the control plane and a validator, and no miner ([what the owner pays for](./docs/TOKENOMICS.md#what-the-subnet-owner-pays-for)). The control plane is not in a TEE today.
 
@@ -177,7 +177,7 @@ What you provide:
 
 KubeTEE sets the `kubetee.ai/*` labels of a cluster. Do not set them yourself.
 
-Read next: [GPU node requirements](./docs/GPU-NODE-REQUIREMENTS.md), [Miner onboarding](./docs/MINER-ONBOARDING.md), [Running workloads in a TEE](./docs/TEE-DEPLOYMENT-AND-CICD.md), [Cluster naming](./docs/CLUSTER_NAMING_CONVENTION.md).
+Read next: [GPU node requirements](./docs/GPU-NODE-REQUIREMENTS.md), [Miner onboarding](./docs/MINER-ONBOARDING.md), [Cluster naming](./docs/CLUSTER_NAMING_CONVENTION.md).
 
 ---
 
@@ -230,7 +230,6 @@ The subnet is in **Phase 1**. A plan here is not a promise of a date.
 **For miners**
 - [GPU node requirements](./docs/GPU-NODE-REQUIREMENTS.md)
 - [Miner onboarding](./docs/MINER-ONBOARDING.md)
-- [Running workloads in a TEE](./docs/TEE-DEPLOYMENT-AND-CICD.md)
 - [Cluster naming](./docs/CLUSTER_NAMING_CONVENTION.md)
 
 **For validators and holders**
