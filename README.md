@@ -158,10 +158,6 @@ If one of these is missing, or if KubeTEE has blocked the cluster with the label
 
 **What the score does not prove today:** the validator reads what the management system reports about a cluster. It does not check hardware evidence from each server yet, nor the quality of the work. Both are on the [roadmap](#phase-1--expansion).
 
-### Competitive Pricing
-
-The price of a GPU-hour is the average of what three other Bittensor compute subnets pay for the same class: **Targon (SN4)**, **Lium (SN51)** and **Chutes (SN64)**. It is never below a floor that KubeTEE sets. One published snapshot per epoch gives every validator the same numbers. The rule and the sources: [Competitive Pricing & Miner Scoring](./docs/COMPETITIVE-PRICING.md).
-
 ### Run a validator
 
 The code and the instructions are in [`validator/`](./validator/README.md). The [dashboard](https://s3.hippius.com/kubetee-validator/index.html) shows the prices, the miners and the burn of the current epoch.
@@ -199,7 +195,6 @@ The subnet is in **Phase 1**. A plan here is not a promise of a date.
 - [x] Confidential workloads with Kata Containers and Confidential Containers on miner clusters
 - [x] Registration, scoring and emissions for external miners, from end to end
 - [x] The first models in TEEs, on miner clusters
-- [x] Prices from Targon, Lium and Chutes
 
 ### Phase 1 — Expansion
 
@@ -215,7 +210,6 @@ The subnet is in **Phase 1**. A plan here is not a promise of a date.
 - [ ] **Onboarding of miners without our help**: a miner proves control of its cluster and registers it
 - [ ] **Miner deposit**: measure it, then require it. A part of the registration price becomes collateral
 - [ ] **Scoring with hardware evidence** from each miner cluster, job results and uptime
-- [ ] **Prices that follow demand** on SN90
 - [ ] More services on the gateway: deep research, search in your own documents, agent memory, guardrails
 - [ ] Agents that run in a TEE
 
@@ -248,7 +242,6 @@ The subnet is in **Phase 1**. A plan here is not a promise of a date.
 
 **For validators and holders**
 - [Running the validator](./validator/README.md)
-- [Competitive Pricing & Miner Scoring](./docs/COMPETITIVE-PRICING.md)
 - [Tokenomics](./docs/TOKENOMICS.md)
 - [Releases and versions](./RELEASE-AND-VERSIONING.md) and the [changelog](./CHANGELOG.md)
 
@@ -259,7 +252,6 @@ The subnet is in **Phase 1**. A plan here is not a promise of a date.
 **Background**
 - [FIPS 140-3](./docs/FIPS-140-3.md)
 - [Confidential computing standards](./docs/certification-confidential-containers.md)
-- [Nemotron-3-Nano-Omni API](./docs/NEMOTRON-OMNI-MULTIMODAL-API.md)
 
 ---
 

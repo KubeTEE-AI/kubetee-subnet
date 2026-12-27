@@ -96,7 +96,6 @@ A reader validator:
 - Does **not** serve the proxy (port 9101 is unused)
 - Does **not** publish to S3 (no Hippius keys)
 - Runs the same Targon supply-side clamp as the owner (always on)
-- Pricing mode follows the published price card (v1.3.3) — see [market pricing](#v133-market-pricing-on-the-price-card)
 
 A reader needs only: a valid Bittensor hotkey registered on SN90 with `validator_permit=True` + a Taostats API key. No Rancher account, no manual onboarding.
 
@@ -109,31 +108,6 @@ The subnet-owner validator runs with additional credentials (`RANCHER_BEARER_TOK
 - **Serves the Rancher proxy** on port 9101 — third-party validators authenticate with their hotkey signature and the proxy injects the bearer token upstream
 - **Publishes** the price card, payout snapshot, and dashboard to Hippius S3
 - Runs the same Targon supply-side clamp as readers (pulls the GPU card down toward SN4 payouts)
-
-## v1.3.3 market pricing (on the price card)
-
-The pricing **mode** — which feeds price the epoch — lives on the published `price-card.json` (v1.3.3), not in any `.env`: readers upgrading across versions never edit their env files, so an env flag could never be flipped fleet-wide. Every validator reads the card each epoch and adopts the switches it carries:
-
-```json
-"targon_pricing": true,
-"lium_pricing": false
-```
-
-| Switch | Default | ON | OFF |
-|--------|---------|-----|-----|
-| `targon_pricing` | `true` | live SN4 clamp pulls pay DOWN toward Targon payouts, floored per class (v1.2.0+ behavior) | pay the flat card, no feed pull-down |
-| `lium_pricing` | `false` | **market + 10%**: each class pays `max(static floor, 1.10 × highest(Lium seven-day Earned p75, Targon live))`, **no card cap** | v1.3.0 pricing exactly — floors kept, card-capped, no Lium request ever made |
-
-When `lium_pricing` is **on**, the market formula reads the live Targon snapshot as one of its two market inputs regardless of `targon_pricing` — the `targon_pricing` switch only gates the *clamp* mode used when `lium_pricing` is off.
-
-- **Lium input**: `Earned p75` from **Utilisation and earnings by GPU type, last 7 days** in Lium's public Grafana ([provider-pricing dashboard](https://grafana.lium.io/d/provider-pricing-v1/price-your-gpus)), with GPU type **All**, anonymous read. It estimates rental earnings per listed GPU-hour (95% of asking price while rented), excluding idle pay
-- **SKU rule**: B300 uses **only `NVIDIA B300 SXM6 AC`**, never `NVIDIA B300 SXM6 PC` or the highest of the two; other multi-SKU classes take the **highest** SKU value
-- **No card cap** when `lium` is on (owner decision 2026-10-29): a market above the card pays market + 10%
-- **Static floor holds**: when both feeds price a class below the floor, the class pays the floor
-
-**The owner flips a switch by editing the published card** — `scripts/set_pricing_flags.py --lium on` (owner Hippius credentials; `--show` for a read-only peek). The owner validator *preserves* the published switches on every re-publish, so the flip survives; every v1.3.3+ validator adopts it on its next epoch read (≤ one cycle, ~6 min). No `.env` edit, no restart, no reader action.
-
-**Do not flip while any weight-setting validator runs v1.3.2 or older** — it ignores the `pricing` object and keeps v1.3.0 card-capped behavior, so its weights diverge until it upgrades. Flip only after every weight-setting validator runs v1.3.3+. Fail-soft: a Lium outage degrades to the on-disk cache, then per-class Targon-only pricing; a class absent from both feeds pays the floor.
 
 ## Environment variables
 
