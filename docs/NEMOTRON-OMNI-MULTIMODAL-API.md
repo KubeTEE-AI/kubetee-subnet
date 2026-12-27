@@ -11,7 +11,7 @@ east-west Gateway does L4/SNI TLS Passthrough
 
 It **consumes** audio and video but only **emits text** (and tool calls) — not
 a TTS, image, or video *generation* model. For generation endpoints see
-[H3 Video Generation API](./H3-VIDEO-GENERATION-API.md) and the LiteLLM
+the [video guide](https://kubetee.ai/docs/video/) and the LiteLLM
 surfaces table in the [README](../README.md#litellm-gateway--the-multi-service-front-door).
 
 | | |

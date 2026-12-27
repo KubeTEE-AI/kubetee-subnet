@@ -24,7 +24,7 @@ incomplete.
 This document describes the serving topology and its evidence boundaries.
 The public request contract is
 [ATTESTATION-SPEC-v2.md](./ATTESTATION-SPEC-v2.md); its endpoint guide is
-[CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md).
+the [evidence reference](https://kubetee.ai/docs/evidence-reference/).
 
 ---
 

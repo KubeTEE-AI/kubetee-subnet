@@ -52,7 +52,7 @@ version domains from the backend registry version.
 `https://llm.kubetee.ai`. This document is the protocol contract: roles and
 evidence framing, measurement composition, request binding, key custody, the
 published reference documents, and the required verification.
-[CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md) is the endpoint
+The [evidence reference](https://kubetee.ai/docs/evidence-reference/) is the endpoint
 how-to, [ATTESTATION-REFERENCE-MEASURES-SGLANG.md](./ATTESTATION-REFERENCE-MEASURES-SGLANG.md)
 holds the backend reference values, and
 [EAST-WEST-ATTESTED-MTLS.md](./EAST-WEST-ATTESTED-MTLS.md) describes the
@@ -461,9 +461,9 @@ response-bound signature covers the served bytes only. The algorithm is
 reported, not assumed (`EdDSA`, `ES256` raw `r‖s`, or `RS256`), and verifying it
 is a **separate trust operation** from
 the hardware-report signature and the registry signature. Signature verification
-is fail-closed: no key ⇒ `X-KubeTEE-Proof-Error` and no signature. Full header
-set and a runnable check are in
-[CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md) §3A/§5.
+is fail-closed: no key ⇒ `X-KubeTEE-Proof-Error` and no signature. The full header
+set is in [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md) §3A; a
+runnable check is in the [evidence reference](https://kubetee.ai/docs/evidence-reference/#connection).
 
 ### 3.4 Current binding — `kubetee.attestation.v2` (quote-bound per-boot key)
 
@@ -1158,7 +1158,7 @@ connection:
    any optional boot EAR. The separate TLS-serving-key nonce signature that
    this step required before 2026-12-07 is retired (§3.4); its absence is not a
    failure. A runnable same-connection capture is in
-   [CLIENT-FACING-ATTESTATION.md](./CLIENT-FACING-ATTESTATION.md) §2.
+   [Check KubeTEE yourself](https://kubetee.ai/docs/evidence/#run), step 2.
 8. A complete full-bundle EAR-inclusive acceptance must evaluate any present
    `appraisal` against pinned AS trust roots and the verifier's appraisal
    policy, and fail if it is present but unappraisable. Absence remains
