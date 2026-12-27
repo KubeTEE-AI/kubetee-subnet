@@ -10,7 +10,7 @@ How SN90 (KubeTEE) tokenomics works: where emission goes, how miners are paid, h
 
 - **SN90 Alpha is a utility token** used to pay for confidential compute in a TEE.
 - **Consumers pay with Gamma.** Minting Gamma for SN90 buys SN90 Alpha on the open pool and burns it.
-- **Miners are paid from emission** at the market price of their GPU class. What they do not earn is burned.
+- **Miners are paid from emission** for their ready GPUs. What they do not earn is burned.
 - **Nothing accumulates.** No treasury, no token sales, no discounts, and the owner's position is locked.
 
 ---
@@ -29,7 +29,7 @@ flowchart TB
 
 There is no burn, recycle or gamma emission share. Root stakers are paid out of the validator share, so alpha validators and their stakers receive less than the nominal 50%.
 
-KubeTEE decided on 2026-12-20 to favor the stakers of the SN90 token, to improve the economics of the subnet. Three changes carry that decision: validators, and the stakers who delegate to them, receive 50% of emission instead of 41%; miners are paid the market average for their GPU class; and what miners do not earn is burned ([below](#how-miners-are-paid)).
+KubeTEE decided on 2026-12-20 to favor the stakers of the SN90 token, to improve the economics of the subnet. Two changes carry that decision: validators, and the stakers who delegate to them, receive 50% of emission instead of 41%; and what miners do not earn is burned ([below](#how-miners-are-paid)).
 
 The vector is owner-configurable and rate-limited, and every change is visible on chain.
 
@@ -40,13 +40,13 @@ The vector is owner-configurable and rate-limited, and every change is visible o
 ```mermaid
 flowchart TB
     P["Miner share of emission"]
-    P --> T["Each miner's USD target:<br/>the market average for its GPU class"]
+    P --> T["Each miner's USD target<br/>for its ready GPUs"]
     T --> Pay["Paid to the miner in Alpha"]
     T --> R["Remainder, set on the owner UID"]
     R --> B["Burned by the chain"]
 ```
 
-The validator gives each miner a USD target: the market average price of its GPU class, read from Targon, Lium and Chutes. It converts that target into Alpha at the live price and pays it from the miner share.
+The validator gives each miner a USD target for its ready GPUs. It converts that target into Alpha at the live rate and pays it from the miner share.
 
 - If the miners' targets add up to more than the miner share, each miner is paid pro rata and nothing is left over.
 - Otherwise the remainder is set as weight on the owner UID, and the chain burns it: SN90's `RecycleOrBurn` setting is `Burn`. The owner never receives it.
@@ -148,7 +148,7 @@ Risks:
 
 - **Concentration.** If one consumer dominates the Gamma mints for SN90, SN90's inflow depends on its schedule. The consumer base has to be diverse.
 - **Subsidy taper.** Consumers should plan for a declining subsidy, not a permanent discount.
-- **Wash consumption.** Scoring capacity rather than utilization removes the incentive. The planned demand term in the price rule must be closed before it bears weight.
+- **Wash consumption.** Scoring capacity rather than utilization removes the incentive.
 
 ---
 

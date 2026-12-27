@@ -100,7 +100,7 @@ A model name that ends in `-tee` means that the provider states that it runs the
 |---|---|
 | Send a first request | [Quickstart](https://kubetee.ai/docs/quickstart/) |
 | Get credit and keys | [Keys and credit](https://kubetee.ai/docs/keys/) |
-| See the models and prices | [Models](https://kubetee.ai/docs/models/) |
+| See the models | [Models](https://kubetee.ai/docs/models/) |
 | Connect your agent | [Onboarding skill](https://kubetee.ai/SKILL.md) and [Tools](https://kubetee.ai/docs/tools/) |
 | Check that the gateway runs in a TEE | [Check KubeTEE yourself](https://kubetee.ai/docs/evidence/) |
 | Write your own check | [Evidence reference](https://kubetee.ai/docs/evidence-reference/) and [Checking the gateway](./docs/CLIENT-FACING-ATTESTATION.md) |
@@ -116,7 +116,7 @@ flowchart TB
     You["Your program or agent"] -->|"encrypted connection"| Gateway["Gateway in a TEE<br/>llm.kubetee.ai"]
     Gateway --> Providers["Outside providers<br/>run the models today"]
     Gateway -.->|"planned"| Miners["Miner clusters<br/>workloads in TEEs"]
-    Validator["Validator"] -->|"checks and prices the capacity"| Miners
+    Validator["Validator"] -->|"checks the capacity"| Miners
     Validator -->|"weights, once per epoch"| Chain["Bittensor, SN90"]
 ```
 
@@ -136,7 +136,7 @@ SN90 Alpha is a **utility token** to pay for confidential compute.
 
 - **Users pay with gamma.** 1 gamma pays for 1 USD of KubeTEE service. Minting gamma for SN90 buys SN90 Alpha in the open pool and burns it.
 - **Emission** goes 18% to the owner, 50% to validators and their stakers, and 32% to miners. The owner can change this split, and every change is visible on chain.
-- **Miners are paid from emission**, at the market price of their GPU class. What they do not earn is burned.
+- **Miners are paid from emission** for their ready GPUs. What they do not earn is burned.
 - **There is no treasury**, and the owner share is locked on chain.
 
 The full text, with the limits of this model: [Tokenomics](./docs/TOKENOMICS.md).
@@ -154,13 +154,13 @@ A miner is ready when its cluster has:
 - at least one server with 8 NVIDIA B200, B300 or RTX PRO 6000 Blackwell GPUs that confidential virtual machines can use
 - at least 72 CPU cores and 1,024 GiB of memory on each worker
 
-If one of these is missing, or if KubeTEE has blocked the cluster with the label `kubetee.ai/ban`, the miner earns nothing in that cycle. If the validator cannot read the chain, the prices or the clusters, it skips the cycle and the previous weights stay.
+If one of these is missing, or if KubeTEE has blocked the cluster with the label `kubetee.ai/ban`, the miner earns nothing in that cycle. If the validator cannot read all the data that it needs, it skips the cycle and the previous weights stay.
 
 **What the score does not prove today:** the validator reads what the management system reports about a cluster. It does not check hardware evidence from each server yet, nor the quality of the work. Both are on the [roadmap](#phase-1--expansion).
 
 ### Run a validator
 
-The code and the instructions are in [`validator/`](./validator/README.md). The [dashboard](https://s3.hippius.com/kubetee-validator/index.html) shows the prices, the miners and the burn of the current epoch.
+The code and the instructions are in [`validator/`](./validator/README.md). The [dashboard](https://s3.hippius.com/kubetee-validator/index.html) shows the miners and the burn of the current epoch.
 
 ---
 
@@ -171,7 +171,7 @@ The code and the instructions are in [`validator/`](./validator/README.md). The 
 What you provide:
 
 - **3 servers of the same GPU type**, in one data center. The validator does not require three, but a cluster with fewer cannot lose a server
-- **8 GPUs in each server**: NVIDIA B200, B300 or RTX PRO 6000 Blackwell Server Edition. Vera Rubin servers are accepted, but the validator has no price for them yet. H100 and H200 earn nothing
+- **8 GPUs in each server**: NVIDIA B200, B300 or RTX PRO 6000 Blackwell Server Edition. Vera Rubin servers are accepted, but they earn nothing yet. H100 and H200 earn nothing
 - **Intel 6th Gen Xeon (Granite Rapids)** with TDX and SGX. AMD SEV-SNP for GPU servers is planned
 - **Confidential computing on**, and debugging of the guests off
 - **One hotkey for each cluster**

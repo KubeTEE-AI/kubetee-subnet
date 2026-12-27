@@ -1,6 +1,6 @@
 # KubeTEE Subnet Validator
 
-The KubeTEE SN90 validator scores miners, sets on-chain weights, and (for the subnet-owner) publishes the public price card + payout snapshot + dashboard. It runs as a single Python process inside a Docker container.
+The KubeTEE SN90 validator scores miners, sets on-chain weights, and (for the subnet-owner) publishes the data that the other validators read, and the dashboard. It runs as a single Python process inside a Docker container.
 
 ## Quick start (Docker)
 
@@ -95,7 +95,6 @@ A reader validator:
 - Signs each Rancher request with its **Bittensor hotkey** (sr25519) — the proxy verifies the signature against the live Finney metagraph and forwards to upstream Rancher
 - Does **not** serve the proxy (port 9101 is unused)
 - Does **not** publish to S3 (no Hippius keys)
-- Runs the same Targon supply-side clamp as the owner (always on)
 
 A reader needs only: a valid Bittensor hotkey registered on SN90 with `validator_permit=True` + a Taostats API key. No Rancher account, no manual onboarding.
 
@@ -106,8 +105,7 @@ A reader needs only: a valid Bittensor hotkey registered on SN90 with `validator
 The subnet-owner validator runs with additional credentials (`RANCHER_BEARER_TOKEN`, Hippius S3 keys) that are **not published** — they are private to the subnet owner. The owner validator:
 - Speaks **directly** to Rancher with the bearer token (GET-only, least-privilege GlobalRole)
 - **Serves the Rancher proxy** on port 9101 — third-party validators authenticate with their hotkey signature and the proxy injects the bearer token upstream
-- **Publishes** the price card, payout snapshot, and dashboard to Hippius S3
-- Runs the same Targon supply-side clamp as readers (pulls the GPU card down toward SN4 payouts)
+- **Publishes** the data that the other validators read, and the dashboard, to Hippius S3
 
 ## Environment variables
 
@@ -120,7 +118,7 @@ See [`.env.example`](./.env.example) for the full list with inline comments. Sum
 | `VALIDATOR_HOTKEY_SEED` | yes | mnemonic | mnemonic | sr25519 seed for `set_weights` + proxy auth |
 | `RANCHER_URL` | yes | Rancher API URL | `https://validator.kubetee.ai` | Rancher evidence source |
 | `RANCHER_BEARER_TOKEN` | owner only | token | **empty** | Rancher API key (owner) / empty (reader uses proxy) |
-| `TAOSTATS_API_KEY` | yes | key | key | TAO/USD price feed |
+| `TAOSTATS_API_KEY` | yes | key | key | Fallback source for the TAO/USD rate |
 | `KUBETEE_OWNER_UID` | no | 0 | 0 | UID receiving the remainder weight (protocol recycle/burn sink — never paid to the owner key) |
 | `KUBETEE_HIPPIUS_ACCESS_KEY` | owner only | key | — | S3 publish (publisher role) |
 | `KUBETEE_HIPPIUS_SECRET_KEY` | owner only | key | — | S3 publish (publisher role) |
@@ -135,11 +133,11 @@ Each cycle (default 360s ≈ one chain epoch):
 
 1. **Read metagraph** — Finney SN90 neurons, hotkeys, emissions, hyperparams
 2. **Read Rancher evidence** — clusters + nodes (owner: direct / reader: via proxy)
-3. **Resolve GPU price card** — published `price-card.json` from S3, envelope-clamped to `[0.8x, 1.25x]` of the compiled-in default
-4. **Price feed** — TAO/USD from Taostats (CoinGecko public API if Taostats 429s) × alpha→TAO from chain metagraph. Then cache / S3 `payout.json`
-5. **Score miners** — per-GPU-class USD earned × tenure → proportional weight
+3. **Read the data of the epoch** — `market.json`, which the subnet owner publishes once per epoch on Hippius S3
+4. **Read the rates** — TAO/USD from the chain's oracle (then Taostats, CoinGecko and the last good value), alpha→TAO from the metagraph
+5. **Score miners** — the ready GPUs of each miner → proportional weight
 6. **Set weights** — once per epoch, respecting `weights_rate_limit` cooldown
-7. **Publish** (owner only) — price card, payout snapshot (with `tao_usd` + `alpha_to_tao`), dashboard to Hippius S3
+7. **Publish** (owner only) — the data for the other validators and the dashboard, to Hippius S3
 
 Whatever miners do not earn is set as weight on the **owner UID** — the protocol's recycle/burn sink. Under SN90's `recycle_or_burn=Burn` setting (since 2026-12-20), that alpha is **burned** and **never credits the owner's key**: it is destroyed and still counts toward SN90's alpha issuance, so it is never minted again ([Bittensor subnet guide](https://www.bittensor.com/docs/guides/subnets)). The owner's emission is its owner slot in the owner-configured emission vector (18% today); gamma emission shares, when the vector has any (none since 2026-12-20), arrive as non-redeemable service credit on other subnets, not on the owner UID. The miner pool is `Emission[] × miner / (validator + miner)` from the live vector (32 / 82 ≈ 0.3902 since 2026-12-20); when miners' USD targets exceed it, every miner is paid pro rata under its target.
 
@@ -147,14 +145,13 @@ Whatever miners do not earn is set as weight on the **owner UID** — the protoc
 
 | Dependency | Primary | Fallback | Last resort |
 |------------|---------|----------|-------------|
-| TAO/USD | Taostats live | CoinGecko public `simple/price` (no key) → cache → S3 `payout.json["tao_usd"]` | skip cycle |
+| TAO/USD | The chain's oracle | Taostats → CoinGecko (no key) → last good value → S3 `payout.json["tao_usd"]` | skip cycle |
 | Alpha→TAO | Chain metagraph `mg.price` | S3 `payout.json["alpha_to_tao"]` | skip cycle |
-| GPU card (Targon) | Live API | local disk cache | S3 `payout.json["per_card_usd"]` → compiled default |
-| GPU card (Lium, `pricing.lium` off) | Live Grafana query (display only) | local disk cache | per-class Targon-only → static floor |
+| Data of the epoch | S3 `market.json` | — | skip cycle |
 | Rancher evidence | Owner: direct / Reader: proxy | — | skip cycle (stale evidence mis-scores) |
 | Chain metagraph | Finney subtensor | — | skip cycle (chain is source of truth) |
 
-The owner publishes `payout.json` every cycle with `tao_usd` + `alpha_to_tao` + `per_card_usd`, so a reader validator survives a Taostats or Targon outage by using the owner's last-known snapshot (one cycle stale, strictly better than skipping).
+The owner publishes `payout.json` with `tao_usd` and `alpha_to_tao`, so a reader validator still has a rate when its own sources do not answer.
 
 ## Proxy (owner only)
 
@@ -239,10 +236,8 @@ VALIDATOR_HOTKEY_SEED=<mnemonic> python scripts/smoke_proxy.py
 | `rancher_proxy.py` | Hotkey-authenticated proxy server (owner only, port 9101) |
 | `infrastructure_validation.py` | Miner readiness verdict from Rancher node/cluster data |
 | `miner_scoring.py` | USD-denominated proportional weight computation |
-| `price_feed.py` | TAO/USD (Taostats → CoinGecko → cache) + alpha→TAO (chain) + S3 fallback |
-| `targon_payout_feed.py` | Targon SN4 live per-card USD + 4-tier fallback + the card-switched pricing modes |
-| `market_pricing.py` | Lium market feed + the market+10% rule (activated by the card's `pricing.lium` switch) |
-| `price_card.py` | Build/parse/clamp the GPU price card (prices, floors, pricing switches) |
+| `price_feed.py` | TAO/USD and alpha→TAO rates, with their fallbacks |
+| `market_snapshot.py`, `market_pricing.py`, `targon_payout_feed.py`, `chutes_earnings_feed.py`, `price_card.py` | The data of the epoch: read, check and publish |
 | `hippius_store.py` | SigV4-signed S3 client (publish + anonymous read) |
 | `dashboard.py` | Static HTML dashboard generator (baked-in data) |
 | `validator_metrics.py` | Prometheus metrics |

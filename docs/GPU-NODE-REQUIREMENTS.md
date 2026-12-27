@@ -75,7 +75,7 @@ KubeTEE requires the latest SEV-SNP for maximum security.
 > **Hardware acceptance policy (2026-10-16):** from now on, **only NVIDIA
 > Blackwell and NVIDIA Vera Rubin nodes are accepted** as new cluster capacity.
 > Hopper (H100/H200) is **NOT ACCEPTED and NOT REWARDED**: since validator
-> v1.6.0 (2026-12-13) an H100 or H200 node is not counted, has no price and
+> v1.6.0 (2026-12-13) an H100 or H200 node is not counted and
 > earns no emissions, and a cluster with only Hopper workers is not ready.
 
 **Supported GPUs (new capacity)**:
