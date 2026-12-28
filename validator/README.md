@@ -51,7 +51,13 @@ Optional settings:
 
 ## Updates
 
-The image follows the tag `v1`: every new version 1, never a version 2. The compose file also starts Watchtower, which looks for a new image every hour and restarts the validator with it.
+The image follows the tag `v1`: every new version 1, never a version 2. The compose file also starts Watchtower, which looks for a new image every hour and restarts the validator with it. Watchtower needs Docker 25.0 or later here; for an older Docker, set `WATCHTOWER_DOCKER_API_VERSION=1.40` in `.env`.
+
+Watchtower is no longer maintained, so check from time to time that it runs:
+
+```bash
+docker compose logs --tail 20 watchtower
+```
 
 Watchtower has access to the Docker socket, which gives it full control of the server. If you do not want that, stop it and update by hand:
 

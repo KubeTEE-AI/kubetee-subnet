@@ -18,10 +18,11 @@ pip install -e ".[dev]"
 
 # Copy the env template and fill in your values (DO NOT commit .env)
 cp validator/.env.example validator/.env
-# edit validator/.env with your RANCHER_URL, RANCHER_BEARER_TOKEN, etc.
+# edit validator/.env as validator/README.md says;
+# leave RANCHER_BEARER_TOKEN empty
 ```
 
-**Python 3.13+** is required (`requires-python = ">=3.13"`).
+**Python 3.13 or 3.14** is required (`requires-python = ">=3.13,<3.15"`).
 
 ## Code quality checks
 
@@ -31,14 +32,18 @@ All PRs must pass:
 # Format check (line-length 79)
 black --line-length 79 --exclude '(env|venv|.eggs|.git|subtensor)' --check .
 
-# Tests
-pytest validator/tests -q
+# Lint
+ruff check . --exclude subtensor --exclude build --select E9,F63,F7,F82
+
+# Tests, with at least 80% coverage
+pytest validator/tests -q --cov=validator --cov-fail-under=80
 
 # Build (verify the Docker image builds)
 docker build -f validator/Dockerfile -t kubetee-validator:dev .
 ```
 
-CI runs these on every push and pull request to `main`.
+CI runs these on every push and pull request to `main`. It also checks the
+workflows with `zizmor`.
 
 ## Commit message convention
 

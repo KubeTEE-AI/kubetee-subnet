@@ -48,7 +48,7 @@ Homepage = "https://github.com/KubeTEE-AI/kubetee-subnet"
 Repository = "https://github.com/KubeTEE-AI/kubetee-subnet"
 Documentation = "https://github.com/KubeTEE-AI/kubetee-subnet/tree/main/docs"
 "Bug Tracker" = "https://github.com/KubeTEE-AI/kubetee-subnet/issues"
-Changelog = "https://github.com/KubeTEE-AI/kubetee-subnet/releases"
+Changelog = "https://github.com/KubeTEE-AI/kubetee-subnet/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = [

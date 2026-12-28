@@ -65,8 +65,9 @@ These are targets, not guarantees. We will keep you informed of progress.
 ## Security posture
 
 - **Fail-closed / fail-soft design**: the validator scores `0` on missing or
-  ambiguous evidence; a Rancher outage skips the cycle; a Taostats price
-  failure skips the cycle and previous on-chain weights persist.
+  ambiguous evidence; a Rancher outage skips the cycle. If Taostats fails, the
+  validator uses the last published price snapshot; without one it skips the
+  cycle. When a cycle is skipped, the previous on-chain weights persist.
 - **No secrets in code**: all credentials (hotkey seed, Rancher token, Taostats
   key, Hippius keys) are read from environment variables via `config.py`; the
   `.env` file is gitignored and never committed.
