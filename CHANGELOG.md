@@ -7,29 +7,24 @@ and versioning policy lives in
 
 ## [Unreleased]
 
+### Fixed
+
+- `docker-compose.yaml`: Watchtower asks for Docker API 1.44 instead of its
+  default 1.25, which Docker 29 and later refuse. This covers Docker 25.0 and
+  later; for an older Docker, set `WATCHTOWER_DOCKER_API_VERSION=1.40` in
+  `.env`.
+
 ### Documentation
 
-- `TOKENOMICS.md` is rewritten as a short explanation of how SN90 tokenomics
-  works. It keeps the emission split and drops block numbers, totals, earlier
-  vectors and code references; its three diagrams are simple top-down flows.
-- `TOKENOMICS.md`: the corporate structure names no miner operator. Miners are
-  external operators who compete for the miner pool under identical rules; the
-  subnet owner runs no miner. The concentration, mitigation and
-  wash-consumption sections state the same rules for every miner.
-- `TOKENOMICS.md`: the "Why the recycle comparison is retained" subsection is
-  removed; SN90 burns both service revenue and unused miner emission.
-- `TOKENOMICS.md`: the Cross-Subnet Consumption Loop describes Gamma as it
-  runs under runtime 600 (mint for SN90 buys and burns SN90 Alpha, credited
-  TAO inflow, USD-valued credit spent at SN90's service). The recycle model
-  is rewritten for burn: the spend leg, the DePIN crossover (now circulating
-  supply) and a burn coverage ratio. "TAO on Base" becomes "Payments from
-  Base", which waits for the Subtensor bridge; the README and
-  `COMPETITIVE-PRICING.md` say the same.
-- `TOKENOMICS.md` revised as a whole to the state on 2026-12-20: Gamma
-  mechanics read against runtime 600, SN90 on root's gamma whitelist, the
-  gamma credit deposits (no daily spend cap since 2026-12-09, spent at those
-  subnets' services), current Gamma totals, and corporate structure headings
-  that name no miner operator.
+- The guides for users are now at [kubetee.ai/docs](https://kubetee.ai/docs/).
+- The README, `TOKENOMICS.md`, the miner documents, the validator README, the
+  attestation specification and the client attestation page are shorter and
+  describe what runs today.
+- Removed: the pricing document (`COMPETITIVE-PRICING.md`) and its examples,
+  the miner deposit document, the TEE deployment document, the Nemotron and H3
+  video pages, the cluster naming page and the design documents.
+- Corrected: the release steps and image tags, the checks for contributors, and
+  what the validator does when Taostats fails.
 
 ## [1.7.2] - 2026-12-21
 

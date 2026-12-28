@@ -81,6 +81,5 @@ None of this runs on miner clusters. The owner runs no miner, and the same rules
 
 The rules were read in the code of [Subtensor](https://github.com/RaoFoundation/subtensor), and the live settings on chain, on 2026-12-27.
 
-- [Emission in Dynamic TAO](https://docs.bittensor.com/dynamic-tao/emission)
 - [Gamma guide](https://www.bittensor.com/docs/guides/gamma)
 - [Subnet guide](https://www.bittensor.com/docs/guides/subnets)

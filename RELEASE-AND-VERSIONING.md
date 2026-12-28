@@ -1,26 +1,30 @@
 # Release & Versioning
 
-The KubeTEE subnet validator follows **Semantic Versioning 2.0.0** (`MAJOR.MINOR.PATCH`), with image tags published to `ghcr.io/kubetee-ai/kubetee-validator` by the [`release-image.yml`](../.github/workflows/release-image.yml) GitHub Actions workflow.
+The KubeTEE subnet validator follows **Semantic Versioning 2.0.0** (`MAJOR.MINOR.PATCH`), with image tags published to `ghcr.io/kubetee-ai/kubetee-validator` by the [`release-image.yml`](.github/workflows/release-image.yml) GitHub Actions workflow.
 
 ## Version scheme
 
 | Bump | When | Example |
 |------|------|---------|
-| **MAJOR** (`v2.0.0`) | Breaking change to the on-chain weight protocol, the price-card schema (`version` field), the payout.json schema, the proxy auth protocol, or any change that makes old reader validators produce different weights than new ones. Also: a subnet migration (netuid change, chain fork). | Adding a new required field to `payout.json` that old readers don't understand → bump `version` in the JSON AND major. |
-| **MINOR** (`v1.1.0`) | New feature that is backward-compatible — old readers keep working unchanged, but new readers gain capability. New GPU class added to the card, new fallback tier, new env var with a safe default. | Adding `RTX6000` to `DEFAULT_USD_CARD`; adding the S3 price fallback. |
+| **MAJOR** (`v2.0.0`) | Breaking change to the on-chain weight protocol, the price-card schema (`version` field), the payout.json schema or the proxy auth protocol: an old validator cannot follow it. Also: a subnet migration (netuid change, chain fork). | Adding a new required field to `payout.json` that old readers don't understand → bump `version` in the JSON AND major. |
+| **MINOR** (`v1.1.0`) | New feature that is backward-compatible — old readers keep working unchanged, but new readers gain capability. New GPU class added to the card, new fallback tier, new env var with a safe default. Also a change of the price rule or of the weights. | Adding `RTX6000` to `DEFAULT_USD_CARD`; adding the S3 price fallback. |
 | **PATCH** (`v1.0.1`) | Bug fix, doc change, log wording, test addition, image rebuild with no behavior change. Old readers and new readers produce identical weights. | Fixing a log message; updating doc examples. |
 
-**The test for "is this a major bump?": would an old validator and a new validator, both reading the same metagraph + the same S3 snapshot, produce different `set_weights` vectors?** If yes → major. If no but behavior changed → minor. If only logs/docs → patch.
+**The test for "is this a major bump?": can an old validator still read the chain, the published files and the proxy, and set valid weights?** If no → major. If yes but behavior changed → minor. If only logs/docs → patch.
+
+A minor version can change the weights: an old and a new validator can then set different weights from the same data. The [changelog](./CHANGELOG.md) says so when it happens. Validators that follow the tag `v1` get such a change by themselves.
 
 ## Image tags
 
-The [`release-image.yml`](../.github/workflows/release-image.yml) workflow builds `linux/amd64` + `linux/arm64` via `docker buildx` and pushes to `ghcr.io/kubetee-ai/kubetee-validator`. The tag is resolved as:
+The [`release-image.yml`](.github/workflows/release-image.yml) workflow builds `linux/amd64` + `linux/arm64` via `docker buildx` and pushes to `ghcr.io/kubetee-ai/kubetee-validator`. The tag is resolved as:
 
 | Trigger | Image tag |
 |---------|-----------|
-| `git push tag v1.0.0` | `v1.0.0` + `latest` |
-| `workflow_dispatch` with `tag=v1.0.0` | `v1.0.0` + `latest` |
+| `git push tag v1.0.0` | `v1.0.0` + `v1.0` + `v1` + `latest` |
+| `workflow_dispatch` with `tag=v1.0.0` | `v1.0.0` + `v1.0` + `v1` + `latest` |
 | Push to `main` (validator/subtensor changes) | `sha-<short-sha>` + `latest` |
+
+Validators that follow the tag `v1` get a new release by themselves.
 
 The `latest` tag always points to the most recent build. The Fleet deployment pins a specific version tag (e.g. `v1.0.0`) — **never** `latest` — so a pod restart always pulls the intended version, not whatever was last pushed.
 
@@ -40,33 +44,21 @@ The `latest` tag always points to the most recent build. The Fleet deployment pi
 
 3. **Wait for the image build** to complete:
    ```bash
-   gh run watch -R KubeTEE-AI/kubetee-subnet --workflow release-image.yml
+   gh run watch -R KubeTEE-AI/kubetee-subnet \
+     "$(gh run list -R KubeTEE-AI/kubetee-subnet --workflow release-image.yml \
+        -L 1 --json databaseId -q '.[0].databaseId')"
    ```
 
-4. **Pin the new image by tag and digest** in `pamanseau/fleet-k3s`
-   (`infrastructure/kubetee-validator-proxy/staging/deployment.yaml`), through
-   a pull request. Read the digest from the tag build, never from `latest`:
+4. **Read the digest and check the provenance** of the tag build, never of
+   `latest`:
    ```bash
    docker buildx imagetools inspect ghcr.io/kubetee-ai/kubetee-validator:v1.0.0 \
      --format '{{json .Manifest.Digest}}'
    gh attestation verify oci://ghcr.io/kubetee-ai/kubetee-validator:v1.0.0 -R KubeTEE-AI/kubetee-subnet
    ```
-   ```yaml
-   image: ghcr.io/kubetee-ai/kubetee-validator:v1.0.0@sha256:<digest>
-   ```
-   Fleet syncs the merge on its own; to force a content resync:
-   ```bash
-   kubectl --context stagingrancher annotate gitrepo \
-     kubetee-validator-proxy-staging -n fleet-k3s \
-     fleet.cattle.io/force-update="$(date +%s)" --overwrite
-   ```
 
-5. **Verify the pod** comes up `1/1 Running` with the new image:
-   ```bash
-   kubectl --context k3s-staging -n kubetee get pods
-   kubectl --context k3s-staging -n kubetee get pod -l app=validator \
-     -o jsonpath='{.items[0].spec.containers[0].image}'
-   ```
+5. **Update KubeTEE's own validator.** It runs in a TEE and pins the image by
+   digest. The steps are in the private deployment repository.
 
 6. **Delete old image tags** from ghcr (optional cleanup):
    ```bash
@@ -85,22 +77,7 @@ The `latest` tag always points to the most recent build. The Fleet deployment pi
 
 ## Changelog
 
-Document user-visible changes in the commit message body of the release tag. The convention:
-
-```
-v1.0.0 — first public release
-
-Features:
-- Hotkey-authenticated Rancher proxy (validator.kubetee.ai)
-- Reader-mode RancherClient (third-party validators use the proxy, no bearer token)
-- S3 price fallback (reader validators survive Taostats outages)
-- Multi-arch image (amd64 + arm64) via GitHub Actions
-- GPU price card with RTX6000 support
-- Public dashboard on Hippius S3
-
-Fixes:
-- (list any bug fixes)
-```
+Add the changes that a user can see to [CHANGELOG.md](./CHANGELOG.md), in the pull request of the release. The message of the tag can be short.
 
 ## Pre-release / development tags
 

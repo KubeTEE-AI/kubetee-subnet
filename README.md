@@ -3,7 +3,6 @@
 > Enterprise-grade confidential computing for **SOTA AI services** and **enhanced services for enterprises** on decentralized Kubernetes across Bittensor miner clusters
 
 [![FIPS-140-3 Target](https://img.shields.io/badge/FIPS--140--3-Target-blue)](https://docs.rke2.io/security/fips_support)
-[![FIPS-140-2](https://img.shields.io/badge/FIPS--140--2-Validated-green)](https://docs.rke2.io/security/fips_support)
 [![Kata Containers](https://img.shields.io/badge/Kata%20Containers-TEE%20Runtime-blue)](https://katacontainers.io/)
 [![Confidential Containers](https://img.shields.io/badge/Confidential%20Containers-CoCo-9b59b6)](https://github.com/confidential-containers/confidential-containers)
 [![RKE2](https://img.shields.io/badge/RKE2-Kubernetes-3FDD43)](https://docs.rke2.io/)
@@ -88,8 +87,6 @@ As a member of the [Confidential Computing Consortium (CCC)](https://confidentia
 | **Validator** | Live on Finney, sets weights once per epoch. The validator of the subnet owner runs in an AMD SEV-SNP guest; its evidence is not public yet | Public evidence of the validator |
 | **Miner clusters** | Only external miners are onboarded and scored. The [dashboard](https://s3.hippius.com/kubetee-validator/index.html) shows who earns in the current epoch. At the moment no cluster is in service | Onboarding without our help |
 | **Batch jobs** | Not available | Fine-tuning, evaluation and pipelines on miner clusters, with [Armada](https://armadaproject.io/) |
-
-A model name that ends in `-tee` means that the provider states that it runs the model in a TEE. KubeTEE does not describe those answers as verified.
 
 ---
 

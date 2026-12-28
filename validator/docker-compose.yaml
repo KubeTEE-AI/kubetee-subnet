@@ -62,6 +62,10 @@ services:
     environment:
       # Only update containers with the enable=true label (opt-in mode).
       - WATCHTOWER_LABEL_ENABLE=true
+      # Watchtower speaks Docker API 1.25 by default, and Docker 29 and later
+      # refuse it. 1.44 works with Docker 25.0 and later. With an older
+      # Docker, set WATCHTOWER_DOCKER_API_VERSION=1.40 in .env.
+      - DOCKER_API_VERSION=${WATCHTOWER_DOCKER_API_VERSION:-1.44}
       # Check for new images every hour (3600s). Adjust with
       # WATCHTOWER_POLL_INTERVAL in .env if you want a different cadence.
       - WATCHTOWER_POLL_INTERVAL=${WATCHTOWER_POLL_INTERVAL:-3600}

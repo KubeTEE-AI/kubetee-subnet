@@ -107,6 +107,11 @@ context  = llm.kubetee.ai/tls-possession/ + keyset_digest       (ASCII)
 }
 ```
 
+`e2ee_keys` is empty unless you add `&e2ee=1` to the address. It then holds the
+key for client encryption, `kubetee-e2ee/1`, and `keyset_digest` covers it. The
+[browser client](https://github.com/KubeTEE-AI/kubetee-attestation-verifier/tree/main/js)
+uses it.
+
 `bindings.report_data_statement` holds the same inputs as one JCS string, with
 exactly these members:
 
@@ -197,7 +202,7 @@ signature over the bytes of that header as they came. It is `ES256`: 64 bytes,
 | Member | What it holds |
 |---|---|
 | `purpose`, `version` | `kubetee.proof.v1` |
-| `request_anchor` | `{"kind":"nonce","value":"<64 hex>"}`, or `{"kind":"request-digest","value":"sha256:<hex>"}` when the header was `1`. Decisions add `input`, the way that digest is made |
+| `request_anchor` | `{"kind":"nonce","value":"<64 hex>"}`, or `{"kind":"request-digest","value":"sha256:<hex>"}` when the header was `1`. For chat completions and `/v1/messages`, the digest is `sha256(utf8(jcs({messages,model})))` of the request. Decisions add `input`, the way that digest is made |
 | `response_mode` | `response-bound` or `request-bound` |
 | `response_input` | How `response_digest` is made |
 | `response_digest` | `sha256:` and hex |
