@@ -2,7 +2,6 @@
 
 > Enterprise-grade confidential computing for **SOTA AI services** and **enhanced services for enterprises** on decentralized Kubernetes across Bittensor miner clusters
 
-[![FIPS-140-3 Target](https://img.shields.io/badge/FIPS--140--3-Target-blue)](https://docs.rke2.io/security/fips_support)
 [![Kata Containers](https://img.shields.io/badge/Kata%20Containers-TEE%20Runtime-blue)](https://katacontainers.io/)
 [![Confidential Containers](https://img.shields.io/badge/Confidential%20Containers-CoCo-9b59b6)](https://github.com/confidential-containers/confidential-containers)
 [![RKE2](https://img.shields.io/badge/RKE2-Kubernetes-3FDD43)](https://docs.rke2.io/)
@@ -215,7 +214,6 @@ The subnet is in **Phase 1**. A plan here is not a promise of a date.
 
 - [ ] Jobs from Apache Airflow and Metaflow, and from agents through MCP
 - [ ] More kinds of confidential hardware
-- [ ] FIPS 140-3
 - [ ] NVIDIA NIM Operator in confidential virtual machines, when NVIDIA supports it in production
 
 ---
@@ -236,10 +234,6 @@ The subnet is in **Phase 1**. A plan here is not a promise of a date.
 **For people who check our evidence**
 - [Checking the gateway](./docs/CLIENT-FACING-ATTESTATION.md): the limits of the evidence and the checks behind a PASS
 - [Attestation specification](./docs/ATTESTATION-SPEC-v2.md): the protocol
-
-**Background**
-- [FIPS 140-3](./docs/FIPS-140-3.md)
-- [Confidential computing standards](./docs/certification-confidential-containers.md)
 
 ---
 
