@@ -20,6 +20,7 @@ import datetime
 import hashlib
 import hmac
 import json
+import logging
 import urllib.error
 import urllib.request
 
@@ -31,6 +32,8 @@ _REGION = "auto"
 _SERVICE = "s3"
 _HOST = "s3.hippius.com"
 _USER_AGENT = "kubetee-validator/0.1"
+
+log = logging.getLogger("kubetee-validator")
 
 
 class HippiusError(RuntimeError):
@@ -79,9 +82,12 @@ def _hmac_hex(key: bytes, message: str) -> str:
 
 
 class HippiusStore:
-    def __init__(self, access_key: str, secret_key: str) -> None:
+    def __init__(
+        self, access_key: str, secret_key: str, read_only: bool = False
+    ) -> None:
         self._access_key = access_key
         self._secret_key = secret_key
+        self._read_only = read_only
 
     # -- anonymous read ----------------------------------------------------
 
@@ -115,7 +121,14 @@ class HippiusStore:
     def _put(
         self, key: str, body: bytes, content_type: str = "application/json"
     ) -> None:
-        """SigV4-signed raw object PUT with a public-read ACL."""
+        """SigV4-signed raw object PUT with a public-read ACL.
+
+        Every write to the bucket goes through here, so this is where a dry
+        run stops them all.
+        """
+        if self._read_only:
+            log.info("dry-run: not writing %s (%d bytes)", key, len(body))
+            return
         now = datetime.datetime.now(datetime.timezone.utc)
         amz_date = now.strftime("%Y%m%dT%H%M%SZ")
         date_stamp = now.strftime("%Y%m%d")

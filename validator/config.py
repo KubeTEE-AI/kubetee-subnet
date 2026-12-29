@@ -22,6 +22,30 @@ def _optional(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
+_SECRETS = (
+    "VALIDATOR_HOTKEY_SEED",
+    "RANCHER_URL",
+    "RANCHER_BEARER_TOKEN",
+    "TAOSTATS_API_KEY",
+    "KUBETEE_HIPPIUS_ACCESS_KEY",
+    "KUBETEE_HIPPIUS_SECRET_KEY",
+)
+
+
+def refuse_sealed_secrets() -> None:
+    """Stop if a secret is still a sealed pointer (`sealed.<...>`).
+
+    In a confidential VM the guest's own agent replaces each pointer with
+    its secret before this process starts. When it cannot, it only logs a
+    warning, and the pointer would be used as the token or key.
+    """
+    sealed = [n for n in _SECRETS if _optional(n).startswith("sealed.")]
+    if sealed:
+        raise ConfigError(
+            f"still sealed, not released to this guest: {', '.join(sealed)}"
+        )
+
+
 def _require_int(name: str) -> int:
     raw = _require(name)
     try:
@@ -61,6 +85,14 @@ def _get_bool(name: str, default: bool = False) -> bool:
     raise ConfigError(f"{name} must be a boolean, got {raw!r}")
 
 
+def load_dry_run() -> bool:
+    """DRY_RUN: read everything, write nothing (no set_weights, no Hippius).
+
+    An unknown value is an error: a typo must not start a live validator.
+    """
+    return _get_bool("DRY_RUN", False)
+
+
 def _parse_usd_card(raw: str, env_name: str) -> dict[str, float]:
     """Parse a JSON {class: usd} map (card or floors) from an env var."""
     if not raw:
@@ -87,20 +119,20 @@ class Config:
     netuid: int
     network: str
     endpoint: str
-    hotkey_seed: str
+    hotkey_seed: str = field(repr=False)
     owner_uid: int
-    rancher_url: str
-    rancher_token: str
+    rancher_url: str = field(repr=False)
+    rancher_token: str = field(repr=False)
     rancher_ca_file: str
     cycle_seconds: int
     window_hours: float
-    taostats_api_key: str
+    taostats_api_key: str = field(repr=False)
     usd_card_override: dict[str, float]
     usd_floor_override: dict[str, float]
     emission_usd_per_hour: float
     skip_rancher: bool
-    hippius_access_key: str
-    hippius_secret_key: str
+    hippius_access_key: str = field(repr=False)
+    hippius_secret_key: str = field(repr=False)
     metrics_port: int
 
     @property
