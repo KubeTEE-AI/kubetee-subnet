@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 import bittensor as bt
 from bittensor.keyfiles import Keypair
-from bittensor.sp_core import CRYPTO_SR25519
+from bittensor.sp_core import CRYPTO_SR25519, encode_ss58
 
 log = logging.getLogger("validator")
 
@@ -22,6 +22,8 @@ U64_MAX = 2**64 - 1
 SLOT_NAMES = ("burn", "recycle", "owner", "validator", "miner")
 # MinerBurned is a U96F32 fixed-point value: 32 fractional bits.
 _U96F32_ONE = 2**32
+# What an account-valued storage map returns for a key it does not hold.
+_ZERO_ACCOUNT = encode_ss58(bytes(32))
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,7 @@ class Miner:
     uid: int
     hotkey: str
     is_validator: bool
+    coldkey: str = ""
 
 
 @dataclass(frozen=True)
@@ -179,9 +182,39 @@ class ChainState:
                     is_validator=bool(
                         getattr(neuron, "validator_permit", False)
                     ),
+                    coldkey=str(getattr(neuron, "coldkey", "") or ""),
                 )
             )
         return miners
+
+    @property
+    def owner_hotkey(self) -> str | None:
+        """The subnet owner's hotkey, from the last metagraph read."""
+        value = getattr(self._last_metagraph, "owner_hotkey", None)
+        return str(value) if value else None
+
+    @property
+    def owner_coldkey(self) -> str | None:
+        """The subnet owner's coldkey, from the last metagraph read."""
+        value = getattr(self._last_metagraph, "owner_coldkey", None)
+        return str(value) if value else None
+
+    def hotkey_owner(self, hotkey: str) -> str | None:
+        """The coldkey that owns a hotkey, registered here or not.
+
+        None when the chain does not know the hotkey (the storage default is
+        the all-zero account) or the read fails.
+        """
+        try:
+            owner = self._subtensor.query(
+                bt.storage.SubtensorModule.Owner, [hotkey]
+            )
+        except Exception as exc:  # noqa: BLE001 - re-checked every cycle
+            log.warning("Owner(%s) read failed: %s", hotkey, exc)
+            return None
+        if not owner or str(owner) == _ZERO_ACCOUNT:
+            return None
+        return str(owner)
 
     def emissions(self) -> dict[int, float]:
         """On-chain emission per UID (alpha tokens, from last epoch)."""

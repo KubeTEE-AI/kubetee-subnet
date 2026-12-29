@@ -3,8 +3,17 @@
 from __future__ import annotations
 
 import json
+import math
 import os
+import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+from pathlib import Path
+
+# Hotkeys paid USD per day from the miner pool. The list ships in the image,
+# so a release carries the same list to every validator that runs it.
+SUPPLIERS_FILE = Path(__file__).with_name("suppliers.toml")
+SUPPLIERS_ENV = "KUBETEE_SUPPLIER_USD_PER_DAY"
 
 
 class ConfigError(RuntimeError):
@@ -82,6 +91,102 @@ def _parse_usd_card(raw: str, env_name: str) -> dict[str, float]:
     return card
 
 
+def _parse_supplier_usd_per_day(raw: str, source: str) -> dict[str, float]:
+    """Parse "<hotkey>=<usd per day>,..." into {hotkey: usd per day}."""
+    if not raw:
+        return {}
+    entries = []
+    for entry in raw.split(","):
+        hotkey, sep, amount = (part.strip() for part in entry.partition("="))
+        if not sep or not hotkey:
+            raise ConfigError(
+                f"{source} entries must be hotkey=usd, got {entry!r}"
+            )
+        try:
+            entries.append((hotkey, float(amount)))
+        except ValueError as exc:
+            raise ConfigError(
+                f"{source}[{hotkey}] must be numeric, got {amount!r}"
+            ) from exc
+    return _checked_suppliers(entries, source)
+
+
+def _read_supplier_list(path: Path) -> dict[str, float]:
+    """The supplier list shipped with this release: {hotkey: usd per day}.
+
+    A missing file is an error, not an empty list: it means a broken image.
+    """
+    try:
+        parsed = tomllib.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise ConfigError(f"cannot read {path.name}: {exc}") from exc
+    except ValueError as exc:  # bad TOML (a repeated hotkey too) or not UTF-8
+        raise ConfigError(f"{path.name} is not valid TOML: {exc}") from exc
+    table = parsed.pop("usd_per_day", None)
+    if not isinstance(table, dict) or parsed:
+        raise ConfigError(
+            f"{path.name} must hold one table, [usd_per_day], and nothing else"
+        )
+    for hotkey, usd in table.items():
+        if isinstance(usd, bool) or not isinstance(usd, (int, float)):
+            raise ConfigError(
+                f"{path.name}[{hotkey}] must be numeric, got {usd!r}"
+            )
+    return _checked_suppliers(table.items(), path.name)
+
+
+def _checked_suppliers(
+    entries: Iterable[tuple[str, float]], source: str
+) -> dict[str, float]:
+    """Check every entry, wherever the list comes from.
+
+    Any malformed entry stops the start: a typo in a hotkey would otherwise
+    pay nobody, and a typo in an amount would pay the wrong sum.
+    """
+    suppliers: dict[str, float] = {}
+    for hotkey, usd in entries:
+        # Imported here so that an empty list needs nothing from the SDK.
+        from bittensor.sp_core import decode_ss58, encode_ss58
+
+        try:
+            canonical = encode_ss58(decode_ss58(hotkey))
+        except ValueError as exc:
+            raise ConfigError(
+                f"{source}: {hotkey!r} is not an SS58 hotkey: {exc}"
+            ) from exc
+        if canonical != hotkey:
+            # The metagraph uses prefix 42; another prefix never matches it.
+            raise ConfigError(
+                f"{source}: {hotkey!r} is not in Bittensor's SS58 format, "
+                f"use {canonical}"
+            )
+        if not math.isfinite(usd):
+            raise ConfigError(f"{source}[{hotkey}] must be finite, got {usd}")
+        if usd < 0:
+            raise ConfigError(
+                f"{source}[{hotkey}] must not be negative, got {usd}"
+            )
+        if hotkey in suppliers:
+            raise ConfigError(f"{source} lists {hotkey} twice")
+        suppliers[hotkey] = float(usd)
+    return suppliers
+
+
+def _load_suppliers() -> tuple[dict[str, float], str]:
+    """The suppliers and where they come from.
+
+    The environment variable, when set, replaces the shipped list as a whole;
+    set to an empty value it means no suppliers.
+    """
+    raw = os.environ.get(SUPPLIERS_ENV)
+    if raw is not None:
+        return (
+            _parse_supplier_usd_per_day(raw.strip(), SUPPLIERS_ENV),
+            SUPPLIERS_ENV,
+        )
+    return _read_supplier_list(SUPPLIERS_FILE), SUPPLIERS_FILE.name
+
+
 @dataclass(frozen=True)
 class Config:
     netuid: int
@@ -102,6 +207,10 @@ class Config:
     hippius_access_key: str
     hippius_secret_key: str
     metrics_port: int
+    # Supplier hotkey (SS58) -> USD per day, paid from the miner pool.
+    supplier_usd_per_day: dict[str, float] = field(default_factory=dict)
+    # Where that list was read: the shipped file or the variable's name.
+    supplier_source: str = SUPPLIERS_FILE.name
 
     @property
     def is_publisher(self) -> bool:
@@ -123,6 +232,7 @@ class Config:
 
 def load_config() -> Config:
     """Load and validate configuration; raise ConfigError on any problem."""
+    supplier_usd_per_day, supplier_source = _load_suppliers()
     return Config(
         netuid=_require_int("SUBNET_NETUID"),
         network=_optional("BT_NETWORK", "finney") or "finney",
@@ -147,4 +257,6 @@ def load_config() -> Config:
         hippius_access_key=_optional("KUBETEE_HIPPIUS_ACCESS_KEY"),
         hippius_secret_key=_optional("KUBETEE_HIPPIUS_SECRET_KEY"),
         metrics_port=_get_int("KUBETEE_METRICS_PORT", 9100),
+        supplier_usd_per_day=supplier_usd_per_day,
+        supplier_source=supplier_source,
     )

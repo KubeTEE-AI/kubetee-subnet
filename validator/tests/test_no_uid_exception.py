@@ -42,7 +42,9 @@ def _cc_off_cluster(cid, hotkey):
 
 def _validator(clusters, nodes, miners):
     obj = object.__new__(Validator)
-    obj.config = SimpleNamespace(netuid=90, owner_uid=0)
+    obj.config = SimpleNamespace(
+        netuid=90, owner_uid=0, supplier_usd_per_day={}
+    )
     obj.dry_run = True
     obj.hippius = None
     chain = MagicMock()

@@ -92,3 +92,10 @@ jobs:
           "import importlib.metadata as m, bittensor, chain_state,
           validator_metrics, validator;
           print(m.version('bittensor'), m.version('bittensor-core'))"
+      - name: Supplier list inside the image
+        # The Dockerfile copies the list by name; without it the validator
+        # refuses to start.
+        run: >-
+          docker run --rm kubetee-validator:ci python -c
+          "import config;
+          print(config._read_supplier_list(config.SUPPLIERS_FILE))"

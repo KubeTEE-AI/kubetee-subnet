@@ -8,6 +8,7 @@ The subnet-owner also publishes the public dashboard to Hippius S3.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import sys
 import threading
@@ -32,7 +33,14 @@ from infrastructure_validation import (
     scored_worker,
     validate_miner,
 )
-from miner_scoring import MinerInput, compute_weights
+from miner_scoring import (
+    SUPPLIER_MAX_POOL_SHARE,
+    MinerInput,
+    ScoreWeights,
+    SupplierInput,
+    compute_weights,
+    rounds_to_zero,
+)
 from price_card import (
     DEFAULT_PRICING,
     build_price_card,
@@ -77,6 +85,12 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)-7s %(message)s",
 )
 log = logging.getLogger("kubetee-validator")
+
+# Oldest TAO/USD price a supplier's fixed USD amount may be converted with.
+# One hour is the chain's own limit for its price oracle (300 blocks). An SN90
+# epoch is 1.2 h, so in an outage a cached price serves about one epoch, not
+# a series of them.
+SUPPLIER_PRICE_MAX_AGE_SECONDS = 3600
 
 
 def load_validated_config() -> Config:
@@ -132,6 +146,180 @@ class Validator:
             self.chutes_feed = ChutesEarningsFeed(config.taostats_api_key)
             if self._last_chutes_snapshot is not None:
                 self.chutes_feed.last = dict(self._last_chutes_snapshot)
+
+    def check_suppliers(self) -> None:
+        """Refuse a configured supplier that the chain would burn.
+
+        Miner emission to any hotkey of the subnet owner's coldkey is burned
+        (run_coinbase.rs, get_owner_hotkeys), so such a supplier would never
+        be paid. Raises ConfigError. When the chain cannot be read the
+        validator still starts: run_cycle repeats the check on every
+        metagraph and pays such a hotkey nothing.
+        """
+        suppliers = self.config.supplier_usd_per_day
+        if not suppliers:
+            return
+        log.info(
+            "suppliers: %d from %s",
+            len(suppliers),
+            self.config.supplier_source,
+        )
+        try:
+            miners = self.chain.metagraph(self.config.netuid)
+        except Exception as exc:  # noqa: BLE001 - re-checked every cycle
+            log.warning(
+                "suppliers not checked against the owner keys at start "
+                "(%s); they are checked again every cycle",
+                exc,
+            )
+            return
+        coldkeys = {m.hotkey: m.coldkey for m in miners}
+        for hotkey in suppliers:
+            coldkey = coldkeys.get(hotkey) or self.chain.hotkey_owner(hotkey)
+            reason = self._burned_supplier(hotkey, coldkey, miners)
+            if reason:
+                raise ConfigError(
+                    f"{self.config.supplier_source}: {hotkey} is {reason}; "
+                    "the chain would burn its share instead of paying it"
+                )
+
+    def _burned_supplier(self, hotkey, coldkey, miners) -> str | None:
+        """Why the chain burns miner emission to this hotkey, or None."""
+        if hotkey == self.chain.owner_hotkey:
+            return "the subnet owner hotkey"
+        if any(
+            m.uid == self.config.owner_uid and m.hotkey == hotkey
+            for m in miners
+        ):
+            return "the hotkey at KUBETEE_OWNER_UID"
+        if coldkey and coldkey == self.chain.owner_coldkey:
+            return "a hotkey of the subnet owner coldkey"
+        return None
+
+    def _supplier_inputs(self, miners) -> list[SupplierInput]:
+        """The configured suppliers that can be paid from this metagraph."""
+        by_hotkey = {m.hotkey: m for m in miners}
+        inputs = []
+        for hotkey, usd in self.config.supplier_usd_per_day.items():
+            neuron = by_hotkey.get(hotkey)
+            if neuron is None:
+                log.warning(
+                    "supplier %s is not registered on netuid %d: earns "
+                    "nothing this cycle",
+                    hotkey,
+                    self.config.netuid,
+                )
+                continue
+            reason = self._burned_supplier(hotkey, neuron.coldkey, miners)
+            if reason:
+                log.warning(
+                    "supplier %s is %s, whose share the chain burns: earns "
+                    "nothing this cycle",
+                    hotkey,
+                    reason,
+                )
+                continue
+            inputs.append(SupplierInput(neuron.uid, hotkey, usd))
+        return inputs
+
+    def _supplier_price_problem(
+        self, pool_usd: float, tao_usd: float, usd_per_alpha: float
+    ) -> str | None:
+        """Why USD cannot be turned into weight this cycle, or None.
+
+        Only suppliers depend on this: GPU miners are scored as without them.
+        """
+        if not self.chain.last_pool_priced:
+            # The pool is then a $1 placeholder: a fixed USD amount over it
+            # would be a large, wrong share.
+            return "the miner pool has no price"
+        if not all(
+            math.isfinite(value) and value > 0
+            for value in (pool_usd, tao_usd, usd_per_alpha)
+        ):
+            return "the miner pool has no usable price"
+        age = self.price_feed.tao_usd_age_seconds()
+        if age is None:
+            return "the TAO/USD price is of unknown age"
+        if not 0 <= age <= SUPPLIER_PRICE_MAX_AGE_SECONDS:
+            return (
+                f"the TAO/USD price is {age:.0f}s old, over the limit of "
+                f"{SUPPLIER_PRICE_MAX_AGE_SECONDS}s"
+            )
+        return None
+
+    def _supplier_rows(
+        self,
+        suppliers: list[SupplierInput],
+        scores: ScoreWeights,
+        miners,
+        price_problem: str | None,
+    ) -> list[dict]:
+        """One public row per configured supplier, with or without a weight.
+
+        The rows say what this validator configured and computed. Whether the
+        chain pays depends on the other validators and is not known here.
+        """
+        payable = {s.hotkey: s.uid for s in suppliers}
+        registered = {m.hotkey: m.uid for m in miners}
+        rows = []
+        for hotkey, usd_per_day in self.config.supplier_usd_per_day.items():
+            uid = payable.get(hotkey)
+            if hotkey not in registered:
+                status = "no weight: not registered"
+            elif price_problem:
+                status = "no weight this epoch: no recent price"
+            elif uid is None:
+                status = "no weight: owner key"
+            elif usd_per_day == 0:
+                status = "no weight: configured at $0"
+            elif rounds_to_zero(scores.weights, uid):
+                status = "no weight: rounds to zero on chain"
+            else:
+                status = "weight computed"
+            rows.append(
+                {
+                    "uid": registered.get(hotkey),
+                    "hotkey": hotkey,
+                    "status": status,
+                    "configured_usd_per_day": usd_per_day,
+                    "target_usd": scores.supplier_usd.get(uid, 0.0),
+                    "weight": scores.supplier_weights.get(uid, 0.0),
+                }
+            )
+        return rows
+
+    def _report_suppliers(
+        self, rows: list[dict], scores: ScoreWeights
+    ) -> None:
+        """Log and export the weight each configured supplier gets."""
+        for row in rows:
+            if row["target_usd"] <= 0:
+                continue
+            log.info(
+                "supplier weight (configured, not GPU capacity): uid=%d %s "
+                "$%.2f/day -> target $%.4f this epoch, weight %.6f; the "
+                "chain pays it only as far as other validators set it too",
+                row["uid"],
+                row["hotkey"],
+                row["configured_usd_per_day"],
+                row["target_usd"],
+                row["weight"],
+            )
+            if rounds_to_zero(scores.weights, row["uid"]):
+                log.warning(
+                    "supplier %s: its weight rounds to zero on chain, so it "
+                    "is paid nothing; raise its USD per day",
+                    row["hotkey"],
+                )
+        if scores.supplier_scale < 1.0:
+            log.warning(
+                "suppliers ask for over %.0f%% of the miner pool: every "
+                "supplier is scaled by %.4f",
+                SUPPLIER_MAX_POOL_SHARE * 100,
+                scores.supplier_scale,
+            )
+        metrics.record_suppliers(rows, scores.supplier_scale)
 
     def shared_reader(self, epoch: int) -> dict | None:
         """Reader: current-chain-epoch shared snapshot; no independent API."""
@@ -624,6 +812,18 @@ class Validator:
             0.0,
         )
         hours_per_epoch = (tempo * 12) / 3600.0
+        suppliers: list[SupplierInput] = []
+        price_problem: str | None = None
+        if cfg.supplier_usd_per_day:
+            price_problem = self._supplier_price_problem(
+                emission_pool_usd, tao_usd, usd_per_alpha
+            )
+            if price_problem:
+                log.warning(
+                    "suppliers get no weight this cycle: %s", price_problem
+                )
+            else:
+                suppliers = self._supplier_inputs(miners)
         try:
             scores = compute_weights(
                 inputs,
@@ -632,17 +832,31 @@ class Validator:
                 hours_per_epoch,
                 cfg.owner_uid,
                 emission_pool_usd,
+                suppliers=suppliers,
             )
         except ValueError as exc:
             log.warning("skip cycle: scoring error: %s", exc)
             metrics.record_skip("scoring")
             return
         weights = scores.weights
+        if cfg.supplier_usd_per_day and not all(
+            math.isfinite(w) for w in weights.values()
+        ):
+            log.warning("skip cycle: a weight is not a finite number")
+            metrics.record_skip("scoring")
+            return
 
         usd = scores.miner_usd
         total_earned = sum(usd.values())
-        owner_usd = max(0.0, emission_pool_usd - total_earned)
-        self._record_miner_pool(emission_pool_usd, total_earned)
+        supplier_usd = sum(scores.supplier_usd.values())
+        owner_usd = max(0.0, emission_pool_usd - total_earned - supplier_usd)
+        self._record_miner_pool(emission_pool_usd, total_earned, supplier_usd)
+        supplier_rows: list[dict] = []
+        if cfg.supplier_usd_per_day:
+            supplier_rows = self._supplier_rows(
+                suppliers, scores, miners, price_problem
+            )
+            self._report_suppliers(supplier_rows, scores)
         total_pool = emission_pool_usd
         parts = []
         for uid, amount in sorted(usd.items()):
@@ -654,9 +868,14 @@ class Validator:
         log.info("miner payout: %s", "; ".join(parts) or "(none)")
         log.info(
             "total pool this epoch: $%s USD (miner earned $%s "
-            "+ burned $%s)",
+            "%s+ burned $%s)",
             f"{total_pool:,.2f}",
             f"{total_earned:,.2f}",
+            (
+                f"+ supplier targets ${supplier_usd:,.2f} "
+                if supplier_rows
+                else ""
+            ),
             f"{owner_usd:,.2f}",
         )
 
@@ -788,6 +1007,13 @@ class Validator:
                     if inp.ready
                 ],
             }
+            if supplier_rows:
+                # Never in "miners": those rows are GPU capacity.
+                snapshot["suppliers"] = [
+                    {**row, "target_usd": round(row["target_usd"], 4)}
+                    for row in supplier_rows
+                ]
+                snapshot["supplier_target_usd"] = round(supplier_usd, 4)
             try:
                 _dashboard.publish_dashboard(self.hippius, snapshot)
             except Exception as exc:  # noqa: BLE001
@@ -846,16 +1072,22 @@ class Validator:
         except Exception as exc:  # noqa: BLE001 - metrics never break a cycle
             log.debug("emission metrics not recorded: %s", exc)
 
-    def _record_miner_pool(self, pool_usd: float, owed_usd: float) -> None:
+    def _record_miner_pool(
+        self, pool_usd: float, owed_usd: float, supplier_usd: float = 0.0
+    ) -> None:
         """Export the miner pool, the USD owed and their ratio."""
         try:
             priced = self.chain.last_pool_priced is True
-            metrics.record_miner_pool(pool_usd, owed_usd, priced)
+            metrics.record_miner_pool(
+                pool_usd, owed_usd, priced, supplier_usd=supplier_usd
+            )
             log.info(
                 "miner pool: owed $%.2f of $%.2f (underpayment_ratio=%.4f)",
                 owed_usd,
                 pool_usd,
-                metrics.underpayment_ratio(owed_usd, pool_usd, priced),
+                metrics.underpayment_ratio(
+                    owed_usd + supplier_usd, pool_usd, priced
+                ),
             )
         except Exception as exc:  # noqa: BLE001 - metrics never break a cycle
             log.debug("miner pool metrics not recorded: %s", exc)
@@ -1284,7 +1516,13 @@ def main() -> int:
         ).start()
         log.info("rancher proxy started on port %d", proxy_port)
 
-    Validator(config, dry_run=dry_run, once=once).run_forever()
+    validator = Validator(config, dry_run=dry_run, once=once)
+    try:
+        validator.check_suppliers()
+    except ConfigError as exc:
+        print(f"ERROR {exc}", file=sys.stderr)
+        return 2
+    validator.run_forever()
     return 0
 
 
